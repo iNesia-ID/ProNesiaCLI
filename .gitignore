@@ -1,0 +1,15 @@
+.pronesia/
+.env
+.env.*
+!.env.example
+.npmrc
+node_modules/
+.claude/
+.codex/
+.validation-tools/
+__pycache__/
+*.pyc
+*.bak
+*.log
+*.tgz
+.test-output/

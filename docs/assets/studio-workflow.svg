@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="620" viewBox="0 0 1400 620" role="img" aria-labelledby="title description">
+  <title id="title">ProNesiaCLI — dari perintah ke dunia yang kamu bangun</title>
+  <desc id="description">Ilustrasi orisinal: terminal di kiri terhubung melalui bridge lokal ke dunia isometrik di kanan. Bukan screenshot aplikasi.</desc>
+  <defs>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#29413b"/></pattern>
+  </defs>
+  <rect width="1400" height="620" rx="24" fill="#101d1a"/>
+  <rect width="1400" height="620" rx="24" fill="url(#dots)"/>
+  <path d="M0 485H1400" stroke="#30483f"/>
+  <rect x="48" y="38" width="38" height="38" rx="10" fill="#c8f56b"/>
+  <path d="M59 49L67 57L59 65M70 65H77" fill="none" stroke="#14221a" stroke-width="3"/>
+  <text x="102" y="64" fill="#e9efe5" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700">PRONESIA / WORKSPACE</text>
+  <text x="1350" y="62" fill="#9db5a8" text-anchor="end" font-family="Consolas,monospace" font-size="13">01 — FROM COMMAND TO CREATION</text>
+  <rect x="58" y="128" width="463" height="298" rx="14" fill="#09120f" stroke="#496454" stroke-width="2"/>
+  <path d="M58 174H521" stroke="#314c3f"/>
+  <circle cx="82" cy="151" r="5" fill="#e69771"/>
+  <circle cx="100" cy="151" r="5" fill="#e2ca83"/>
+  <circle cx="118" cy="151" r="5" fill="#a8d87b"/>
+  <text x="494" y="157" text-anchor="end" fill="#9db5a8" font-family="Consolas,monospace" font-size="13">terminal</text>
+  <text x="86" y="222" fill="#9db5a8" font-family="Consolas,monospace" font-size="15">~/my-roblox-project</text>
+  <text x="86" y="266" fill="#c8f56b" font-family="Consolas,monospace" font-size="22">&gt; pronesia start</text>
+  <path d="M88 297H285M88 311H373M88 325H242" stroke="#314c3f" stroke-width="5" stroke-linecap="round"/>
+  <rect x="86" y="357" width="182" height="38" rx="7" fill="#213c2d"/>
+  <circle cx="105" cy="376" r="4" fill="#c8f56b"/>
+  <text x="120" y="382" fill="#c8f56b" font-family="Consolas,monospace" font-size="14">LOCAL WORKSPACE</text>
+  <path d="M521 276H579M721 276H796" fill="none" stroke="#c8f56b" stroke-width="3" stroke-dasharray="7 7"/>
+  <path d="M786 268L799 276L786 284" fill="none" stroke="#c8f56b" stroke-width="3"/>
+  <rect x="579" y="236" width="142" height="80" rx="40" fill="#c8f56b"/>
+  <text x="650" y="271" text-anchor="middle" fill="#15251a" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="700">BRIDGE</text>
+  <text x="650" y="293" text-anchor="middle" fill="#31452b" font-family="Consolas,monospace" font-size="12">127.0.0.1</text>
+  <text x="650" y="351" text-anchor="middle" fill="#9db5a8" font-family="Segoe UI,Arial,sans-serif" font-size="14">Di komputer kamu.</text>
+  <path d="M824 330L1074 204L1324 330L1074 456Z" fill="#172b22" stroke="#496454"/>
+  <path d="M824 330V348L1074 474V456M1074 474L1324 348V330" fill="#0b1510" stroke="#496454"/>
+  <g stroke="#35503e" fill="none">
+    <path d="M874 305L1124 431M924 280L1174 406M974 255L1224 381M1024 230L1274 356"/>
+    <path d="M874 355L1124 229M924 380L1174 254M974 405L1224 279M1024 430L1274 304"/>
+  </g>
+  <path d="M942 259L1040 209L1138 259L1040 309Z" fill="#d6f78c"/>
+  <path d="M942 259V344L1040 394V309Z" fill="#6a9c4c"/>
+  <path d="M1040 309L1138 259V344L1040 394Z" fill="#a1ce66"/>
+  <path d="M970 245L1040 210L1110 245" fill="none" stroke="#efffc8" stroke-width="2"/>
+  <path d="M1141 286L1194 259L1247 286L1194 313Z" fill="#f5b28a"/>
+  <path d="M1141 286V340L1194 367V313Z" fill="#9c573e"/>
+  <path d="M1194 313L1247 286V340L1194 367Z" fill="#db865e"/>
+  <path d="M1037 178L1084 154L1131 178L1084 202Z" fill="#dfd2ff"/>
+  <path d="M1037 178V219L1084 243V202Z" fill="#8373ac"/>
+  <path d="M1084 202L1131 178V219L1084 243Z" fill="#b7a3df"/>
+  <path d="M925 242V222H945M1155 242V222H1135M925 363V383H945M1155 363V383H1135" stroke="#efffc8" fill="none" stroke-width="2"/>
+  <text x="1107" y="127" fill="#e9efe5" font-family="Consolas,monospace" font-size="13">YOUR NEXT WORLD_</text>
+  <circle cx="1084" cy="123" r="4" fill="#c8f56b"/>
+  <text x="58" y="541" fill="#e9efe5" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700">Ketik idenya. Bangun dunianya.</text>
+  <text x="58" y="578" fill="#9db5a8" font-family="Segoe UI,Arial,sans-serif" font-size="17">Terminal AI, konteks proyek, dan alat Studio dalam satu alur kerja.</text>
+  <text x="1348" y="546" text-anchor="end" fill="#c8f56b" font-family="Consolas,monospace" font-size="16">TERMINAL → BRIDGE → STUDIO</text>
+  <text x="1348" y="576" text-anchor="end" fill="#9db5a8" font-family="Segoe UI,Arial,sans-serif" font-size="13">Ilustrasi konsep / ProNesiaCLI</text>
+</svg>

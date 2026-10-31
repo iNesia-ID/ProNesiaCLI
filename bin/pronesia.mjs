@@ -1,0 +1,44 @@
+#!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const [command = 'help', ...args] = process.argv.slice(2);
+const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+const help = `ProNesiaCLI ${version}
+
+  pronesia install [--no-autostart] [--ai 0|1|2|3|4|1,3]
+  pronesia start
+  pronesia stop
+  pronesia uninstall
+  pronesia --version
+
+Windows 10 (1809+) / Windows 11. Node.js 22+.
+AI: 0 skip, 1 Claude, 2 Codex, 3 Gemini, 4 all.
+`;
+
+function fail(message) { console.error(message); process.exit(1); }
+if (['help', '--help', '-h'].includes(command)) {
+  console.log(help);
+} else if (['--version', '-v'].includes(command)) {
+  console.log(version);
+} else {
+  const scripts = { install: 'Install-ProNesiaCLI.ps1', start: 'Start-Bridge.ps1', stop: 'Stop-Bridge.ps1', uninstall: 'Uninstall-ProNesiaCLI.ps1' };
+  if (!Object.hasOwn(scripts, command)) fail(`Unknown command: ${command}\n${help}`);
+  const options = [];
+  for (let i = 0; i < args.length; i++) {
+    if (command === 'install' && args[i] === '--no-autostart') options.push('-NoAutostart');
+    else if (command === 'install' && args[i] === '--ai' && /^[0-4](,[0-4])*$/.test(args[i + 1] || '')) options.push('-Ai', args[++i]);
+    else fail(`Invalid option: ${args[i]}`);
+  }
+  if (process.platform !== 'win32') fail('ProNesiaCLI requires Windows 10 (1809+) or Windows 11.');
+  if (!process.env.LOCALAPPDATA) fail('LOCALAPPDATA is not set.');
+  const installed = path.join(process.env.LOCALAPPDATA, 'ProNesiaCLI');
+  const script = path.join(command === 'install' ? root : installed, 'scripts', scripts[command]);
+  if (!fs.existsSync(script)) fail('ProNesiaCLI is not installed. Run: pronesia install');
+  const result = spawnSync('powershell.exe', ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...options], { stdio: 'inherit', windowsHide: true });
+  if (result.error) fail(result.error.message);
+  process.exitCode = result.status ?? 1;
+}

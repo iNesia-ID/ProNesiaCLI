@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panduan ProNesiaCLI</title>
+<style>
+  :root {
+    --bg: #f7f8fa; --surface: #ffffff; --surface2: #f1f3f6; --border: #e1e5eb; --text: #161a22; --muted: #5b6475;
+    --accent: #0f9f7f; --accent-soft: #e3f6f1; --warn: #a86b00; --warn-soft: #fff4dc; --danger: #c23b45; --danger-soft: #fde9eb;
+    --code: #eef1f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0b0d12; --surface: #11141b; --surface2: #171b23; --border: #262b36; --text: #e7eaf0; --muted: #8c94a5;
+      --accent: #3dd6b0; --accent-soft: #12312b; --warn: #eab95c; --warn-soft: #342914; --danger: #f2777a; --danger-soft: #38191d;
+      --code: #1b2029;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 32px 16px 80px; }
+  header { display: flex; gap: 14px; align-items: center; margin-bottom: 8px; }
+  .mark { width: 44px; height: 44px; border-radius: 11px; background: linear-gradient(135deg, #62e4c4, #28aaa0); color: #05261d;
+    display: grid; place-items: center; font-weight: 800; font-size: 22px; flex: none; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0; }
+  .lead { color: var(--muted); margin: 6px 0 24px; font-size: 17px; }
+  h2 { font-size: 22px; margin: 44px 0 12px; padding-top: 8px; border-top: 1px solid var(--border); }
+  h3 { font-size: 17px; margin: 22px 0 6px; }
+  p, li { color: var(--text); }
+  a { color: var(--accent); }
+  nav { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin: 18px 0 8px; }
+  nav ol { margin: 4px 0 0; padding-left: 20px; columns: 2; column-gap: 32px; }
+  @media (max-width: 600px) { nav ol { columns: 1; } h1 { font-size: 25px; } }
+  .steps { counter-reset: s; list-style: none; padding: 0; margin: 12px 0; }
+  .steps > li { counter-increment: s; position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px 16px 14px 58px; margin: 10px 0; }
+  .steps > li::before { content: counter(s); position: absolute; left: 16px; top: 14px; width: 28px; height: 28px; border-radius: 50%;
+    background: var(--accent); color: var(--surface); font-weight: 700; display: grid; place-items: center; font-size: 14px; }
+  .steps b:first-child { display: block; }
+  code { overflow-wrap: anywhere; }
+  .table { overflow-x: auto; }
+  code, kbd { background: var(--code); border-radius: 5px; padding: 1px 6px; font: 14px/1.5 Consolas, "Cascadia Mono", monospace; }
+  kbd { border: 1px solid var(--border); border-bottom-width: 2px; }
+  pre { background: var(--code); border-radius: 10px; padding: 12px 14px; overflow-x: auto; font: 14px/1.5 Consolas, "Cascadia Mono", monospace; }
+  .note { border-radius: 10px; padding: 12px 14px; margin: 14px 0; border: 1px solid var(--border); background: var(--surface2); }
+  .note.ok { background: var(--accent-soft); border-color: transparent; }
+  .note.warn { background: var(--warn-soft); border-color: transparent; }
+  .note.danger { background: var(--danger-soft); border-color: transparent; }
+  .note strong:first-child { display: block; margin-bottom: 2px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 12px 0; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .card h3 { margin-top: 0; }
+  .card p { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 15px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 99px; padding: 1px 8px; background: var(--accent-soft); color: var(--accent); }
+  footer { margin-top: 48px; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="mark">P</div>
+  <div><h1>ProNesiaCLI</h1></div>
+</header>
+<p class="lead">Terminal, asisten AI, dan log playtest langsung di dalam Roblox Studio. Pasang sekali, lalu tinggal pakai.</p>
+
+<nav>
+  <strong>Isi panduan</strong>
+  <ol>
+    <li><a href="#pasang">Pasang (2 menit)</a></li>
+    <li><a href="#pertama">Pertama kali di Studio</a></li>
+    <li><a href="#terminal">Terminal: Claude, Codex, Gemini</a></li>
+    <li><a href="#ai">Tab AI (semua API)</a></li>
+    <li><a href="#logs">Tab Logs (playtest)</a></li>
+    <li><a href="#lain">Docs, Flow, Skills, Changes</a></li>
+    <li><a href="#tips">Tips</a></li>
+    <li><a href="#masalah">Kalau ada masalah</a></li>
+    <li><a href="#update">Update &amp; uninstall</a></li>
+    <li><a href="#privasi">Privasi &amp; keamanan</a></li>
+  </ol>
+</nav>
+
+<h2 id="pasang">1. Instalasi melalui npm</h2>
+<p><strong>Butuh:</strong> Windows 10 (versi 1809 ke atas) atau Windows 11, Roblox Studio, Node.js 22+, dan Git.</p>
+<ol class="steps">
+  <li><b>Pasang melalui terminal</b><pre>npm install --global github:anam2801/ProNesiaCLI
+pronesia install</pre>Ikuti pilihan CLI AI dan tunggu sampai pemasangan selesai.</li>
+  <li><b>Buka (atau restart) Roblox Studio</b>Buka map kamu, lalu klik tab <strong>Plugins → ProNesiaCLI</strong>. Selesai — plugin langsung tersambung.</li>
+</ol>
+<div class="note ok"><strong>Setelah ini tidak perlu menjalankan apa pun lagi.</strong>
+Program terpasang di <code>%LOCALAPPDATA%\ProNesiaCLI</code>, menyala otomatis setiap login Windows, dan muncul di Start Menu. Gunakan <code>pronesia install --no-autostart</code> untuk menonaktifkan autostart.</div>
+
+<h2 id="pertama">2. Pertama kali di Studio</h2>
+<ol class="steps">
+  <li><b>Izinkan koneksi lokal</b>Studio mungkin bertanya apakah ProNesiaCLI boleh menghubungi <code>127.0.0.1</code>. Klik <strong>Allow</strong>. Ini hanya koneksi ke PC kamu sendiri.</li>
+  <li><b>Aktifkan MCP bawaan Studio (sangat disarankan)</b>Di Studio: <strong>Assistant → … → Manage MCP Servers → Enable Studio as MCP server</strong>. Dengan ini AI bisa langsung membuat model, mesh, memasukkan aset, menjalankan playtest, dan lainnya.</li>
+  <li><b>Atur posisi panel</b>Seret judul panel <em>ProNesiaCLI</em> ke samping Explorer atau Output supaya jadi tab. Panel bisa dibuat kecil; tampilannya menyesuaikan.</li>
+</ol>
+<p>Di kanan atas panel ada status: <span class="tag">Connected</span> berarti semua siap.</p>
+
+<h2 id="terminal">3. Terminal: Claude, Codex, Gemini</h2>
+<p>Tab <strong>Terminal</strong> adalah PowerShell (atau CMD) sungguhan di dalam Studio. <strong>Klik area terminal lalu ketik langsung</strong>, seperti jendela CMD biasa.</p>
+<pre>claude          ← Claude Code
+codex           ← OpenAI Codex
+gemini          ← Gemini CLI
+dir, cd, npm …  ← perintah apa pun</pre>
+<p>CLI-nya harus sudah terpasang dan login di PC kamu (misalnya <code>npm install -g @anthropic-ai/claude-code</code>). Saat dijalankan dari sini, CLI otomatis tersambung ke Studio: bisa membangun model, mengedit script, dan membaca memori project kamu.</p>
+<div class="table"><table>
+  <tr><th>Tombol / aksi</th><th>Fungsi</th></tr>
+  <tr><td><kbd>Enter</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> <kbd>Tab</kbd> <kbd>Esc</kbd></td><td>Bekerja langsung dari keyboard. Panah atas/bawah untuk memilih opsi di menu CLI.</td></tr>
+  <tr><td>Baris tombol bawah</td><td><kbd>Ctrl+C</kbd> (hentikan), <kbd>PgUp</kbd>/<kbd>PgDn</kbd>, dan tombol panah cadangan.</td></tr>
+  <tr><td>Scroll mouse</td><td>Lihat teks sebelumnya. Tampilan tidak melompat selama kamu sedang membaca ke atas.</td></tr>
+  <tr><td><strong>Select text</strong></td><td>Blok teks lama, lalu <em>Insert</em> (tempel ke prompt) atau <em>Run</em> (tempel + Enter). <kbd>Ctrl+C</kbd> menyalin.</td></tr>
+  <tr><td>PowerShell / CMD</td><td>Ganti jenis shell (membuka sesi baru).</td></tr>
+  <tr><td>Clear · Restart · Stop</td><td>Bersihkan layar · sesi baru · tutup shell beserta programnya.</td></tr>
+</table></div>
+<div class="note"><strong>Melanjutkan chat sebelumnya</strong>
+Setiap map punya folder sendiri, jadi <code>claude --continue</code> atau <code>codex resume --last</code> melanjutkan percakapan terakhir map tersebut. 300 baris terakhir terminal juga muncul lagi saat map dibuka ulang.</div>
+
+<h2 id="ai">4. Tab AI — pakai API AI mana pun</h2>
+<ol class="steps">
+  <li><b>Isi API key</b>Klik <strong>API keys</strong> (kanan atas), tempel key provider kamu, klik <strong>Save</strong> lalu <strong>Test &amp; load models</strong>.</li>
+  <li><b>Pilih provider dan model</b>Klik tombol provider dan model di atas. Model bisa dicari, atau ketik ID model sendiri.</li>
+  <li><b>Tulis permintaan</b>Contoh: <em>"buatkan jembatan kayu di atas sungai"</em>, <em>"perbaiki error di script Inventory"</em>. <kbd>Enter</kbd> kirim, <kbd>Shift+Enter</kbd> baris baru.</li>
+</ol>
+<div class="grid">
+  <div class="card"><h3>Provider</h3><p>OpenAI, Anthropic (Claude), Google Gemini, OpenRouter, Groq, DeepSeek, Mistral, xAI (Grok), Ollama &amp; LM Studio (lokal, gratis, tanpa key), dan Custom (API apa pun yang kompatibel OpenAI).</p></div>
+  <div class="card"><h3>Mode Direct <span class="tag">bawaan</span></h3><p>AI langsung membangun dan mengedit di place kamu. Hasil tidak cocok? Tekan <kbd>Ctrl+Z</kbd> di Studio.</p></div>
+  <div class="card"><h3>Mode Review</h3><p>Perubahan menunggu persetujuan kamu di tab <strong>Changes</strong> sebelum diterapkan.</p></div>
+  <div class="card"><h3>History</h3><p>Semua chat tersimpan per map. Tombol <strong>Stop</strong> menghentikan jawaban yang sedang berjalan.</p></div>
+  <div class="card"><h3>Membangun model 3D <span class="tag">baru</span></h3><p>Apa pun provider-nya, AI bekerja seperti modeler: merencanakan ukuran nyata (1 stud ≈ 28 cm, pemain 5 stud), membangun dengan <em>Build kit</em> (posisi relatif tanah, simetri otomatis, warna+material yang cocok), lalu membaca laporan kualitas — part melayang, part dobel (berkedip), atau ukuran yang salah — dan memperbaikinya sendiri. Bangunan selalu dibuat berurutan: <strong>fondasi → dinding (tebal 0.5 stud, lubang pintu/jendela dipotong presisi) → lantai → atap → pintu &amp; jendela</strong> (ukurannya persis sama dengan lubangnya) → aksesoris. Hasilnya tersusun per bagian di Explorer (Foundation, Walls, Floors, Roof, Doors, Windows, Legs, Wheels, dst.), dan bagian yang aman digabung — dinding, kusen pintu/jendela, atap, pagar, hiasan — otomatis dijadikan <em>Union</em> supaya jumlah part sedikit. Kaca, lampu, pintu dan roda tidak di-union. Contoh: “buat rumah kayu dengan pintu dan 2 jendela”, “buat mobil merah”, “buat pohon pinus”. Cek model mana pun: “cek kualitas model X”.</p></div>
+  <div class="card"><h3>Animate — editor animasi <span class="tag">baru</span></h3><p>Tab <strong>Animate</strong> adalah editor animasi keyframe seperti Animation Editor bawaan Studio. Pilih karakter/rig di viewport lalu <em>Use selected rig</em> (R15, R6 atau rig Motor6D buatan sendiri). Klik bagian tubuh (atau nama baris di timeline), lalu tarik <strong>cincin putar</strong> (mode Rotate) atau <strong>panah</strong> (mode Move) — pose langsung jadi keyframe di posisi playhead. Timeline: klik/drag penggaris untuk scrub, klik berlian untuk memilih key, drag untuk menggeser waktunya; tombol <em>Key joint</em>, <em>Key all</em>, <em>Delete key</em>, easing (Linear/Constant/Cubic/Elastic/Bounce + In/Out/InOut), Copy/Paste pose, Reset joint. Atur Length, 30/60 fps, Loop dan Priority, lalu <strong>Play</strong>. <strong>Save</strong> menyimpan KeyframeSequence di <code>ServerStorage › RBX_ANIMSAVES › &lt;rig&gt;</code> (tempat yang sama dengan Animation Editor, jadi bisa dibuka di keduanya), <strong>Open</strong> membuka animasi yang tersimpan, <strong>Publish</strong> membuka dialog upload Roblox untuk mendapat ID animasi. AI juga bisa membuatkan: “buat animasi jalan untuk Rig”, “buat animasi pukul” — hasilnya langsung terbuka di tab Animate untuk diputar dan dirapikan.</p></div>
+  <div class="card"><h3>Connectors (Figma, Canva, Blender, …) <span class="tag">baru</span></h3><p>Tab <strong>Connectors</strong> berisi daftar tool yang bisa disambungkan ke AI dengan sekali klik <em>Connect</em>: <strong>Figma</strong> (tempel <em>personal access token</em> dari Figma › Settings › Security › Personal access tokens, berlaku untuk semua paket termasuk gratis — AI membaca frame dari link Figma: layer, auto-layout, warna, font dan render-nya, lalu membangunnya jadi GUI Roblox; ikon di-export dan di-upload ke Roblox otomatis), <strong>Figma Desktop</strong> (lewat aplikasi Figma, butuh seat Dev/Full di paket berbayar), lalu menyusul (<em>coming soon</em>): Canva, Blender, Notion, Linear, GitHub dan Context7. Status tiap connector tampil (CONNECTED / SIGN IN / ERROR) dengan tombol <em>Sign in</em> dan <em>Disconnect</em>. Di bawahnya ada <strong>Custom connector</strong>: tempel JSON <code>{"mcpServers": {…}}</code> seperti di Claude Desktop/Cursor untuk server MCP lain. Contoh: “buat GUI ini: https://www.figma.com/design/…?node-id=1-2”.</p></div>
+  <div class="card"><h3>GUI / UI seperti game populer <span class="tag">baru</span></h3><p>Untuk urusan GUI (HUD, shop, inventory, menu, popup, loading screen), AI memakai alur <strong>RbxUI Studio</strong> (MIT, github.com/MarkRuiz00/RbxUiStudio): layar ditulis sebagai dokumen <em>rbxui</em> (pohon Instance Roblox asli), dicek dengan API resmi Roblox, lalu dipasang di <strong>StarterGui</strong> (satu langkah Ctrl+Z) bersama script <em>RbxUINative</em> — auto-scale dari kanvas 1280×720 supaya rapi di HP/PC/TV, buka/tutup jendela dengan animasi pop, dan efek hover/press tombol. AI lalu memotret hasilnya, mencocokkan dengan checklist (safe area, teks terbaca, tombol ≥ 44 px, Scale + AnchorPoint, satu gaya) dan memperbaikinya. Tersedia 15 template siap pakai (shop, inventory, daily reward, settings, summon banner, crafting, dll.), 4 gaya (simulator, cartoony, stud, minimal) dan bedah UI 20 game populer (Grow a Garden, Pet Simulator 99, Adopt Me!, Blox Fruits, RIVALS, DOORS…). GUI yang sudah ada bisa dibaca ulang dan diedit. Gambar/ikon: attach gambarnya di tab AI — plugin meng-upload ke Roblox otomatis (akunmu yang login di Studio). Contoh: “buat shop ala Pet Simulator”, “rapikan HUD-ku biar bagus di HP”.</p></div>
+  <div class="card"><h3>Think (tingkat berpikir) <span class="tag">baru</span></h3><p>Tombol <strong>Think</strong> di bawah kotak pesan mengatur seberapa lama AI berpikir sebelum menjawab: <em>off, low, medium</em> (bawaan) atau <em>high</em>. Untuk model 3D, <em>medium</em> atau <em>high</em> memberi hasil jauh lebih rapi karena AI merencanakan bentuknya dulu, membangun bertahap (struktur lalu detail) dan memeriksa hasilnya lewat screenshot. Berlaku untuk Claude (thinking), OpenAI, Gemini, OpenRouter dan 9Router; provider yang tidak mendukung otomatis memakai mode biasa. Di menu yang sama ada <strong>Max output</strong> (Default / 32k / 64k / 128k) — panjang maksimal yang boleh ditulis AI per langkah; 32k (bawaan) ≈ 2.000 baris kode. Kalau model tidak sanggup, plugin otomatis turun ke ukuran yang bisa dan memberi tahu di chat. Perubahan Think dan Max output langsung berlaku di langkah berikutnya, juga di chat yang sedang berjalan — tidak perlu chat baru.</p></div>
+  <div class="card"><h3>Gambar &amp; file referensi <span class="tag">baru</span></h3><p>Tekan <strong>Attach</strong> di sebelah tombol Send, lalu pilih satu atau beberapa file (maks. 10 per pesan). File muncul di atas kotak pesan — gambar sebagai thumbnail (klik untuk membuka ukuran penuh, tombol × untuk membatalkan), file lain sebagai chip. Setelah dikirim, gambar tampil sebagai preview di pesanmu. <strong>Gambar</strong> (PNG, JPG, WEBP, GIF, maks. 5 MB) dilihat langsung oleh AI — pakai model vision seperti GPT-4o, Claude atau Gemini — misalnya “buat rumah seperti gambar ini”. Untuk build dari gambar, AI menganalisa fotonya dulu (bagian-bagian, proporsi, jumlah jendela/tiang, warna, material), menampilkan <strong>daftar task</strong> yang dicentang satu per satu, membangun per bagian, lalu membandingkan screenshot hasilnya dengan foto dan memperbaiki bedanya sampai mirip. <strong>PDF</strong> (maks. 20 MB) dibaca langsung oleh Claude, OpenAI dan OpenRouter. <strong>File teks/kode</strong> (txt, md, lua, json, csv, dll.) disisipkan ke pesan; file panjang dibaca AI bagian demi bagian. Gambar referensi tetap terlihat AI untuk pesan lanjutan seperti “atapnya lebih tinggi”. Di tab <strong>Terminal</strong>, <em>Attach file</em> menyimpan file di PC dan mengetik path-nya, supaya CLI (Claude Code, Codex, dll.) bisa membacanya.</p></div>
+</div>
+<div class="note"><strong>Di mana mendapatkan API key?</strong>
+Tautan "Get a key" ada di bawah setiap provider di panel API keys. Penggunaan API dibayar ke provider masing-masing; Ollama/LM Studio berjalan di PC kamu sendiri tanpa biaya.</div>
+
+<h2 id="logs">5. Tab Logs — log playtest real-time</h2>
+<p>Tekan <strong>Play</strong> (<kbd>F5</kbd>) seperti biasa. Panel tetap terbuka, dan output <strong>server</strong> serta <strong>client</strong> muncul langsung di tab Logs.</p>
+<ul>
+  <li>Filter: All, Errors, Warnings, Server, Client. Angka di tab = jumlah error.</li>
+  <li>Klik baris untuk menyalin isinya.</li>
+  <li>Arahkan mouse ke error lalu klik <strong>Ask AI</strong>: error beserta konteksnya dikirim ke tab AI untuk dicari penyebab dan perbaikannya.</li>
+</ul>
+
+<h2 id="lain">6. Docs, Flow, Skills, Changes</h2>
+<div class="table"><table>
+  <tr><th>Tab</th><th>Untuk apa</th></tr>
+  <tr><td><strong>Docs</strong></td><td>Catatan project (markdown). <code>document.md</code> selalu dibaca AI; dokumen lain dibaca saat relevan. <strong>New</strong> → ketik nama → <kbd>Enter</kbd>. <strong>Import</strong> untuk memasukkan file .md dari komputer. Ganti nama dengan mengedit judul di atas.</td></tr>
+  <tr><td><strong>Flow</strong></td><td>Diagram hubungan antar sistem game. Node bisa ditautkan ke script.</td></tr>
+  <tr><td><strong>Skills</strong></td><td>Keahlian tambahan untuk AI (Luau, UI, DataStore, keamanan, performa, world building, dll). <strong>26 skill Roblox sudah terpasang</strong> dan aktif — AI hanya membacanya saat tugasnya cocok. Matikan/nyalakan per skill atau sekaligus (<em>All on/All off</em>), per map. <strong>Buat skill sendiri:</strong> isi <em>Name</em>, <em>When should the AI use it?</em> dan instruksi (Markdown, atau tempel SKILL.md utuh) lalu <em>Save skill</em>; skill buatanmu bisa di-<em>Edit</em> dan dihapus. <strong>Minta AI membuatkan:</strong> tekan <em>Ask AI to write it</em>, atau cukup ketik di tab AI misalnya “buat skill untuk sistem inventory” — AI menyimpannya otomatis (badge <em>BY AI</em>). Bisa juga menambah skill dari GitHub.</td></tr>
+  <tr><td><strong>Changes</strong></td><td>Review perubahan (dipakai di mode Review) dan riwayat aktivitas.</td></tr>
+  <tr><td><strong>Settings</strong></td><td>Status koneksi, path CLI, tombol <em>Restart bridge</em>, dan diagnostik.</td></tr>
+</table></div>
+<div class="note ok"><strong>Setiap map punya sesinya sendiri.</strong>
+Map yang sudah dipublish memakai Place ID-nya. Map yang belum dipublish mendapat ID sendiri yang disimpan di dalam file map — simpan map-nya (<kbd>Ctrl+S</kbd>) supaya sesi, dokumen, dan chat-nya kembali saat dibuka lagi.</div>
+
+<h2 id="tips">7. Tips</h2>
+<ul>
+  <li><strong>Sembunyikan panel</strong> dengan tombol <em>ProNesiaCLI</em> di toolbar Plugins. Terminal dan AI tetap berjalan di belakang.</li>
+  <li><strong>Hemat token:</strong> tulis aturan dan arsitektur game di tab Docs sekali saja, supaya tidak perlu menjelaskan ulang. Di Claude, pakai <code>/compact</code> kalau percakapan sudah panjang.</li>
+  <li><strong>Permintaan yang jelas = hasil lebih cepat.</strong> "Buat jembatan kayu 40 stud di atas sungai di dekat spawn" lebih cepat dari "buat jembatan".</li>
+  <li><strong>Undo:</strong> semua yang dibuat AI bisa dibatalkan dengan <kbd>Ctrl+Z</kbd> di Studio.</li>
+</ul>
+
+<h2 id="masalah">8. Kalau ada masalah</h2>
+<div class="table"><table>
+  <tr><th>Gejala</th><th>Solusi</th></tr>
+  <tr><td>Status <em>Offline</em> / "Bridge is not running"</td><td>Jalankan <code>pronesia start</code>. Bridge juga menyala sendiri setelah login ulang Windows.</td></tr>
+  <tr><td>"Invalid token"</td><td>Jalankan <code>pronesia install</code> lagi lalu restart Studio — token baru otomatis tertanam di plugin.</td></tr>
+  <tr><td>Panel tidak muncul di tab Plugins</td><td>Restart Roblox Studio setelah install. Cek file <code>%LOCALAPPDATA%\Roblox\Plugins\ProNesiaCLI.rbxmx</code> ada.</td></tr>
+  <tr><td><code>claude</code>/<code>codex</code> "not recognized"</td><td>CLI belum terpasang di PC. Pasang dulu (lihat situs resmi masing-masing), lalu klik <strong>Restart</strong> di tab Terminal.</td></tr>
+  <tr><td>AI tidak bisa membuat mesh / memasukkan aset</td><td>Aktifkan <em>Enable Studio as MCP server</em> (bagian 2), lalu Restart terminal.</td></tr>
+  <tr><td>Tab AI: error 401 / "API key"</td><td>Key salah atau kedaluwarsa. Buka <strong>API keys</strong>, tempel ulang, klik <strong>Test &amp; load models</strong>.</td></tr>
+  <tr><td>Installer gagal di langkah Node.js</td><td>Pasang Node.js LTS dari <a href="https://nodejs.org">nodejs.org</a>, lalu jalankan <code>pronesia install</code> lagi.</td></tr>
+</table></div>
+<p>Log untuk dilaporkan: <code>%LOCALAPPDATA%\ProNesiaCLI\.pronesia\bridge-error.log</code> dan <code>supervisor.log</code>.</p>
+
+<h2 id="update">9. Update &amp; uninstall</h2>
+<p><strong>Update:</strong> jalankan perintah berikut, lalu restart Studio. Data pengguna tetap tersimpan.</p><pre>npm install --global github:anam2801/ProNesiaCLI
+pronesia install</pre>
+<p><strong>Uninstall:</strong> hapus integrasi Studio, lalu paket npm. Penghapusan data pribadi memerlukan konfirmasi.</p><pre>pronesia uninstall
+npm uninstall --global pronesia-cli</pre>
+
+<h2 id="privasi">10. Privasi &amp; keamanan</h2>
+<div class="note warn"><strong>Jangan bagikan folder <code>.pronesia</code>.</strong>
+Isinya token koneksi, API key, chat, dan memori project kamu. Kalau mau membagikan ProNesiaCLI ke teman, bagikan <a href="https://github.com/anam2801/ProNesiaCLI#instalasi">tautan instalasi</a>.</div>
+<ul>
+  <li>Bridge hanya menerima koneksi dari PC kamu sendiri (<code>127.0.0.1</code>) dan menolak permintaan dari browser.</li>
+  <li>API key hanya disimpan di PC kamu dan tidak pernah dikirim ke Studio; di panel hanya terlihat 4 karakter terakhir.</li>
+  <li>Saat merekam layar, hindari membuka tab <strong>Settings</strong> (menampilkan token koneksi).</li>
+  <li>CLI dan AI dapat menjalankan perintah dan mengubah place kamu. Gunakan mode <strong>Review</strong> kalau ingin memeriksa dulu setiap perubahan.</li>
+</ul>
+
+<footer>ProNesiaCLI · panduan ini juga ada di Start Menu → ProNesiaCLI → Panduan ProNesiaCLI.</footer>
+</div>
+</body>
+</html>

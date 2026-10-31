@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="440" viewBox="0 0 1280 440" role="img" aria-labelledby="title desc">
+  <title id="title">ProNesiaCLI — Build in Studio. Stay in flow.</title>
+  <desc id="desc">Banner biru gelap dengan tipografi putih, aksen mint dan oranye, serta ilustrasi terminal.</desc>
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#203047" stroke-width="1"/></pattern>
+  </defs>
+  <rect width="1280" height="440" rx="24" fill="#0d1726"/>
+  <rect x="720" width="560" height="440" fill="url(#grid)"/>
+  <rect x="56" y="50" width="34" height="8" rx="4" fill="#64edc2"/>
+  <text x="104" y="61" fill="#64edc2" font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="3">ROBLOX STUDIO TOOLKIT</text>
+  <text x="56" y="157" fill="#f4f7fb" font-family="Segoe UI,Arial,sans-serif" font-size="76" font-weight="750" letter-spacing="-3">ProNesiaCLI</text>
+  <text x="60" y="219" fill="#f4f7fb" font-family="Segoe UI,Arial,sans-serif" font-size="29">Build in Studio.</text>
+  <text x="60" y="260" fill="#64edc2" font-family="Segoe UI,Arial,sans-serif" font-size="29">Stay in flow.</text>
+  <text x="60" y="325" fill="#afbed0" font-family="Segoe UI,Arial,sans-serif" font-size="19">Terminal AI · Konteks proyek · Alat Studio</text>
+  <path d="M60 378H650" stroke="#304158"/>
+  <text x="60" y="408" fill="#afbed0" font-family="Segoe UI,Arial,sans-serif" font-size="14" letter-spacing="2">WINDOWS / NODE.JS / LUAU</text>
+  <rect x="760" y="90" width="460" height="270" rx="16" fill="#121f31" stroke="#3b516d"/>
+  <path d="M760 136H1220" stroke="#3b516d"/>
+  <circle cx="786" cy="114" r="5" fill="#ffb26b"/>
+  <circle cx="805" cy="114" r="5" fill="#64edc2"/>
+  <circle cx="824" cy="114" r="5" fill="#7189ad"/>
+  <text x="1176" y="119" text-anchor="end" fill="#afbed0" font-family="Consolas,monospace" font-size="13">npm</text>
+  <text x="789" y="185" fill="#64edc2" font-family="Consolas,monospace" font-size="20">&gt; pronesia install</text>
+  <text x="789" y="232" fill="#f4f7fb" font-family="Consolas,monospace" font-size="17">01  Pasang integrasi</text>
+  <text x="789" y="269" fill="#f4f7fb" font-family="Consolas,monospace" font-size="17">02  Buka Roblox Studio</text>
+  <text x="789" y="306" fill="#f4f7fb" font-family="Consolas,monospace" font-size="17">03  Mulai dari place kamu</text>
+  <path d="M1150 385h70" stroke="#ffb26b" stroke-width="6" stroke-linecap="round"/>
+</svg>

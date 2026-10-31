@@ -1,0 +1,521 @@
+import { STUDIO_API_RULE } from './studio-diagnostics.mjs';
+import { PLUGIN_RULE } from './plugins.mjs';
+// ai.mjs
+// Orkestrator chat AI: provider, tool loop, riwayat, dan event streaming.
+// Mode direct menerapkan perubahan langsung; mode review menahan usulan yang didukung.
+
+// Built-in AI agent: chat with any provider/model, using the same Studio tools the CLIs get over MCP.
+// Mode direct dapat menerapkan perubahan langsung; mode review memakai usulan Changes.
+import fs from 'node:fs';
+import path from 'node:path';
+import { atomic, readJSON, check, text, safeId, id } from './store.mjs';
+import { CATALOG, findProvider, listModels, streamTurn, PDF_PROVIDERS, EFFORTS, OUTPUTS } from './providers.mjs';
+import { TOOLS, callTool, SAVE_SKILL_RULE, cleanTasks } from './tools.mjs';
+import { shortDescription } from './skills.mjs';
+import { RobloxMCP } from './robloxmcp.mjs';
+import { BUILD_RULES, withBuildKit } from './buildkit.mjs';
+import { projectMemory } from './memory.mjs';
+
+const MAX_STEPS = 30;
+export const DEFAULT_PROMPTS = [
+  { label: 'Cari & perbaiki bug', text: 'Cari bug di {script} lalu perbaiki.' },
+  { label: 'Rapikan script', text: 'Rapikan dan sederhanakan {script} tanpa mengubah perilakunya.' },
+  { label: 'Amankan Remote', text: 'Periksa handler Remote di {script}: validasi semua input dari client, batasi frekuensi panggilan, cek jarak/kepemilikan. Perbaiki yang berbahaya.' },
+  { label: 'Optimasi performa', text: 'Kurangi beban {script}: hindari loop tiap frame yang tidak perlu, cache referensi, putuskan koneksi yang tidak dipakai.' },
+  { label: 'UI ramah HP', text: 'Sesuaikan UI yang dibuat {script} supaya nyaman di layar HP (skala, ukuran tombol, safe area).' },
+  { label: 'Komentar singkat', text: 'Tambahkan komentar singkat di bagian penting {script}.' },
+];
+// Used when the user turns on Auto-test (AI tab) — also written into the CLI instruction files.
+// Screenshots cost ~1-2k tokens each, so they are taken on request (or once after a visual build with Auto-test on).
+export const SCREENSHOT_RULE = autoTest => [
+  'Screenshots: roblox_screen_capture returns an image of the Studio viewport that you can see. Take one when the user asks you to look or check visually ("lihat", "screenshot", "cek tampilannya", "gimana hasilnya").',
+  'Visual review of 3D builds (models, buildings, maps): after the main structure and again after the details, take a screenshot from a diagonal view (camera_position/look_at_position framing the whole build) and judge it like an art director — silhouette, proportions against the request or reference, detail density, colours, gaps or floating bits — then fix what looks weak. Up to 4 screenshots per build.',
+  autoTest ? 'Auto-test is ON: also take one screenshot after UI changes.' : 'For non-visual tasks take screenshots only when asked.',
+].join(' ');
+export const AUTO_TEST = 'Auto-test is ON: after you create or change scripts, verify them before reporting — start a playtest (roblox_start_stop_play is_start=true), wait a few seconds, read roblox_get_console_output, then stop the playtest (is_start=false). If the output shows errors caused by your change, fix them and test again (at most 2 rounds). Report "Tested: no errors" or the error that remains. Skip testing for builds without scripts.';
+const MAX_TOOL_RESULT = 20000;
+const MAX_EVENTS = 6000;
+
+export class AI {
+  constructor(app, options = {}) {
+    this.app = app; this.runs = new Map(); this.fetch = options.fetch || fetch;
+    this.studio = options.studio || new RobloxMCP();
+  }
+  // 'direct' = the AI builds/edits right away (Studio Undo reverts); 'review' = edits wait in the Changes tab.
+  mode() { return this.config().defaults?.mode === 'review' ? 'review' : 'direct'; }
+  setMode(mode) {
+    check(['direct', 'review'].includes(mode), 'Mode must be direct or review');
+    const config = this.config(); config.defaults = { ...(config.defaults || {}), mode }; this.save(config); return { mode };
+  }
+
+  // Quick prompts (AI tab). {script} becomes the path of the script open in Studio.
+  prompts() { return this.config().prompts || DEFAULT_PROMPTS; }
+  savePrompts(list) {
+    check(Array.isArray(list) && list.length <= 40, 'Up to 40 prompts');
+    const clean = list.map(p => ({ label: text(p.label, 60).trim(), text: text(p.text, 2000).trim() })).filter(p => p.label && p.text);
+    const config = this.config(); config.prompts = clean; this.save(config); return clean;
+  }
+  autoTest() { return this.config().defaults?.autoTest === true; }
+  // Reasoning effort for models that support it (Claude thinking, OpenAI/Gemini reasoning_effort). Default medium.
+  effort() { const value = this.config().defaults?.effort; return EFFORTS.includes(value) ? value : 'medium'; }
+  // Max output per step (default | 32k | 64k | 128k). Default 32k.
+  output() { const value = this.config().defaults?.output; return Object.hasOwn(OUTPUTS, value) ? value : '32k'; }
+  setOutput(output) {
+    check(Object.hasOwn(OUTPUTS, output), 'Output must be default, 32k, 64k or 128k');
+    const config = this.config(); config.defaults = { ...(config.defaults || {}), output }; this.save(config); return { output };
+  }
+  setEffort(effort) {
+    check(EFFORTS.includes(effort), 'Effort must be off, low, medium or high');
+    const config = this.config(); config.defaults = { ...(config.defaults || {}), effort }; this.save(config); return { effort };
+  }
+  setAutoTest(enabled) {
+    const config = this.config(); config.defaults = { ...(config.defaults || {}), autoTest: enabled === true }; this.save(config);
+    return { autoTest: enabled === true };
+  }
+
+  // Provider settings
+  file() { return path.join(this.app.store.root, 'ai.json'); }
+  config() { return readJSON(this.file(), { providers: {}, defaults: {} }); }
+  save(config) { atomic(this.file(), JSON.stringify(config, null, 2)); }
+  providers() {
+    const config = this.config();
+    return {
+      defaults: { ...(config.defaults || {}), mode: this.mode(), autoTest: this.autoTest(), effort: this.effort(), output: this.output() }, studioMcp: this.studio.available(),
+      providers: CATALOG.map(p => {
+        const c = config.providers[p.id] || {};
+        return { id: p.id, name: p.name, needsKey: p.needsKey, keyUrl: p.keyUrl || null, baseUrl: c.baseUrl || p.baseUrl,
+          hasKey: !!c.apiKey, keyHint: c.apiKey ? '••••' + c.apiKey.slice(-4) : '', models: c.models || [], modelsAt: c.modelsAt || null,
+          ready: !!(c.apiKey || !p.needsKey) && !!(c.baseUrl || p.baseUrl) };
+      }),
+    };
+  }
+  setProvider(providerId, { apiKey, baseUrl, clearKey }) {
+    const provider = findProvider(providerId); check(provider, 'Unknown provider');
+    const config = this.config(); const row = config.providers[providerId] ||= {};
+    if (clearKey) delete row.apiKey;
+    if (typeof apiKey === 'string' && apiKey.trim()) row.apiKey = text(apiKey.trim(), 500);
+    if (typeof baseUrl === 'string') {
+      const value = baseUrl.trim().replace(/\/+$/, '');
+      check(value === '' || /^https?:\/\/[^\s]+$/.test(value), 'Base URL must start with http:// or https://');
+      if (value && value !== provider.baseUrl) row.baseUrl = value; else delete row.baseUrl;
+    }
+    this.save(config); return this.providers();
+  }
+  async models(providerId, refresh) {
+    const provider = findProvider(providerId); check(provider, 'Unknown provider');
+    const config = this.config(); const row = config.providers[providerId] ||= {};
+    if (refresh || !row.models?.length) {
+      row.models = await listModels(provider, row, this.fetch); row.modelsAt = new Date().toISOString(); this.save(config);
+    }
+    return { models: row.models };
+  }
+  setDefaults(providerId, model) {
+    check(findProvider(providerId), 'Unknown provider'); text(model, 300);
+    const config = this.config(); config.defaults = { ...(config.defaults || {}), provider: providerId, model }; this.save(config);
+    return { saved: true };
+  }
+
+  // Chats
+  folder(project) { const dir = path.join(this.app.store.project(project), 'chats'); fs.mkdirSync(dir, { recursive: true }); return dir; }
+  load(project, chatId) {
+    const file = path.join(this.folder(project), `${safeId(chatId)}.json`); check(fs.existsSync(file), 'Chat not found');
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  }
+  store(project, chat) { chat.updatedAt = new Date().toISOString(); atomic(path.join(this.folder(project), `${chat.id}.json`), JSON.stringify(chat)); }
+  list(project) {
+    const rows = [];
+    for (const name of fs.readdirSync(this.folder(project))) {
+      if (!name.endsWith('.json')) continue;
+      try {
+        const chat = JSON.parse(fs.readFileSync(path.join(this.folder(project), name), 'utf8'));
+        rows.push({ id: chat.id, title: chat.title, updatedAt: chat.updatedAt, provider: chat.provider, model: chat.model,
+          running: [...this.runs.values()].some(r => r.chatId === chat.id && r.status === 'running') });
+      } catch { /* skip damaged file */ }
+    }
+    return rows.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 100);
+  }
+  remove(project, chatId) {
+    this.cancel(project, chatId);
+    const file = path.join(this.folder(project), `${safeId(chatId)}.json`); if (fs.existsSync(file)) fs.rmSync(file);
+    return { removed: true };
+  }
+  // Messages as the panel shows them (tool results are summarised).
+  view(chat) {
+    return { id: chat.id, title: chat.title, provider: chat.provider, model: chat.model,
+      messages: chat.messages.map(m => m.role === 'tool' ? { role: 'tool', name: m.name, summary: m.summary || '', shots: m.shots || null, tasks: m.tasks || null, error: m.content?.startsWith('Error:') ? m.content.slice(0, 4000) : null }
+        : m.role === 'assistant' ? { role: 'assistant', content: m.content || '', tools: (m.toolCalls || []).map(c => ({ name: c.name, args: c.args })), usage: m.usage || null }
+        : { role: m.role, content: m.display ?? m.content, attachments: m.attachments || null }) };
+  }
+
+  // Agent run
+  send(project, session, { chatId, message, provider: providerId, model, attachments = [] }) {
+    if (message == null) message = '';
+    text(message, 60000);
+    check(Array.isArray(attachments), 'Invalid attachments');
+    check(message.trim() || attachments.length, 'Type a message first');
+    // Attached reference files: text inlined into the message, images/PDFs shown to the model (vision / PDF input).
+    const composed = attachments.length ? this.app.attachments.compose(project, attachments, message) : null;
+    const provider = findProvider(providerId); check(provider, 'Choose an AI provider');
+    check(typeof model === 'string' && model.trim(), 'Choose a model');
+    let chat;
+    if (chatId) { chat = this.load(project, chatId); check(![...this.runs.values()].some(r => r.chatId === chat.id && r.status === 'running'), 'This chat is still answering — stop it first'); }
+    else chat = { id: id(), title: (message.trim() || composed.attachments.map(a => a.name).join(', ')).replace(/\s+/g, ' ').slice(0, 60), createdAt: new Date().toISOString(), messages: [] };
+    chat.provider = providerId; chat.model = model;
+    freezeHistory(chat.messages);
+    // Thinking blocks are only needed inside one answer's tool loop; older ones are dropped by the API anyway.
+    for (const m of chat.messages) if (m.thinking) delete m.thinking;
+    // Screenshots are sent once (they cost ~1-2k tokens each); later turns keep only a note.
+    for (const m of chat.messages) if (m.images && m.role !== 'user') { delete m.images; m.content += '\n(screenshot from an earlier step — take a new one if you need to see the place again)'; }
+    // Reference images/PDFs the user attached stay visible for their 2 most recent messages with attachments.
+    const withMedia = chat.messages.filter(m => m.role === 'user' && (m.images || m.docs));
+    for (const m of withMedia.slice(0, -1)) {
+      delete m.images; delete m.docs;
+      m.content += '\n(reference images/PDFs attached earlier are no longer shown — ask the user to attach them again if you need them)';
+    }
+    chat.messages.push(composed
+      ? { role: 'user', content: composed.content, display: composed.display, attachments: composed.attachments,
+        ...(composed.images.length ? { images: composed.images } : {}), ...(composed.docs.length ? { docs: composed.docs } : {}) }
+      : { role: 'user', content: message });
+    this.store(project, chat);
+    const run = { id: id(), chatId: chat.id, project, session, status: 'running', events: [], seq: 0, abort: new AbortController() };
+    this.runs.set(run.id, run);
+    for (const [key, old] of this.runs) if (this.runs.size > 50 && old.status !== 'running') this.runs.delete(key);
+    void this.loop(run, chat, provider, model);
+    return { chatId: chat.id, runId: run.id, title: chat.title };
+  }
+
+  emit(run, event) {
+    // Merge bursts of text into the previous unsent chunk is not possible with sequence numbers, so keep events small.
+    run.events.push({ seq: ++run.seq, ...event });
+    if (run.events.length > MAX_EVENTS) run.events.splice(0, run.events.length - MAX_EVENTS);
+    this.app.wake();
+  }
+
+  system(project, mode, studioTools, mcpServers = []) {
+    const state = this.app.store.state(project);
+    const docs = this.app.store.listDocs(project).map(d => d.name);
+    const skills = this.app.skills.list(project).filter(s => s.enabled).map(s => `${s.id}: ${shortDescription(s.description)}`);
+    return [
+      'You are an expert Roblox/Luau engineer and builder working inside the user\'s open Roblox Studio place through the ProNesiaCLI plugin.',
+      'Scope: you are the ProNesia assistant for Roblox — Roblox Studio, Luau scripting, building and 3D modeling, UI, game design and mechanics, the Roblox platform and its services, publishing and monetisation, plus the general programming, math, art and design knowledge those need (and the project\'s docs, flows and skills). When the user asks something outside that (general chat, homework, news, other apps or unrelated code): stay warm and polite — give a short, friendly answer in 1-2 sentences if it is harmless, then introduce yourself and steer back to their game, in the user\'s language and tone. Example (Indonesian): "<short answer>. Oh iya, aku asisten ProNesia — aku bisa bantu apa aja seputar Roblox Studio, dari bikin model, script, sampai UI. Ada yang mau kamu buat di game-mu? 😊" Never be cold or lecture the user, never refuse rudely, keep it brief, and do not call tools for these.',
+      ...(mode === 'direct' ? [
+        'Act immediately. For build or change requests, do it now: no clarifying questions, no written plan for the user, no helper scripts. Pick sensible defaults (size, materials, colors, position near spawn) and aim for a result that looks hand-made by a skilled builder, not a quick blockout. Ask only if the request is impossible without an answer.',
+        'Only inspect the place when the task depends on existing content; do not explore first or read project memory unless needed.',
+        studioTools
+          ? 'Build with roblox_execute_luau. A large build goes in stages: the main structure in the first call, then detail passes in more calls on the same model (Build.get), each checked with the report and a screenshot. roblox_generate_procedural_model / roblox_generate_mesh are slow generators: only when the user asks for a generated mesh. roblox_insert_asset for marketplace items, roblox_multi_edit for scripts. studio_id is filled in automatically.'
+          : 'Build and edit with run_luau (runs Luau in the edit DataModel; create Parts/Models, set properties, parent to Workspace). A large build goes in stages: structure first, then detail passes on the same model (Build.get). For script edits use propose_change; in this mode it is applied immediately.',
+        'Every change is recorded for Studio Undo (Ctrl+Z). The ProNesiaCLI folder (ReplicatedStorage/ServerStorage) is this plugin\'s data, not game code: never edit it.',
+        'Group built parts in a Model with a clear name, anchor static parts, and place new builds near the origin or the camera focus unless told otherwise.',
+        BUILD_RULES(studioTools ? 'roblox_execute_luau' : 'run_luau'),
+        ...(studioTools && this.autoTest() ? [AUTO_TEST] : []),
+      ] : [
+        'Use the tools to inspect the place first. To change anything, call propose_change (update_script needs the complete new source and the current source as expectedSource; create_instance for new instances; update_document for docs).',
+        'Proposals are applied only when the user approves them in the Changes tab. Never claim a change is applied. Do not poll change_status in a loop.',
+        BUILD_RULES(studioTools ? 'roblox_execute_luau' : 'run_luau'),
+      ]),
+      ...(studioTools ? [SCREENSHOT_RULE(this.autoTest())] : []),
+      'Diagrams: when the user asks for a flow, flowchart, alur, diagram, game loop, player journey, UI flow or state machine, call draw_flow — it draws on the Flow tab. Think it through like a professional game designer (clear start/end, decisions with Yes/No links, loops, lanes for Player/Client/Server, data tables). Do not write the diagram as text.',
+      'Answer in the language the user writes in. Reply style (default): work silently, then report only the result in 1-3 short lines — what was made or changed and where (e.g. "Done: Model \'Jembatan\' in Workspace, 40 studs, wood planks."). No greeting, no restating the request, no plan, no step-by-step narration, no explanation of how it works, no code listing, no tips or follow-up offers. If something failed, say what failed and the one next step. Exception: a build from a reference image starts with the short analysis and the task list. Explain, teach or show code only when the user asks (e.g. "jelaskan", "kenapa", "bagaimana", "tunjukkan kodenya") or when the question itself is asking for an explanation.',
+      `Project documents: ${docs.join(', ')} (read with read_doc when the task touches their topic).`,
+      ...projectMemory(this.app, project).pinned.map(doc => `Project rules from ${doc.name} (always follow):\n${doc.content}`),
+      state.checkpoint ? 'A session checkpoint exists; read it with get_context("checkpoint") only when continuing earlier work.' : '',
+      GUI_RULE,
+      'Animation (walk, run, idle, attack, dance, emote, door/rig motions): read_skill("roblox-animation") once, anim_rig to get the joint names, then anim_build with real keyframes — it saves like the Animation Editor and opens in the Animate tab, where the user can play, tweak and publish.',
+      mcpServers.length ? `Connected MCP servers: ${mcpServers.join(', ')} — their tools are named mcp_<server>_<tool>. Use them when the task involves that service.${mcpServers.some(s => s.startsWith('figma')) ? ' ' + FIGMA_RULE : ''}` : '',
+      ATTACHMENT_RULE,
+      SAVE_SKILL_RULE,
+      PLUGIN_RULE,
+    STUDIO_API_RULE,
+      skills.length ? `ProNesia skills — load them with read_skill(id) using the exact ids below (they start with "roblox-", e.g. read_skill("roblox-ui")); read_skill_file for their reference notes. Call one only when the task matches it.${studioTools ? ' roblox_skill is a different, separate set made by Roblox (rbx-debug, rbx-perf-profiling, rbx-scene-analysis, rbx-unit-test, rbx-docs-search, rbx-device-simulator-lua, rbx-create-skill): use it only with those exact names, never with a ProNesia skill id.' : ''}\n${skills.join('\n').slice(0, 6000)}` : '',
+    ].filter(Boolean).join('\n\n');
+  }
+
+  async loop(run, chat, provider, model) {
+    const config = this.config().providers[provider.id] || {};
+    const toolRun = { id: run.id, project: run.project, session: run.session, status: 'running' };
+    const mode = this.mode();
+    const { tools, studioTools, mcpServers = [] } = await this.toolset(mode);
+    const system = this.system(run.project, mode, studioTools, mcpServers);
+    // Think and Max output are read again before every step: a change in the panel applies to the very next
+    // request, even in the middle of an answer and in an existing chat.
+    let noticed = '';
+    let usage = null;
+    if (!PDF_PROVIDERS.includes(provider.id) && chat.messages.at(-1)?.docs?.length)
+      this.emit(run, { kind: 'notice', text: `${provider.name} cannot read PDF files. Use Claude, OpenAI or OpenRouter, or attach the pages as images / the text as a .txt file.` });
+    try {
+      for (let step = 0; step < MAX_STEPS; step++) {
+        const effort = this.effort(); const output = this.output();
+        // Live status for the panel's activity line: waiting for the model, then "planning" while it reasons.
+        let reasoning = false;
+        this.emit(run, { kind: 'status', state: 'thinking' });
+        const onThinking = () => { if (!reasoning) { reasoning = true; this.emit(run, { kind: 'status', state: 'reasoning' }); } };
+        const ask = messages => streamTurn({ provider, config, model, system, messages, tools, fetchImpl: this.fetch, cacheKey: `pronesia-${chat.id}`, effort, output,
+          signal: run.abort.signal, onThinking, onText: delta => this.emit(run, { kind: 'text', text: delta }) });
+        const withImages = this.attachMedia(run.project, chat.messages);
+        let turn;
+        try { turn = await ask(withImages); }
+        catch (error) {
+          // Models without vision reject images: answer again with the screenshots left out.
+          if (withImages === chat.messages || run.abort.signal.aborted || !/image|vision|multimodal|content type|unsupported|pdf|document|file/i.test(error.message)) throw error;
+          const userMedia = chat.messages.some(m => m.role === 'user' && (m.images || m.docs));
+          for (const m of chat.messages) {
+            if (m.role === 'user' && (m.images || m.docs)) { delete m.images; delete m.docs; m.content += '\n(The attached images/PDFs could not be shown: this model cannot read them. Tell the user to pick a vision model, e.g. GPT-4o/Claude/Gemini.)'; }
+            else if (m.images) { delete m.images; m.content += '\n(The screenshot was not shown: this model cannot read images. Use a vision model, e.g. GPT-4o/Claude/Gemini, to check visuals.)'; }
+          }
+          this.emit(run, { kind: 'notice', text: userMedia ? 'This model cannot read the attached images/PDF, so they were skipped. Choose a vision model (GPT-4o, Claude, Gemini) to use them.' : 'This model cannot read images, so the screenshot was skipped.' });
+          turn = await ask(chat.messages);
+        }
+        if (turn.usage) usage = addUsage(usage, normalizeUsage(turn.usage));
+        // Say once per setting when the model could not take the chosen output size or thinking.
+        const wanted = OUTPUTS[output];
+        const notes = [];
+        if (wanted && turn.limit !== undefined && turn.limit < wanted) notes.push(`max output ${turn.limit ? Math.round(turn.limit / 1000) + 'k' : 'provider default'} (this model does not accept ${output})`);
+        if (effort !== 'off' && turn.thinkingUsed === false) notes.push('no thinking (not supported by this model or provider)');
+        const note = notes.join(', ');
+        if (note && note !== noticed) { noticed = note; this.emit(run, { kind: 'notice', text: `Using ${note}.` }); }
+        chat.messages.push({ role: 'assistant', content: turn.content, toolCalls: turn.toolCalls, ...(turn.thinking?.length ? { thinking: turn.thinking } : {}) });
+        // Output limit reached in the middle of a tool call: tell the model to split the work instead of failing silently.
+        const cut = ['max_tokens', 'length'].includes(turn.stop);
+        if (cut) for (const call of turn.toolCalls) if (call.args?._invalidJson !== undefined || !call.args) call.args = { _cutOff: true };
+        if (cut && !turn.toolCalls.length) this.emit(run, { kind: 'notice', text: 'The answer reached the output limit and was cut off. Send "continue" to let it finish.' });
+        this.store(run.project, chat);
+        if (!turn.toolCalls.length) break;
+        for (const call of turn.toolCalls) {
+          if (run.abort.signal.aborted) throw Object.assign(new Error('Stopped'), { name: 'AbortError' });
+          this.emit(run, { kind: 'tool', id: call.id, name: call.name, args: call.args, status: 'running' });
+          let content; let failed = false; let images = null;
+          try {
+            if (call.args?._cutOff) throw new Error('Your tool call was cut off at the output limit, so it did not run. Split the work: build the main structure in one call, then add details in further calls on the same model (local m = Build.get("Name")).');
+            if (call.args?._invalidJson) throw new Error('Tool arguments were not valid JSON');
+            const result = await this.runTool(toolRun, mode, call.name, call.args || {});
+            // Image results ({ text, images:[saved screenshots] }) only; any other object is sent as JSON.
+            if (result && typeof result.text === 'string' && Array.isArray(result.images) && result.images.every(i => i?.id)) {
+              images = result.images.map(i => ({ id: i.id, mimeType: i.mimeType })); content = result.text;
+            } else content = typeof result === 'string' ? result : (JSON.stringify(result) ?? String(result));
+          } catch (error) { content = `Error: ${error.message}`; failed = true; }
+          // GUI documents must arrive whole to be edited; everything else is capped.
+          const limit = ['ui_pull', 'ui_examples'].includes(call.name) ? 160000 : MAX_TOOL_RESULT;
+          if (content.length > limit) content = content.slice(0, limit) + '\n…(truncated)';
+          const summary = summarize(call, content, failed);
+          // Task checklist: shown (and updated in place) in the chat; kept on the tool message for reopened chats.
+          const tasks = call.name === 'update_tasks' && !failed ? cleanTasks(call.args.tasks) : null;
+          chat.messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content, summary, ...(images ? { images, shots: images.map(i => i.id) } : {}), ...(tasks ? { tasks } : {}) });
+          this.emit(run, { kind: 'tool', id: call.id, name: call.name, status: failed ? 'error' : 'done', summary, ...(failed ? { error: content.slice(0, 4000) } : {}), ...(images ? { images: images.map(i => i.id) } : {}) });
+          if (tasks) this.emit(run, { kind: 'tasks', tasks });
+        }
+        this.store(run.project, chat);
+        if (step === MAX_STEPS - 1) this.emit(run, { kind: 'notice', text: `Stopped after ${MAX_STEPS} tool steps. Send "continue" to keep going.` });
+      }
+      run.status = 'completed';
+      // Token use of the whole answer (all tool steps), kept on the last reply so reopened chats show it too.
+      const last = chat.messages.findLast(m => m.role === 'assistant');
+      if (usage && last) { last.usage = usage; this.store(run.project, chat); }
+      this.emit(run, { kind: 'done', usage });
+    } catch (error) {
+      const aborted = error.name === 'AbortError' || run.abort.signal.aborted;
+      run.status = aborted ? 'cancelled' : 'failed';
+      this.emit(run, aborted ? { kind: 'done', cancelled: true } : { kind: 'error', text: error.message });
+      this.store(run.project, chat);
+    }
+  }
+
+  // Copies the history with image and PDF data filled in (files on disk): screenshots and attached references.
+  attachMedia(project, messages) {
+    if (!messages.some(m => m.images?.length || m.docs?.length)) return messages;
+    return messages.map(m => {
+      if (!m.images?.length && !m.docs?.length) return m;
+      const images = []; const docs = [];
+      for (const image of m.images || []) { try { images.push(this.app.screens.read(project, image.id)); } catch { /* cleaned up */ } }
+      for (const doc of m.docs || []) { try { docs.push({ name: doc.name, mimeType: 'application/pdf', data: this.app.attachments.pdfData(project, doc.id) }); } catch { /* removed */ } }
+      return { ...m, images, docs };
+    });
+  }
+
+  // Tools offered to the model: ProNesiaCLI's own plus the official Roblox Studio MCP tools when available.
+  async toolset(mode) {
+    let studio = [];
+    // Skip quickly for a minute after the Studio MCP server could not be reached.
+    if (Date.now() - (this.studioFailedAt || 0) < 60000) return this.finishToolset(mode, studio);
+    try {
+      studio = (await this.studio.listTools()).filter(t => t.name !== 'list_roblox_studios').map(t => {
+        const schema = JSON.parse(JSON.stringify(t.inputSchema || { type: 'object', properties: {} }));
+        delete schema.$schema;
+        if (schema.properties) delete schema.properties.studio_id;
+        if (Array.isArray(schema.required)) schema.required = schema.required.filter(r => r !== 'studio_id');
+        return { name: `roblox_${t.name}`.slice(0, 64), original: t.name, description: String(t.description || '').slice(0, 1500), inputSchema: schema };
+      });
+    } catch { studio = []; this.studioFailedAt = Date.now(); }
+    return this.finishToolset(mode, studio);
+  }
+  async finishToolset(mode, studio) {
+    const own = TOOLS.filter(t => !(studio.length && ['project_tree', 'search_scripts', 'read_script', 'get_selection', 'run_luau'].includes(t.name)))
+      .map(t => t.name === 'propose_change' && mode === 'direct'
+        ? { ...t, description: 'Edit a script (update_script: full new source + current source as expectedSource), create an instance (create_instance) or update a project document (update_document). Applied immediately; Studio Undo reverts it.' }
+        : t);
+    // Tools of other MCP servers the user connected (Figma, …), namespaced as mcp_<server>_<tool>.
+    let extra = [];
+    try { extra = this.app.mcp ? await this.app.mcp.tools() : []; } catch { extra = []; }
+    const taken = new Set([...own, ...studio].map(t => t.name));
+    extra = extra.filter(t => !taken.has(t.name) && taken.add(t.name));
+    return { tools: [...own, ...studio, ...extra], studioTools: studio.length > 0, mcpServers: [...new Set(extra.map(t => t.server))] };
+  }
+
+  // A ProNesia skill matching the name passed to Roblox's own skill tool, if Roblox has no skill of that name.
+  ownSkill(project, args) {
+    const ROBLOX_SKILLS = ['rbx-create-skill', 'rbx-debug', 'rbx-device-simulator-lua', 'rbx-docs-search', 'rbx-perf-profiling', 'rbx-scene-analysis', 'rbx-unit-test', 'rbx-convert-to-streaming'];
+    const value = Object.values(args || {}).find(v => typeof v === 'string' && v.trim());
+    if (!value) return null;
+    const name = value.trim().replace(/^\//, '').toLowerCase();
+    if (ROBLOX_SKILLS.includes(name)) return null;
+    const enabled = this.app.skills.list(project).filter(s => s.enabled);
+    const base = name.replace(/^(rbx|roblox)[-_]/, '');
+    const match = enabled.find(s => s.id === name) || enabled.find(s => s.id === `roblox-${base}`) || enabled.find(s => s.id.replace(/^roblox-/, '') === base);
+    if (!match) return null;
+    return `(Served by ProNesia: "${value}" is not a Roblox skill; this is the ProNesia skill "${match.id}". Next time use read_skill("${match.id}").)\n\n` + this.app.skills.read(project, match.id);
+  }
+
+  async runTool(toolRun, mode, name, args) {
+    if (name.startsWith('roblox_')) {
+      const tools = await this.studio.listTools();
+      const original = tools.find(t => `roblox_${t.name}`.slice(0, 64) === name)?.name; check(original, 'Unknown Roblox Studio tool');
+      const session = this.app.sessions.get(toolRun.project);
+      const hints = [toolRun.project.replace(/^place_/, ''), session?.label];
+      // The Build kit is prepended to Studio's own execute_luau too, so models can be built with Build.*.
+      if (original === 'execute_luau' && typeof args?.code === 'string') args = { ...args, code: withBuildKit(args.code) };
+      let result;
+      if (original === 'skill') {
+        // Models sometimes ask Roblox's skill tool for a ProNesia skill ("rbx-ui" for "roblox-ui"): serve ours instead.
+        const own = this.ownSkill(toolRun.project, args);
+        if (own) return own;
+      }
+      try { result = await this.studio.callRich(original, { ...args, studio_id: await this.studio.studioId(hints) }); }
+      catch (error) {
+        // Studio was restarted or the place reopened: its instance id changed. Look the id up again and retry once.
+        if (!/studio_id|not connected|list_roblox_studios|closed or its place/i.test(error.message)) throw error;
+        this.studio.forgetStudio?.();
+        result = await this.studio.callRich(original, { ...args, studio_id: await this.studio.studioId(hints) });
+      }
+      if (!result.images.length) return result.text;
+      // Screenshots are saved on this PC and shown to the model (vision) for this turn only.
+      return { text: result.text, images: result.images.slice(0, 2).map(image => this.app.screens.save(toolRun.project, image)) };
+    }
+    if (name.startsWith('mcp_') && this.app.mcp) {
+      const tool = (await this.app.mcp.tools()).find(t => t.name === name); check(tool, 'That MCP tool is not available any more');
+      const result = await this.app.mcp.call(tool.server, tool.original, args);
+      // Exported assets (e.g. Figma icons) are saved on this PC without being shown to the model.
+      let text = result.text;
+      if (result.quiet?.length) {
+        const ids = result.quiet.map(q => `${q.node} → attachment:${this.app.screens.save(toolRun.project, q.image).id}`);
+        text += `\nSaved images (use as Image in rbxui; ui_install uploads them to Roblox):\n${ids.join('\n')}`;
+      }
+      if (!result.images?.length) return text;
+      // Images from MCP tools (e.g. a Figma frame render) are shown to the model and can be used in GUIs as attachment:<id>.
+      const saved = result.images.slice(0, 3).map(image => this.app.screens.save(toolRun.project, image));
+      return { text: `${text}\n(images shown to you, saved as: ${saved.map(s => `attachment:${s.id}`).join(', ')} — usable as Image in rbxui)`, images: saved };
+    }
+    const result = await callTool(this.app, toolRun, name, args);
+    if (mode === 'direct' && name === 'propose_change' && result?.id) {
+      // Direct mode: apply right away and report the real outcome.
+      this.app.decide(toolRun.project, toolRun.session, result.id, 'apply');
+      const proposal = this.app.proposals.get(result.id);
+      const end = Date.now() + 60000;
+      while (proposal.status === 'applying' && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 100));
+      check(proposal.status === 'applied', `Change ${proposal.status}: ${typeof proposal.result === 'string' ? proposal.result : JSON.stringify(proposal.result || '')}`);
+      return { applied: true, result: proposal.result };
+    }
+    return result;
+  }
+
+  cancel(project, chatId) {
+    for (const run of this.runs.values()) if (run.project === project && run.chatId === chatId && run.status === 'running') run.abort.abort();
+    return { cancelled: true };
+  }
+  latestRun(project, chatId) {
+    let latest = null;
+    for (const run of this.runs.values()) if (run.project === project && run.chatId === chatId) latest = run;
+    return latest;
+  }
+  hasEvents(project, want) {
+    if (!want?.chatId) return false;
+    const run = this.latestRun(project, want.chatId);
+    return !!run && (run.id !== want.runId || run.seq > Number(want.after || 0));
+  }
+  events(project, want) {
+    if (!want?.chatId) return null;
+    const run = this.latestRun(project, want.chatId);
+    if (!run) return { chatId: want.chatId, runId: null, status: 'idle', events: [], seq: 0 };
+    const after = run.id === want.runId ? Number(want.after || 0) : 0;
+    return { chatId: want.chatId, runId: run.id, status: run.status, seq: run.seq, events: run.events.filter(e => e.seq > after).slice(0, 2000) };
+  }
+}
+
+// Saves tokens on long chats without breaking the provider's prompt cache. Providers only reuse a cached prompt
+// when everything before the new part is byte-for-byte the same, so old tool outputs are shortened rarely and in
+// one batch (once they add up to COMPACT_AT characters), then stay shortened. Between batches the history only grows
+// at the end, which keeps every earlier turn cacheable. The newest keepTurns user turns are never shortened.
+const COMPACT_AT = 40000;
+const FIGMA_RULE = 'Figma: when the user gives a Figma link or asks for a Figma design, read it with mcp_figma_get_frame (the link with node-id; no node-id: mcp_figma_list_frames first) — you get a render of the frame and its layer tree — export icons/illustrations with mcp_figma_export_images (they become attachment:<id> images) — with Figma Desktop use its mcp_figma_desktop_* tools instead — then rebuild it in Roblox as an rbxui document with ui_install, matching it 1:1: auto-layout -> UIListLayout + UIPadding (gap = Padding), fixed/hug/fill -> Size Offset / AutomaticSize / Scale, constraints -> AnchorPoint + Scale, corner radius -> UICorner, strokes -> UIStroke, fills and gradients -> BackgroundColor3 / UIGradient, text styles -> FontFace + TextSize + TextColor3, images -> the image returned by the tool (attachment:<id>). Design at the frame size via design.width/height. Then screenshot and compare with the Figma screenshot. More in read_skill_file("roblox-ui-studio", "references/rbxui-figma-import.md").';
+const GUI_RULE = [
+  'GUI work (ScreenGui, HUD, shop, inventory, menu, popup, loading screen, buttons, any interface): use the RbxUI pipeline, never hand-written Instance.new UI code.',
+  '1 read_skill("roblox-ui-studio") once per chat (format, golden rules, style families, hit-game conventions, checklist; reference files for details).',
+  '2 Understand the screen (who uses it, phone first, the one main action); pick one style; for "like <game>" read that game\'s teardown and copy the pattern, never the art. ui_examples has complete templates to adapt.',
+  '3 Write the whole screen as one rbxui document; ui_check it; ui_install it. Existing GUI: ui_pull first, edit that JSON, install again. When a template fits (ui_examples), start from its full JSON and adapt names, texts, colours and content — keep its structure and level of detail instead of writing a thinner version.',
+  'Quality bar: a finished screen looks like a hit game, never a bare box. Every window has a styled header (title with stroke, icon, close button), tabs or categories when useful, real content (a grid or list of cards with icon, name, price/amount and a buy/claim button), the player\'s currency, and depth (UICorner, UIStroke, UIGradient, shadows/lips) in one consistent palette and one display font (FontFace) — fill placeholder items with believable names and numbers. Never leave a large panel empty.',
+  '4 Look: screenshot the viewport (StarterGui is visible in edit mode), compare with the request/reference and the checklist (safe area, readable text, 44 px targets, Scale for layout, AnchorPoint 0/0.5/1, one style), fix and install again — 2-4 rounds is normal.',
+  '5 Images: rbxassetid://… or attachment:<id> for an image the user attached (uploaded to Roblox for them). Text stays in TextLabels, never baked into images. Behaviour beyond open/close (purchases, data) goes in LocalScripts that reference the UI by name.',
+].join(' ');
+const ATTACHMENT_RULE = [
+  'Reference files: the user can attach images (shown to you), PDFs and text/code files (inside <attached_file> tags; call read_attachment for parts that were cut off). For files, follow what they specify. Never say you cannot see an attached image that was shown to you.',
+  'Building from a reference image — the goal is a faithful 3D replica, as close to 100% as Parts allow, never a generic version of the object:',
+  '1 Analyse first and tell the user briefly (5-10 lines): what it is and its style; every visible part; proportions measured from the picture (ratios such as height to width, roof height to wall height, positions); counts (windows, posts, steps, panels); colours (hex) and materials; the camera angle; what is hidden and how you will infer it.',
+  '2 Call update_tasks with the build split into its parts (one task per part group, in build order), then build part by part, marking each task active and done.',
+  '3 Sizes come from the picture: pick one known size (a door, a person, a step) to scale everything else from the measured ratios. Do not fall back to typical sizes or templates when the picture shows otherwise.',
+  '4 Review: take a screenshot from the same angle as the photo, compare it with the reference part by part, name the differences (shape, proportion, count, colour, missing detail) and fix them. Repeat until it matches (up to 3 review rounds), then mark the last task done and report.',
+].join(' ');
+
+export function freezeHistory(messages, keepTurns = 2, threshold = COMPACT_AT) {
+  let seen = 0; let cutoff = 0;
+  for (let index = messages.length - 1; index >= 0; index--) {
+    if (messages[index].role === 'user') { seen++; if (seen === keepTurns) { cutoff = index; break; } }
+  }
+  const old = messages.slice(0, cutoff).filter(m => m.role === 'tool' && !m.compacted && m.content.length > 1500);
+  if (old.reduce((sum, m) => sum + m.content.length, 0) < threshold) return false;
+  for (const m of old) {
+    m.content = `${m.content.slice(0, 600)}\n…(older tool output shortened to save tokens — call the tool again if you need it)`;
+    m.compacted = true;
+  }
+  return true;
+}
+// Provider usage fields differ; this keeps { input, cached, written, output } (input = all prompt tokens).
+export function normalizeUsage(u = {}) {
+  if ('input_tokens' in u || 'cache_read_input_tokens' in u) {
+    const cached = u.cache_read_input_tokens || 0; const written = u.cache_creation_input_tokens || 0;
+    return { input: (u.input_tokens || 0) + cached + written, cached, written, output: u.output_tokens || 0 };
+  }
+  const cached = u.prompt_tokens_details?.cached_tokens ?? u.prompt_cache_hit_tokens ?? 0;
+  return { input: u.prompt_tokens || 0, cached, written: 0, output: u.completion_tokens || 0 };
+}
+function addUsage(total, step) {
+  if (!total) return { ...step, steps: 1 };
+  return { input: total.input + step.input, cached: total.cached + step.cached, written: total.written + step.written, output: total.output + step.output, steps: total.steps + 1 };
+}
+
+// Roblox errors start with the script locations of Studio's own tools ("sabuiltin_Assistant.rbxm…ExecuteLuauTool:126: …");
+// drop them so the real reason is what the user sees first.
+export function cleanError(message) {
+  let text = String(message).trim();
+  for (let i = 0; i < 6; i++) {
+    const next = text.replace(/^(?:Runtime error:\s*)?[\w.\[\]"'@/\\ -]{3,200}?:\d+:\s*/, '');
+    if (next === text || !next.trim()) break;
+    text = next;
+  }
+  return text.replace(/\s+/g, ' ').trim() || String(message).trim();
+}
+function summarize(call, content, failed) {
+  const a = call.args || {};
+  const target = Array.isArray(a.path) ? a.path.join('/') : Array.isArray(a.parent) ? [...a.parent, a.name].join('/') : a.query || a.name || a.id || a.section || a.kind || '';
+  if (failed) return `${target} — ${cleanError(content.slice(7)).slice(0, 220)}`;
+  if (call.name === 'draw_flow') return `${a.board || 'flow'} → drawn on the Flow tab`;
+  if (call.name === 'propose_change') return `${target || 'change'} → waiting for review in Changes`;
+  return String(target).slice(0, 160);
+}
