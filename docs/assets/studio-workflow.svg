@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1400" height="620" viewBox="0 0 1400 620" role="img" aria-labelledby="title description">
-  <title id="title">ProNesiaCLI — dari perintah ke dunia yang kamu bangun</title>
+  <title id="title">ProNesiaCLI: dari perintah ke dunia yang kamu bangun</title>
   <desc id="description">Ilustrasi orisinal: terminal di kiri terhubung melalui bridge lokal ke dunia isometrik di kanan. Bukan screenshot aplikasi.</desc>
   <defs>
     <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#29413b"/></pattern>
@@ -10,7 +10,7 @@
   <rect x="48" y="38" width="38" height="38" rx="10" fill="#c8f56b"/>
   <path d="M59 49L67 57L59 65M70 65H77" fill="none" stroke="#14221a" stroke-width="3"/>
   <text x="102" y="64" fill="#e9efe5" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700">PRONESIA / WORKSPACE</text>
-  <text x="1350" y="62" fill="#9db5a8" text-anchor="end" font-family="Consolas,monospace" font-size="13">01 — FROM COMMAND TO CREATION</text>
+  <text x="1350" y="62" fill="#9db5a8" text-anchor="end" font-family="Consolas,monospace" font-size="13">01 / FROM COMMAND TO CREATION</text>
   <rect x="58" y="128" width="463" height="298" rx="14" fill="#09120f" stroke="#496454" stroke-width="2"/>
   <path d="M58 174H521" stroke="#314c3f"/>
   <circle cx="82" cy="151" r="5" fill="#e69771"/>
