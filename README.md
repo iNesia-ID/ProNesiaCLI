@@ -1,75 +1,112 @@
 <div align="center">
 
-<a href="https://github.com/anam2801/ProNesiaCLI"><img src="docs/assets/banner.svg" alt="ProNesiaCLI / Terminal AI dan alat proyek untuk Roblox Studio" width="100%" /></a>
+<a href="https://github.com/iNesia-ID/ProNesiaCLI"><img src="docs/assets/banner.svg" alt="ProNesiaCLI — Terminal AI dan alat proyek untuk Roblox Studio" width="100%" /></a>
 
 <br />
 
-<a href="#instalasi"><img alt="Mulai instalasi" src="https://img.shields.io/badge/MULAI-INSTALASI-22c99a?style=for-the-badge&amp;labelColor=122033" /></a>
-<a href="CONTRIBUTING.md"><img alt="Ikut kontribusi" src="https://img.shields.io/badge/IKUT-KONTRIBUSI-8b7cf6?style=for-the-badge&amp;labelColor=122033" /></a>
-<a href="https://github.com/anam2801/ProNesiaCLI/issues"><img alt="Diskusi di issues" src="https://img.shields.io/badge/BUG_%26_IDE-ISSUES-ffb26b?style=for-the-badge&amp;labelColor=122033" /></a>
+<a href="RELEASE-NOTES.md"><img alt="Versi 0.5.12" src="https://img.shields.io/badge/versi-0.5.12-a78bfa?style=for-the-badge&amp;labelColor=0d1726" /></a>
+<img alt="Roblox Studio" src="https://img.shields.io/badge/Roblox_Studio-plugin-38bdf8?style=for-the-badge&amp;logo=robloxstudio&amp;logoColor=white&amp;labelColor=0d1726" />
+<img alt="Node.js 22+" src="https://img.shields.io/badge/Node.js-22%2B-64edc2?style=for-the-badge&amp;logo=nodedotjs&amp;logoColor=white&amp;labelColor=0d1726" />
+<img alt="Windows 10 / 11" src="https://img.shields.io/badge/Windows-10%20%2F%2011-ffb26b?style=for-the-badge&amp;labelColor=0d1726" />
+<a href="https://github.com/iNesia-ID/ProNesiaCLI/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/iNesia-ID/ProNesiaCLI?style=for-the-badge&amp;logo=github&amp;color=f4f7fb&amp;labelColor=0d1726" /></a>
 
-<br /><br />
+<h3>Terminal AI, konteks proyek, dan alat Studio — semuanya di dalam Roblox Studio.</h3>
 
-<a href="#fitur">Fitur</a> &nbsp; / &nbsp;
-<a href="#instalasi">Instalasi</a> &nbsp; / &nbsp;
-<a href="#pemakaian">Pemakaian</a> &nbsp; / &nbsp;
-<a href="#dokumentasi">Dokumentasi</a> &nbsp; / &nbsp;
-<a href="CONTRIBUTING.md">Kontribusi</a> &nbsp; / &nbsp;
-<a href="CODE_OF_CONDUCT.md">Kode etik</a>
-
-<br /><br />
-
-<img alt="Windows 10 / 11" src="https://img.shields.io/badge/Windows-10%20%2F%2011-38bdf8?style=flat-square&amp;labelColor=122033" />
-<img alt="Node.js 22+" src="https://img.shields.io/badge/Node.js-22%2B-64edc2?style=flat-square&amp;labelColor=122033" />
-<a href="RELEASE-NOTES.md"><img alt="Versi 0.5.12" src="https://img.shields.io/badge/Versi-0.5.12-c4b5fd?style=flat-square&amp;labelColor=122033" /></a>
+<a href="#instalasi"><strong>🚀 Mulai</strong></a> ·
+<a href="#fitur"><strong>✨ Fitur</strong></a> ·
+<a href="#pemakaian"><strong>🎮 Pemakaian</strong></a> ·
+<a href="#dokumentasi"><strong>📚 Dokumentasi</strong></a> ·
+<a href="CONTRIBUTING.md"><strong>🤝 Kontribusi</strong></a>
 
 </div>
 
-<a id="fitur"></a>
+<br />
 
-## Dari ide ke place, dalam satu workspace
+<a id="instalasi"></a>
 
-ProNesiaCLI menghubungkan plugin Roblox Studio dengan bridge lokal di Windows. Jalankan CLI AI dari tab Terminal, gunakan konteks proyek, dan kelola alat Studio dari workspace yang sama.
+## 🚀 Instalasi kilat
 
-| Bagian | Kegunaan |
-| --- | --- |
-| Terminal | Menjalankan CLI AI yang terpasang di komputer |
-| AI & konteks | Percakapan, memori proyek, dan skill Roblox bawaan |
-| Alat proyek | Snapshot, board, flow, dan diagnostik Studio |
-| Custom plugins | Mengelola paket plugin lokal melalui manager bawaan |
-
-## Instalasi
-
-Instalasi melalui npm. Siapkan Windows 10 versi 1809+ atau Windows 11, Roblox Studio, Node.js 22+, dan Git untuk instalasi dari GitHub.
+Cukup **dua perintah**. Tanpa ZIP, tanpa launcher CMD.
 
 ```bat
-npm install --global github:anam2801/ProNesiaCLI
+npm install --global github:iNesia-ID/ProNesiaCLI
 pronesia install
 ```
 
-Tidak perlu mengunduh ZIP atau menjalankan launcher CMD. npm menyediakan perintah `pronesia`; `pronesia install` memasang integrasi Studio ke `%LOCALAPPDATA%\ProNesiaCLI` dan menyalakan bridge lokal.
+> [!TIP]
+> `pronesia install` memasang integrasi Studio ke `%LOCALAPPDATA%\ProNesiaCLI` lalu langsung menyalakan bridge lokal. Setelah itu, buka ulang Roblox Studio dan ProNesiaCLI sudah muncul di menu **Plugins**.
 
-Untuk melewati instalasi CLI AI tambahan dan menonaktifkan autostart:
+<details>
+<summary><strong>📋 Kebutuhan sistem</strong></summary>
+
+<br />
+
+| Kebutuhan | Versi |
+| --- | --- |
+| Windows | 10 versi 1809+ atau 11 |
+| Roblox Studio | Versi terbaru |
+| Node.js | 22 atau lebih baru |
+| Git | Diperlukan untuk instal dari GitHub |
+
+</details>
+
+<details>
+<summary><strong>⚙️ Instal tanpa autostart / tanpa CLI AI tambahan</strong></summary>
+
+<br />
 
 ```bat
 pronesia install --no-autostart --ai 0
 ```
 
-### Memperbarui
+Pilihan `--ai`: `1` Claude · `2` Codex · `3` Gemini · `4` semua · `0` lewati. Bisa digabung dengan koma, misalnya `--ai 1,3`.
+
+</details>
+
+<details>
+<summary><strong>🔄 Memperbarui ke versi terbaru</strong></summary>
+
+<br />
 
 ```bat
-npm install --global github:anam2801/ProNesiaCLI
+npm install --global github:iNesia-ID/ProNesiaCLI
 pronesia install
 ```
 
-Pengaturan dan data pribadi tetap disimpan saat pemasangan ulang.
+Pengaturan dan data pribadi tetap aman saat pemasangan ulang.
 
-## Pemakaian
+</details>
 
-1. Buka ulang Roblox Studio setelah instalasi.
+<a id="fitur"></a>
+
+## ✨ Fitur
+
+<a href="#pemakaian"><img src="docs/assets/features.svg" alt="Fitur: Terminal AI (Claude, Codex, Gemini), AI dan konteks (memori proyek, skill Roblox bawaan), alat proyek (snapshot, board, flow, diagnostik), dan custom plugins (buat, ekspor, bagikan lewat paket JSON)" width="100%" /></a>
+
+## 🧩 Cara kerjanya
+
+```mermaid
+flowchart LR
+    A["🎮 Roblox Studio<br/>Plugin ProNesiaCLI"] <-->|"HTTP lokal"| B["🌉 Bridge<br/>127.0.0.1:38471"]
+    B <--> C["🤖 CLI AI<br/>Claude · Codex · Gemini"]
+    B <--> D["🗂️ Data lokal<br/>memori · chat · skill"]
+```
+
+Semua berjalan **di komputer kamu sendiri**. Bridge hanya mendengarkan `127.0.0.1`, jadi tidak ada server pihak ketiga di tengah-tengah.
+
+<a id="pemakaian"></a>
+
+## 🎮 Pemakaian
+
+1. **Buka ulang** Roblox Studio setelah instalasi.
 2. Buka place, lalu pilih **Plugins → ProNesiaCLI**.
-3. Izinkan koneksi ke `127.0.0.1` ketika Studio meminta izin.
-4. Buka tab Terminal dan jalankan CLI AI yang kamu gunakan. Login menggunakan akunmu sendiri; tab AI menggunakan API key milikmu.
+3. **Izinkan** koneksi ke `127.0.0.1` saat Studio meminta izin.
+4. Buka tab **Terminal**, lalu jalankan CLI AI pilihanmu.
+
+> [!NOTE]
+> Kamu login dengan akunmu sendiri di CLI AI, dan tab AI memakai API key milikmu sendiri.
+
+### Perintah harian
 
 | Perintah | Fungsi |
 | --- | --- |
@@ -81,24 +118,48 @@ Pengaturan dan data pribadi tetap disimpan saat pemasangan ulang.
 | `pronesia uninstall` | Menghapus integrasi dan menanyakan penghapusan data |
 | `pronesia --version` | Menampilkan versi paket perintah |
 
-Pilihan `--ai`: `1` Claude, `2` Codex, `3` Gemini, `4` semua, `0` lewati. Gabungkan dengan koma, misalnya `--ai 1,3`.
+## 🔒 Data & privasi
 
-Panduan lengkap: unduh [Panduan ProNesiaCLI.html](Panduan%20ProNesiaCLI.html) dan buka di browser. Lihat juga [custom plugins](CUSTOM-PLUGINS.md).
+> [!IMPORTANT]
+> Data lokal tersimpan di `%LOCALAPPDATA%\ProNesiaCLI\.pronesia`, termasuk **token, API key, percakapan, dan memori proyek**. Folder ini dikecualikan dari Git dan paket npm. **Jangan bagikan folder ini ke siapa pun.**
 
-## Data & uninstall
+<details>
+<summary><strong>🗑️ Cara uninstall</strong></summary>
 
-Bridge memakai `127.0.0.1:38471`. Data lokal berada di `%LOCALAPPDATA%\ProNesiaCLI\.pronesia`, termasuk token, API key, percakapan, dan memori proyek. Folder tersebut dikecualikan dari Git dan paket npm.
+<br />
 
-Hapus integrasi Studio terlebih dahulu, lalu paket npm. Data pribadi hanya dihapus setelah konfirmasi `YA`:
+Hapus integrasi Studio dulu, baru paket npm. Data pribadi hanya dihapus setelah kamu mengetik konfirmasi `YA`.
 
 ```bat
 pronesia uninstall
 npm uninstall --global pronesia-cli
 ```
 
-## Pengembangan
+</details>
 
-Source bridge tersedia di `bridge/`, plugin Studio di `dist/ProNesiaCLI.rbxmx`, dan source modul custom plugin di `custom-plugin-src/`. Perintah build di bawah memperbarui modul custom plugin pada plugin Studio yang disertakan.
+<a id="dokumentasi"></a>
+
+## 📚 Dokumentasi
+
+| Tujuan kamu | Buka di sini |
+| --- | --- |
+| 📖 Panduan lengkap | [Panduan HTML](Panduan%20ProNesiaCLI.html), unduh lalu buka di browser |
+| 🧩 Membuat plugin sendiri | [Custom plugins](CUSTOM-PLUGINS.md) |
+| 🧠 Menjelajahi skill Roblox | [Daftar skill bawaan](skills/README.md) |
+| 📝 Melihat perubahan versi | [Catatan rilis](RELEASE-NOTES.md) |
+| 🤝 Ikut mengembangkan | [Panduan kontribusi](CONTRIBUTING.md) · [Kode etik](CODE_OF_CONDUCT.md) |
+| ⚖️ Asal komponen | [Atribusi dan lisensi](THIRD_PARTY_NOTICES.md) |
+
+<details>
+<summary><strong>🛠️ Untuk developer</strong></summary>
+
+<br />
+
+| Folder | Isi |
+| --- | --- |
+| `bridge/` | Source bridge lokal |
+| `dist/ProNesiaCLI.rbxmx` | Plugin Studio |
+| `custom-plugin-src/` | Source modul custom plugin |
 
 ```bat
 npm test
@@ -107,62 +168,61 @@ npm run build:custom-plugins
 npm pack --dry-run
 ```
 
-Test dan build Python memerlukan Python 3.10+. `build:custom-plugins` memperbarui modul custom plugin di dalam dist yang sudah ada. Pengujian interaksi UI, terminal, dan pemasangan akhir memerlukan Windows dengan Roblox Studio.
+Test dan build Python memerlukan Python 3.10+. `build:custom-plugins` memperbarui modul custom plugin di dalam dist yang sudah ada. Pengujian UI, terminal, dan pemasangan akhir memerlukan Windows dengan Roblox Studio.
 
-## Dokumentasi
+</details>
 
-| Tujuan kamu | Buka di sini |
-| --- | --- |
-| Mulai menggunakan ProNesiaCLI | [Instalasi](#instalasi) / [Perintah harian](#pemakaian) |
-| Membaca panduan lengkap | [Panduan HTML](Panduan%20ProNesiaCLI.html) / unduh lalu buka di browser |
-| Membuat plugin sendiri | [Custom plugins](CUSTOM-PLUGINS.md) |
-| Menjelajahi skill Roblox | [Daftar skill bawaan](skills/README.md) |
-| Melihat perubahan versi | [Catatan rilis](RELEASE-NOTES.md) |
-| Ikut mengembangkan | [Panduan kontribusi](CONTRIBUTING.md) / [Kode etik](CODE_OF_CONDUCT.md) |
-| Memeriksa asal komponen | [Atribusi dan lisensi](THIRD_PARTY_NOTICES.md) |
+## 🤝 Gabung komunitas
 
-## Kontribusi
-
-Perbaikan kecil, dokumentasi, pengujian, maupun fitur baru bisa dimulai dari sini.
+Perbaikan kecil, dokumentasi, pengujian, sampai fitur baru, semuanya diterima!
 
 <table>
 <tr>
 <td width="33%" valign="top">
-<h3>Kembangkan</h3>
-<p>Siapkan lingkungan, pilih perubahan, lalu ajukan pull request.</p>
-<a href="CONTRIBUTING.md"><strong>Panduan kontribusi &rarr;</strong></a>
+
+### 🛠️ Kembangkan
+Siapkan lingkungan, pilih perubahan, lalu ajukan pull request.
+
+<a href="CONTRIBUTING.md"><strong>Panduan kontribusi →</strong></a>
+
 </td>
 <td width="33%" valign="top">
-<h3>Laporkan bug</h3>
-<p>Sertakan langkah reproduksi, lingkungan, dan hasil yang kamu temukan.</p>
-<a href="https://github.com/anam2801/ProNesiaCLI/issues/new?template=bug_report.md"><strong>Buat laporan &rarr;</strong></a>
+
+### 🐛 Laporkan bug
+Sertakan langkah reproduksi, lingkungan, dan hasil yang kamu temukan.
+
+<a href="https://github.com/iNesia-ID/ProNesiaCLI/issues/new?template=bug_report.md"><strong>Buat laporan →</strong></a>
+
 </td>
 <td width="33%" valign="top">
-<h3>Usulkan ide</h3>
-<p>Ceritakan kebutuhan pengguna dan perilaku yang ingin diperbaiki.</p>
-<a href="https://github.com/anam2801/ProNesiaCLI/issues/new?template=feature_request.md"><strong>Ajukan fitur &rarr;</strong></a>
+
+### 💡 Usulkan ide
+Ceritakan kebutuhanmu dan perilaku yang ingin diperbaiki.
+
+<a href="https://github.com/iNesia-ID/ProNesiaCLI/issues/new?template=feature_request.md"><strong>Ajukan fitur →</strong></a>
+
 </td>
 </tr>
 </table>
 
-[Issue terbuka](https://github.com/anam2801/ProNesiaCLI/issues) / [Pull request](https://github.com/anam2801/ProNesiaCLI/pulls) / [Aturan komunitas](CODE_OF_CONDUCT.md)
+### Kontributor
 
-## Dari perintah ke dunia yang kamu bangun
+<a href="https://github.com/iNesia-ID/ProNesiaCLI/graphs/contributors"><img src="https://contrib.rocks/image?repo=iNesia-ID/ProNesiaCLI" alt="Kontributor ProNesiaCLI" /></a>
+
+<br />
 
 <a href="#pemakaian"><img src="docs/assets/studio-workflow.svg" alt="Ilustrasi orisinal ProNesiaCLI: terminal terhubung melalui bridge lokal ke dunia Roblox isometrik" width="100%" /></a>
-
-<sub>Desain vektor khusus ProNesiaCLI. Ilustrasi konsep alur kerja, bukan screenshot aplikasi.</sub>
-
-## Atribusi
-
-Lihat [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) untuk sumber dan lisensi komponen pihak ketiga.
-
 
 ---
 
 <div align="center">
 
-<strong>ProNesiaCLI</strong><br />
-<a href="#fitur">Kembali ke fitur</a> / <a href="#instalasi">Instalasi</a> / <a href="CONTRIBUTING.md">Kontribusi</a> / <a href="https://github.com/anam2801/ProNesiaCLI">GitHub</a>
+**ProNesiaCLI** dibuat dengan 💚 oleh komunitas [iNesia-ID](https://github.com/iNesia-ID)
+
+<sub>Kalau project ini membantu, kasih ⭐ ya, biar makin banyak yang tahu!</sub>
+
+<br /><br />
+
+<a href="#instalasi">Instalasi</a> · <a href="#fitur">Fitur</a> · <a href="CONTRIBUTING.md">Kontribusi</a> · <a href="THIRD_PARTY_NOTICES.md">Atribusi</a> · <a href="https://github.com/iNesia-ID/ProNesiaCLI">GitHub</a>
 
 </div>

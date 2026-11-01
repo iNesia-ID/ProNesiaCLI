@@ -3414,7 +3414,7 @@ function Page.new(app, parent)
  W.button(self.frame, "Refresh library", {order = 1, onClick = function() self:act(function() self.runtime:refresh(); self:load(); self.output.Text = "Library reloaded. Export the current package before editing an existing version." end) end})
  local editor = W.card(self.frame, {order = 2, gap = 8})
  W.text(editor, "Import / update / export package", {order = 1})
- W.text(editor, "Paste package JSON, or Export an installed plugin to edit it. Increase its version for updates. Copy exported JSON to a file for backup.", {order = 2})
+ W.text(editor, "Share plugins with other ProNesiaCLI users: Export / edit, copy the JSON and send it as a .json file. To import, paste the JSON here and Install package. Review shared code before Open. Increase the version for updates.", {order = 2})
  self.json = W.input(editor, {multiline = true, mono = true, height = 180, order = 3, placeholder = "nesia-plugin-v1 package JSON"})
  W.button(editor, "Install package", {order = 4, onClick = function() self:act(function()
   local package = Http:JSONDecode(self.json.Text)
@@ -3456,7 +3456,7 @@ function Page:load()
   button(if item.enabled then "Disable" else "Enable", 5, function() self.runtime:toggle(item.id, not item.enabled) end)
   button("Export / edit", 6, function()
    self.json.Text = Http:JSONEncode(self.runtime:export(item.id)); self.editId = item.id; self.editVersion = item.version
-   self.output.Text = "Package exported to the editor. Copy it for backup or increase version and install an update."
+   self.output.Text = "Ready to share: copy the JSON above into a .json file. Another ProNesiaCLI user can paste it into Custom Plugins and Install package. Personal plugin settings are not included."
   end)
   if item.canRollback then button("Restore previous version", 7, function() self.runtime:rollback(item.id) end) end
   button(if self.removeId == item.id then "Confirm removal" else "Remove", 8, function()

@@ -8,13 +8,39 @@ Library ini berlaku untuk pengguna Studio lokal dan tersedia lintas place. Plugi
 
 ## Cara mencoba
 
-1. Perbarui instalasi menggunakan paket yang sudah diubah ini, lalu buka ulang Studio. Folder installer tidak otomatis memperbarui instalasi aktif.
+1. Jalankan `pronesia install` setelah memperbarui paket npm, lalu buka ulang Studio.
 2. Buka Nesia → **Custom Plugins**. Halaman ini berfungsi walaupun indikator bridge Offline.
 3. Klik **Load Selection Tools example**, lalu **Install package** dan **Open**.
 4. Pilih beberapa Part. Panel Selection Tools menunjukkan jumlah objek, menyimpan pilihan Anchored, dan menerapkannya dengan Undo.
 5. Gunakan **Stop**, **Open**, **Disable/Enable**, **Export / edit**, atau **Remove**. Remove memerlukan klik konfirmasi dan menghapus pengaturan plugin juga.
 
 Saat meminta AI membuat plugin: `Buat plugin Studio offline pembuat jalan dengan panel pengaturan. Baca custom_plugin_reference dan gunakan manage_hosted_plugin untuk memasang paket nesia-plugin-v1.` AI perlu bridge untuk memasang/mengubah kode; pengguna tidak memerlukannya setelah paket terpasang.
+
+## Berbagi plugin antar pengguna
+
+Plugin bisa dibagikan ke pengguna ProNesiaCLI lain atau dipindahkan ke komputer lain melalui paket JSON. Pengirim dan penerima menggunakan halaman **Custom Plugins**; tidak perlu membuat ulang plugin atau meminta AI mengerjakannya kembali.
+
+### Pengirim: export dan bagikan
+
+1. Pilih plugin di library, lalu klik **Export / edit**.
+2. Paket JSON muncul di editor. Salin seluruh isinya dan simpan sebagai file, misalnya `selection-tools.json`.
+3. Kirim file tersebut melalui chat, repository GitHub, atau media berbagi file pilihanmu.
+
+### Penerima: import dan jalankan
+
+1. Pasang ProNesiaCLI dan buka **Custom Plugins** di Roblox Studio.
+2. Klik **Clear / new import** untuk membersihkan draft sebelumnya.
+3. Buka file `.json` yang diterima, salin seluruh isinya, lalu tempel ke editor paket.
+4. Periksa kode paket, lalu klik **Install package**. Paket dikompilasi dan disimpan ke library lokal.
+5. Klik **Open** untuk menjalankan plugin. Sesudah terpasang, plugin dapat digunakan lintas place pada pengguna Studio tersebut.
+
+Export menampilkan JSON di editor; penyimpanan dan pembukaan file dilakukan dengan salin-tempel. Paket membawa metadata dan source modul plugin. Pengaturan pribadi plugin, data place, serta sesi runtime tidak ikut diekspor. Resource eksternal yang dipakai kode plugin tetap memerlukan akses dari komputer penerima.
+
+Paket berbagi menjalankan kode Luau dengan akses plugin Studio, jadi periksa kode dari pengirim sebelum menekan **Open**. Instalasi sendiri tidak menjalankan entry plugin.
+
+### Memperbarui plugin yang dibagikan
+
+Pengirim mempertahankan ID plugin dan menaikkan versi paket. Penerima memilih **Export / edit** pada plugin yang sudah terpasang untuk merekam versi lokal, mengganti isi editor dengan JSON versi baru, lalu menekan **Install package**. Versi baru harus lebih tinggi; gunakan **Refresh library** jika library berubah dari jendela Studio lain.
 
 ## Paket dan SDK
 

@@ -1,28 +1,106 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="440" viewBox="0 0 1280 440" role="img" aria-labelledby="title desc">
-  <title id="title">ProNesiaCLI — Build in Studio. Stay in flow.</title>
-  <desc id="desc">Banner biru gelap dengan tipografi putih, aksen mint dan oranye, serta ilustrasi terminal.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-labelledby="title desc">
+  <title id="title">ProNesiaCLI — Dari ide ke place, dalam satu workspace</title>
+  <desc id="desc">Banner animasi: judul ProNesiaCLI dengan gradasi mint-ungu dan jendela terminal yang mengetik perintah instalasi.</desc>
   <defs>
-    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#203047" stroke-width="1"/></pattern>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0a1220"/>
+      <stop offset="1" stop-color="#101b2f"/>
+    </linearGradient>
+    <linearGradient id="titleGrad" gradientUnits="userSpaceOnUse" x1="56" y1="0" x2="620" y2="0">
+      <stop offset="0" stop-color="#f4f7fb"/>
+      <stop offset=".45" stop-color="#64edc2"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+      <animateTransform attributeName="gradientTransform" type="translate" values="-120 0;120 0;-120 0" dur="9s" repeatCount="indefinite"/>
+    </linearGradient>
+    <linearGradient id="termBorder" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#64edc2" stop-opacity=".7"/>
+      <stop offset=".5" stop-color="#3b516d" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#a78bfa" stop-opacity=".7"/>
+    </linearGradient>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="60"/></filter>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#000" flood-opacity=".45"/></filter>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.3" fill="#24364f"/></pattern>
+    <radialGradient id="fade" cx=".75" cy=".5" r=".6">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="dotMask"><rect width="1280" height="420" fill="url(#fade)"/></mask>
+    <clipPath id="frame"><rect width="1280" height="420" rx="24"/></clipPath>
+    <clipPath id="type1"><rect x="724" y="128" height="30" width="0">
+      <animate attributeName="width" values="0;0;360;360;0" keyTimes="0;.05;.25;.96;1" dur="10s" repeatCount="indefinite"/>
+    </rect></clipPath>
+    <clipPath id="type3"><rect x="724" y="202" height="30" width="0">
+      <animate attributeName="width" values="0;0;180;180;0" keyTimes="0;.36;.46;.96;1" dur="10s" repeatCount="indefinite"/>
+    </rect></clipPath>
   </defs>
-  <rect width="1280" height="440" rx="24" fill="#0d1726"/>
-  <rect x="720" width="560" height="440" fill="url(#grid)"/>
-  <rect x="56" y="50" width="34" height="8" rx="4" fill="#64edc2"/>
-  <text x="104" y="61" fill="#64edc2" font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="3">ROBLOX STUDIO TOOLKIT</text>
-  <text x="56" y="157" fill="#f4f7fb" font-family="Segoe UI,Arial,sans-serif" font-size="76" font-weight="750" letter-spacing="-3">ProNesiaCLI</text>
-  <text x="60" y="219" fill="#f4f7fb" font-family="Segoe UI,Arial,sans-serif" font-size="29">Build in Studio.</text>
-  <text x="60" y="260" fill="#64edc2" font-family="Segoe UI,Arial,sans-serif" font-size="29">Stay in flow.</text>
-  <text x="60" y="325" fill="#afbed0" font-family="Segoe UI,Arial,sans-serif" font-size="19">Terminal AI · Konteks proyek · Alat Studio</text>
-  <path d="M60 378H650" stroke="#304158"/>
-  <text x="60" y="408" fill="#afbed0" font-family="Segoe UI,Arial,sans-serif" font-size="14" letter-spacing="2">WINDOWS / NODE.JS / LUAU</text>
-  <rect x="760" y="90" width="460" height="270" rx="16" fill="#121f31" stroke="#3b516d"/>
-  <path d="M760 136H1220" stroke="#3b516d"/>
-  <circle cx="786" cy="114" r="5" fill="#ffb26b"/>
-  <circle cx="805" cy="114" r="5" fill="#64edc2"/>
-  <circle cx="824" cy="114" r="5" fill="#7189ad"/>
-  <text x="1176" y="119" text-anchor="end" fill="#afbed0" font-family="Consolas,monospace" font-size="13">npm</text>
-  <text x="789" y="185" fill="#64edc2" font-family="Consolas,monospace" font-size="20">&gt; pronesia install</text>
-  <text x="789" y="232" fill="#f4f7fb" font-family="Consolas,monospace" font-size="17">01  Pasang integrasi</text>
-  <text x="789" y="269" fill="#f4f7fb" font-family="Consolas,monospace" font-size="17">02  Buka Roblox Studio</text>
-  <text x="789" y="306" fill="#f4f7fb" font-family="Consolas,monospace" font-size="17">03  Mulai dari place kamu</text>
-  <path d="M1150 385h70" stroke="#ffb26b" stroke-width="6" stroke-linecap="round"/>
+
+  <g clip-path="url(#frame)">
+    <rect width="1280" height="420" fill="url(#bg)"/>
+    <circle cx="1040" cy="90" r="170" fill="#64edc2" opacity=".20" filter="url(#blur)">
+      <animate attributeName="cx" values="1040;960;1040" dur="14s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="820" cy="380" r="180" fill="#8b5cf6" opacity=".26" filter="url(#blur)">
+      <animate attributeName="cy" values="380;320;380" dur="12s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="140" cy="420" r="150" fill="#ffb26b" opacity=".10" filter="url(#blur)"/>
+    <rect width="1280" height="420" fill="url(#dots)" mask="url(#dotMask)"/>
+  </g>
+  <rect x=".5" y=".5" width="1279" height="419" rx="24" fill="none" stroke="#1f2f46"/>
+
+  <!-- Kiri: identitas -->
+  <rect x="56" y="54" width="328" height="34" rx="17" fill="#64edc2" fill-opacity=".10" stroke="#64edc2" stroke-opacity=".45"/>
+  <circle cx="76" cy="71" r="5" fill="#64edc2">
+    <animate attributeName="opacity" values="1;.25;1" dur="2s" repeatCount="indefinite"/>
+  </circle>
+  <text x="90" y="77" fill="#64edc2" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" letter-spacing="2.4">ROBLOX STUDIO × AI TERMINAL</text>
+
+  <text x="52" y="178" fill="url(#titleGrad)" font-family="Segoe UI,Arial,sans-serif" font-size="88" font-weight="800" letter-spacing="-3">ProNesiaCLI</text>
+  <text x="58" y="228" fill="#dbe4ef" font-family="Segoe UI,Arial,sans-serif" font-size="26" font-weight="600">Dari ide ke place, dalam satu workspace.</text>
+  <text x="58" y="262" fill="#8fa3bb" font-family="Segoe UI,Arial,sans-serif" font-size="18">Terminal AI, konteks proyek, dan alat Studio — tanpa pindah jendela.</text>
+
+  <g font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="600">
+    <rect x="58" y="300" width="128" height="36" rx="10" fill="#14233a" stroke="#2c4060"/>
+    <text x="122" y="323" text-anchor="middle" fill="#64edc2">Terminal AI</text>
+    <rect x="196" y="300" width="148" height="36" rx="10" fill="#14233a" stroke="#2c4060"/>
+    <text x="270" y="323" text-anchor="middle" fill="#c4b5fd">Konteks proyek</text>
+    <rect x="354" y="300" width="124" height="36" rx="10" fill="#14233a" stroke="#2c4060"/>
+    <text x="416" y="323" text-anchor="middle" fill="#ffb26b">Alat Studio</text>
+  </g>
+  <text x="58" y="374" fill="#5d7391" font-family="Consolas,monospace" font-size="13" letter-spacing="2">WINDOWS · NODE.JS 22+ · LUAU</text>
+
+  <!-- Kanan: terminal -->
+  <g filter="url(#shadow)">
+    <rect x="700" y="64" width="524" height="292" rx="16" fill="#0d1726" fill-opacity=".92"/>
+  </g>
+  <rect x="700" y="64" width="524" height="292" rx="16" fill="none" stroke="url(#termBorder)" stroke-width="1.5"/>
+  <path d="M700 106H1224" stroke="#22344d"/>
+  <circle cx="724" cy="85" r="6" fill="#ff6b6b"/>
+  <circle cx="744" cy="85" r="6" fill="#ffb26b"/>
+  <circle cx="764" cy="85" r="6" fill="#64edc2"/>
+  <text x="962" y="90" text-anchor="middle" fill="#7a8ea8" font-family="Segoe UI,Arial,sans-serif" font-size="13">pronesia — Terminal</text>
+
+  <g font-family="Consolas,Menlo,monospace" font-size="16">
+    <g clip-path="url(#type1)">
+      <text x="724" y="148"><tspan fill="#a78bfa">❯</tspan><tspan fill="#f4f7fb" dx="8">npm i -g github:iNesia-ID/ProNesiaCLI</tspan></text>
+    </g>
+    <text x="724" y="180" fill="#64edc2" opacity="0">✓ <tspan fill="#8fa3bb">added pronesia-cli</tspan>
+      <animate attributeName="opacity" values="0;1;0" keyTimes="0;.30;.96" calcMode="discrete" dur="10s" repeatCount="indefinite"/>
+    </text>
+    <g clip-path="url(#type3)">
+      <text x="724" y="222"><tspan fill="#a78bfa">❯</tspan><tspan fill="#f4f7fb" dx="8">pronesia install</tspan></text>
+    </g>
+    <text x="724" y="254" fill="#64edc2" opacity="0">✓ <tspan fill="#8fa3bb">Integrasi Studio terpasang</tspan>
+      <animate attributeName="opacity" values="0;1;0" keyTimes="0;.54;.96" calcMode="discrete" dur="10s" repeatCount="indefinite"/>
+    </text>
+    <text x="724" y="284" fill="#64edc2" opacity="0">✓ <tspan fill="#8fa3bb">Bridge aktif di </tspan><tspan fill="#ffb26b">127.0.0.1:38471</tspan>
+      <animate attributeName="opacity" values="0;1;0" keyTimes="0;.60;.96" calcMode="discrete" dur="10s" repeatCount="indefinite"/>
+    </text>
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;1;0" keyTimes="0;.64;.96" calcMode="discrete" dur="10s" repeatCount="indefinite"/>
+      <text x="724" y="326" fill="#a78bfa">❯</text>
+      <rect x="744" y="312" width="10" height="18" fill="#64edc2">
+        <animate attributeName="opacity" values="1;0;1" keyTimes="0;.5;1" calcMode="discrete" dur="1s" repeatCount="indefinite"/>
+      </rect>
+    </g>
+  </g>
 </svg>

@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-labelledby="title desc">
+  <title id="title">Fitur ProNesiaCLI</title>
+  <desc id="desc">Empat kartu fitur: Terminal AI, AI dan konteks, alat proyek, serta custom plugins.</desc>
+  <defs>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#132137"/>
+      <stop offset="1" stop-color="#0d1726"/>
+    </linearGradient>
+    <linearGradient id="gMint" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#64edc2"/><stop offset="1" stop-color="#22c99a"/></linearGradient>
+    <linearGradient id="gViolet" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c4b5fd"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
+    <linearGradient id="gOrange" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd29b"/><stop offset="1" stop-color="#ff9a3d"/></linearGradient>
+    <linearGradient id="gSky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a5e8ff"/><stop offset="1" stop-color="#38bdf8"/></linearGradient>
+  </defs>
+
+  <g font-family="Segoe UI,Arial,sans-serif">
+    <!-- Kartu 1: Terminal AI -->
+    <g transform="translate(0 0)">
+      <rect x=".5" y=".5" width="627" height="187" rx="20" fill="url(#card)" stroke="#22344d"/>
+      <rect x="32" y="40" width="4" height="108" rx="2" fill="url(#gMint)"/>
+      <rect x="60" y="40" width="64" height="64" rx="16" fill="#64edc2" fill-opacity=".12" stroke="#64edc2" stroke-opacity=".4"/>
+      <path d="M78 62l10 10-10 10" fill="none" stroke="url(#gMint)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M94 84h14" stroke="url(#gMint)" stroke-width="3.5" stroke-linecap="round"/>
+      <text x="148" y="68" fill="#f4f7fb" font-size="26" font-weight="700">Terminal AI</text>
+      <text x="148" y="98" fill="#64edc2" font-size="14" font-weight="700" letter-spacing="1.6">CLAUDE · CODEX · GEMINI</text>
+      <text x="60" y="140" fill="#9fb1c7" font-size="18">Jalankan CLI AI yang terpasang di komputer</text>
+      <text x="60" y="166" fill="#9fb1c7" font-size="18">langsung dari tab Terminal di Roblox Studio.</text>
+    </g>
+
+    <!-- Kartu 2: AI & konteks -->
+    <g transform="translate(652 0)">
+      <rect x=".5" y=".5" width="627" height="187" rx="20" fill="url(#card)" stroke="#22344d"/>
+      <rect x="32" y="40" width="4" height="108" rx="2" fill="url(#gViolet)"/>
+      <rect x="60" y="40" width="64" height="64" rx="16" fill="#a78bfa" fill-opacity=".12" stroke="#a78bfa" stroke-opacity=".4"/>
+      <path d="M92 56l4.5 11.5L108 72l-11.5 4.5L92 88l-4.5-11.5L76 72l11.5-4.5z" fill="url(#gViolet)"/>
+      <text x="148" y="68" fill="#f4f7fb" font-size="26" font-weight="700">AI &amp; Konteks</text>
+      <text x="148" y="98" fill="#c4b5fd" font-size="14" font-weight="700" letter-spacing="1.6">MEMORI · SKILL ROBLOX</text>
+      <text x="60" y="140" fill="#9fb1c7" font-size="18">Percakapan, memori proyek, dan skill Roblox</text>
+      <text x="60" y="166" fill="#9fb1c7" font-size="18">bawaan yang siap dipakai di place kamu.</text>
+    </g>
+
+    <!-- Kartu 3: Alat proyek -->
+    <g transform="translate(0 212)">
+      <rect x=".5" y=".5" width="627" height="187" rx="20" fill="url(#card)" stroke="#22344d"/>
+      <rect x="32" y="40" width="4" height="108" rx="2" fill="url(#gOrange)"/>
+      <rect x="60" y="40" width="64" height="64" rx="16" fill="#ffb26b" fill-opacity=".12" stroke="#ffb26b" stroke-opacity=".4"/>
+      <rect x="76" y="56" width="14" height="14" rx="3.5" fill="url(#gOrange)"/>
+      <rect x="94" y="56" width="14" height="14" rx="3.5" fill="none" stroke="url(#gOrange)" stroke-width="2.5"/>
+      <rect x="76" y="74" width="14" height="14" rx="3.5" fill="none" stroke="url(#gOrange)" stroke-width="2.5"/>
+      <rect x="94" y="74" width="14" height="14" rx="3.5" fill="url(#gOrange)"/>
+      <text x="148" y="68" fill="#f4f7fb" font-size="26" font-weight="700">Alat Proyek</text>
+      <text x="148" y="98" fill="#ffb26b" font-size="14" font-weight="700" letter-spacing="1.6">SNAPSHOT · BOARD · FLOW</text>
+      <text x="60" y="140" fill="#9fb1c7" font-size="18">Snapshot, board, flow, dan diagnostik Studio</text>
+      <text x="60" y="166" fill="#9fb1c7" font-size="18">dalam satu panel yang rapi.</text>
+    </g>
+
+    <!-- Kartu 4: Custom plugins -->
+    <g transform="translate(652 212)">
+      <rect x=".5" y=".5" width="627" height="187" rx="20" fill="url(#card)" stroke="#22344d"/>
+      <rect x="32" y="40" width="4" height="108" rx="2" fill="url(#gSky)"/>
+      <rect x="60" y="40" width="64" height="64" rx="16" fill="#38bdf8" fill-opacity=".12" stroke="#38bdf8" stroke-opacity=".4"/>
+      <path d="M84 58v8M100 58v8" stroke="url(#gSky)" stroke-width="3.5" stroke-linecap="round"/>
+      <path d="M78 66h28v8a14 14 0 0 1-28 0z" fill="url(#gSky)"/>
+      <path d="M92 88v6" stroke="url(#gSky)" stroke-width="3.5" stroke-linecap="round"/>
+      <text x="148" y="68" fill="#f4f7fb" font-size="26" font-weight="700">Custom Plugins</text>
+      <text x="148" y="98" fill="#7dd3fc" font-size="14" font-weight="700" letter-spacing="1.6">BUAT · EKSPOR · BAGIKAN</text>
+      <text x="60" y="140" fill="#9fb1c7" font-size="18">Bikin plugin sendiri dan bagikan ke teman;</text>
+      <text x="60" y="166" fill="#9fb1c7" font-size="18">penerima cukup impor paket JSON di Studio.</text>
+    </g>
+  </g>
+</svg>
