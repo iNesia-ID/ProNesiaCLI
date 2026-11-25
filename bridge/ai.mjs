@@ -17,6 +17,13 @@ import { BUILD_RULES, withBuildKit } from './buildkit.mjs';
 import { projectMemory } from './memory.mjs';
 
 const MAX_STEPS = 30;
+// Review mode: only propose_change may change the place, so tools that run Luau or edit Studio directly are withheld.
+export const REVIEW_BLOCKED = ['run_luau', 'run_custom_plugin', 'manage_hosted_plugin', 'ui_install', 'anim_build', 'anim_nesia'];
+export const REVIEW_BLOCKED_STUDIO = ['execute_luau', 'run_code', 'multi_edit', 'insert_asset', 'insert_model', 'generate_procedural_model', 'generate_mesh'];
+export function reviewAllows(name, original) {
+  if (REVIEW_BLOCKED.includes(name)) return false;
+  return !(name.startsWith('roblox_') && REVIEW_BLOCKED_STUDIO.includes(original || name.slice('roblox_'.length)));
+}
 export const DEFAULT_PROMPTS = [
   { label: 'Cari & perbaiki bug', text: 'Cari bug di {script} lalu perbaiki.' },
   { label: 'Rapikan script', text: 'Rapikan dan sederhanakan {script} tanpa mengubah perilakunya.' },
@@ -211,7 +218,7 @@ export class AI {
       ] : [
         'Use the tools to inspect the place first. To change anything, call propose_change (update_script needs the complete new source and the current source as expectedSource; create_instance for new instances; update_document for docs).',
         'Proposals are applied only when the user approves them in the Changes tab. Never claim a change is applied. Do not poll change_status in a loop.',
-        BUILD_RULES(studioTools ? 'roblox_execute_luau' : 'run_luau'),
+        'Review mode: tools that run Luau or edit Studio directly (run_luau, roblox_execute_luau, ui_install, anim_build, manage_hosted_plugin, run_custom_plugin) are disabled. Build new instances with propose_change create_instance.',
       ]),
       ...(studioTools ? [SCREENSHOT_RULE(this.autoTest())] : []),
       'Diagrams: when the user asks for a flow, flowchart, alur, diagram, game loop, player journey, UI flow or state machine, call draw_flow — it draws on the Flow tab. Think it through like a professional game designer (clear start/end, decisions with Yes/No links, loops, lanes for Player/Client/Server, data tables). Do not write the diagram as text.',
@@ -348,7 +355,9 @@ export class AI {
     return this.finishToolset(mode, studio);
   }
   async finishToolset(mode, studio) {
+    if (mode === 'review') studio = studio.filter(t => reviewAllows(t.name, t.original));
     const own = TOOLS.filter(t => !(studio.length && ['project_tree', 'search_scripts', 'read_script', 'get_selection', 'run_luau'].includes(t.name)))
+      .filter(t => mode !== 'review' || reviewAllows(t.name))
       .map(t => t.name === 'propose_change' && mode === 'direct'
         ? { ...t, description: 'Edit a script (update_script: full new source + current source as expectedSource), create an instance (create_instance) or update a project document (update_document). Applied immediately; Studio Undo reverts it.' }
         : t);
@@ -375,9 +384,11 @@ export class AI {
   }
 
   async runTool(toolRun, mode, name, args) {
+    check(mode !== 'review' || reviewAllows(name), `${name} is not available in review mode; use propose_change`);
     if (name.startsWith('roblox_')) {
       const tools = await this.studio.listTools();
       const original = tools.find(t => `roblox_${t.name}`.slice(0, 64) === name)?.name; check(original, 'Unknown Roblox Studio tool');
+      check(mode !== 'review' || reviewAllows(name, original), `${name} is not available in review mode; use propose_change`);
       const session = this.app.sessions.get(toolRun.project);
       const hints = [toolRun.project.replace(/^place_/, ''), session?.label];
       // The Build kit is prepended to Studio's own execute_luau too, so models can be built with Build.*.

@@ -2,12 +2,32 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import readline from 'node:readline';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { check, atomic, readJSON } from './store.mjs';
 import { FigmaApi, FIGMA_TOOLS, runFigmaTool } from './figma.mjs';
+import { VERSION } from './version.mjs';
 
 const PROTOCOL = '2025-06-18';
-const CLIENT = { name: 'ProNesiaCLI', version: '0.5.8' };
+const CLIENT = { name: 'ProNesiaCLI', version: VERSION };
+// cmd.exe metacharacters, escaped with ^ (same rules as cross-spawn). A .cmd/.bat launcher (npx.cmd) makes cmd parse
+// the arguments a second time, so they are escaped twice there.
+const CMD_META = /([()\][%!^"`<>&|;, *?])/g;
+export function cmdArg(value, launcher) {
+  let arg = `"${String(value).replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, '$1$1')}"`.replace(CMD_META, '^$1');
+  if (launcher) arg = arg.replace(CMD_META, '^$1');
+  return arg;
+}
+// Windows: .exe runs directly; npx/uvx/.cmd launchers go through cmd.exe with every argument escaped, so a pasted
+// connector config cannot chain extra shell commands.
+export function windowsSpawnSpec(command, args, env, resolve = name => spawnSync('where.exe', [name], { encoding: 'utf8', windowsHide: true, timeout: 3000, env }).stdout) {
+  let file = command;
+  if (!/[\\/]/.test(command)) file = String(resolve(command) || '').trim().split(/\r?\n/).find(p => /\.(exe|cmd|bat)$/i.test(p));
+  check(file, `MCP command not found: ${command}`);
+  if (/\.exe$/i.test(file)) return { command: file, args, options: {} };
+  const launcher = /\.(cmd|bat)$/i.test(file);
+  const line = [file.replace(CMD_META, '^$1'), ...args.map(arg => cmdArg(arg, launcher))].join(' ');
+  return { command: env.ComSpec || process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', `"${line}"`], options: { windowsVerbatimArguments: true } };
+}
 // Connector catalog shown in the Connectors tab (one click each). Remote servers sign in with OAuth in the browser,
 // "token" ones ask for an access token, local ones run a command on this PC.
 export const CONNECTORS = [
@@ -45,9 +65,9 @@ class StdioClient {
   async start() {
     if (this.child && this.ready) return this.ready;
     const { command, args = [], env = {}, cwd } = this.spec;
-    // npx/uvx/.cmd launchers need a shell on Windows.
-    const child = spawn(command, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ...env }, cwd: cwd || undefined,
-      shell: process.platform === 'win32' && !/\.exe$/i.test(command) });
+    const childEnv = { ...process.env, ...env };
+    const launch = process.platform === 'win32' ? windowsSpawnSpec(command, args.map(String), childEnv) : { command, args, options: {} };
+    const child = spawn(launch.command, launch.args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: childEnv, cwd: cwd || undefined, ...launch.options });
     this.child = child; this.stderr = '';
     readline.createInterface({ input: child.stdout }).on('line', line => {
       let message; try { message = JSON.parse(line); } catch { return; }

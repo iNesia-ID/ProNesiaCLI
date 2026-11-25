@@ -1,10 +1,47 @@
--- Offline hosted plugin runtime. Packages are trusted Studio code, not sandboxed.
+-- Offline hosted plugin runtime. Packages are trusted Studio code: no security sandbox, but no access to Nesia's own token.
 local Http = game:GetService("HttpService")
 local Runtime = {}
 Runtime.__index = Runtime
 local KEY = "ProNesiaHostedPlugins_v1"
 local function validId(value)
  return type(value) == "string" and #value > 0 and #value <= 80 and value:match("^[%w_-]+$")
+end
+-- Packages keep Studio plugin permissions but must not reach Nesia's own script tree, settings or globals:
+-- they hold the bridge connection token, which grants shell access on this PC.
+local BLOCKED = {script = true, getfenv = true, setfenv = true, debug = true, _G = true}
+local SAFE_DEBUG = table.freeze({traceback = debug.traceback, profilebegin = debug.profilebegin, profileend = debug.profileend})
+local function guestEnv(overrides)
+ local globals = getfenv(1)
+ local env = overrides
+ env._G = env._G or {}
+ env.debug = SAFE_DEBUG
+ env.loadstring = function(source, chunkName)
+  local fn, err = loadstring(source, chunkName)
+  if fn then setfenv(fn, env) end
+  return fn, err
+ end
+ return setmetatable(env, {__index = function(_, key) if BLOCKED[key] or key == "plugin" then return nil end return globals[key] end, __metatable = "locked"})
+end
+local PLUGIN_METHODS = {"Activate", "CreateDockWidgetPluginGui", "CreateDockWidgetPluginGuiAsync", "CreatePluginAction", "CreatePluginMenu",
+ "CreateToolbar", "Deactivate", "GetMouse", "GetSelectedRibbonTool", "IsActivated", "IsActivatedWithExclusiveMouse", "OpenScript",
+ "OpenWikiPage", "PromptForExistingAssetId", "SelectRibbonTool", "StartDrag"}
+local PLUGIN_MEMBERS = {Deactivation = true, Unloading = true, CollisionEnabled = true, GridSize = true}
+-- Limited view of the host Plugin: no instance tree (it contains Nesia's scripts) and settings scoped to the package.
+local function pluginProxy(owner, id)
+ local proxy = {}
+ for _, name in ipairs(PLUGIN_METHODS) do proxy[name] = function(_, ...) return owner[name](owner, ...) end end
+ function proxy.GetSetting(_, key)
+  assert(validId(key), "Invalid setting key")
+  return owner:GetSetting("NesiaPkg_" .. id .. "_" .. key)
+ end
+ function proxy.SetSetting(_, key, value)
+  assert(validId(key), "Invalid setting key")
+  owner:SetSetting("NesiaPkg_" .. id .. "_" .. key, value)
+ end
+ return setmetatable(proxy, {__index = function(_, key)
+  if PLUGIN_MEMBERS[key] then return owner[key] end
+  error("plugin." .. tostring(key) .. " is not available to hosted packages", 2)
+ end, __metatable = "locked"})
 end
 local function copy(value) return Http:JSONDecode(Http:JSONEncode(value)) end
 local function validate(package)
@@ -149,7 +186,9 @@ function Runtime:open(id)
  local package = validate(record.package)
  local live = {cleanup = {}, panels = {}, stopped = false}; self.active[id] = live
  local host = self
- local ctx = {id = id, version = package.version, plugin = self.owner}
+ local safePlugin = pluginProxy(self.owner, id)
+ local ctx = {id = id, version = package.version, plugin = safePlugin}
+ local packageGlobals = {}
  function ctx.defer(callback)
   assert(not live.stopped and type(callback) == "function", "Plugin stopped or cleanup invalid")
   table.insert(live.cleanup, callback)
@@ -206,7 +245,7 @@ function Runtime:open(id)
    local parts = {}; for index = 1, select("#", ...) do table.insert(parts, tostring((select(index, ...)))) end
    host:log(id, table.concat(parts, " "))
   end
-  setfenv(fn, setmetatable({require = requireLocal, plugin = host.owner, print = capture, warn = capture}, {__index = getfenv(1)}))
+  setfenv(fn, guestEnv({require = requireLocal, plugin = safePlugin, print = capture, warn = capture, _G = packageGlobals}))
   local value = fn(); assert(value ~= nil, "Module must return a value: " .. name)
   loaded[name] = value; loading[name] = nil; return value
  end
