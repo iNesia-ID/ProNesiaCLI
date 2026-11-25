@@ -7050,15 +7050,15 @@ function Terminal:build()
 	W.pad(root, Theme.space.md, Theme.space.md, Theme.space.md, Theme.space.md)
 
 	local toolbar = W.box(root, { Size = UDim2.new(1, 0, 0, 30), AutomaticSize = Enum.AutomaticSize.None })
-	local left = W.box(toolbar, { Size = UDim2.new(1, -360, 1, 0), AutomaticSize = Enum.AutomaticSize.None })
+	local left = W.box(toolbar, { Size = UDim2.fromOffset(152, 30), AutomaticSize = Enum.AutomaticSize.None, ClipsDescendants = true })
 	self.toolbarLeft = left
 	W.list(left, true, Theme.space.sm)
 	self.shellSwitch = W.segmented(left, { { "powershell", "PowerShell" }, { "cmd", "CMD" } }, self.shell, function(value)
 		self:switchShell(value)
 	end)
-	local right = W.box(toolbar, { Size = UDim2.new(0, 360, 1, 0), Position = UDim2.new(1, -360, 0, 0), AutomaticSize = Enum.AutomaticSize.None })
+	local right = W.box(toolbar, { Position = UDim2.fromOffset(158, 0), Size = UDim2.new(1, -158, 1, 0), AutomaticSize = Enum.AutomaticSize.None, ClipsDescendants = true })
 	self.toolbarRight = right
-	W.list(right, true, 6, Enum.HorizontalAlignment.Right)
+	W.list(right, true, 4, Enum.HorizontalAlignment.Right)
 	-- Attach: uploads a reference image/file to this PC and types its path, so a CLI (Claude Code, Codex…) can read it.
 	self.tooltip = W.new("TextLabel", root, { BackgroundColor3 = C.raised, BorderSizePixel = 0, AutomaticSize = Enum.AutomaticSize.XY,
 		Size = UDim2.fromOffset(0, 0), Text = "", FontFace = Theme.font.medium, TextSize = Theme.size.xs, TextColor3 = C.text,
@@ -7147,7 +7147,7 @@ function Terminal:build()
 		CanvasSize = UDim2.new(0, 0, 1, 0) })
 	W.list(keys, true, 4)
 	for index, cli in ipairs(QUICK_CLIS) do
-		local button = W.button(keys, "▶ " .. cli[1], { variant = "primary", height = 26, textSize = Theme.size.xs, order = index - 10,
+		local button = W.button(keys, "▶ " .. cli[1], { variant = "secondary", height = 26, textSize = Theme.size.xs, order = index - 10,
 			onClick = function() self:launch(cli[1]) end })
 		self:helpFor(button, "Start " .. cli[2] .. " in this terminal (already connected to Studio)")
 	end
@@ -7175,28 +7175,39 @@ function Terminal:build()
 	self:setConnection(self.app.state or "offline")
 end
 
--- Short help shown under a control on hover, so every button explains itself.
+-- Short help shown near a control on hover, clamped inside the panel so it never clips off-edge.
 function Terminal:helpFor(button, text)
+	local function hide() if self.tooltip.Text == text then self.tooltip.Visible = false end end
 	button.MouseEnter:Connect(function()
-		local origin = self.frame.AbsolutePosition
+		local pad = Theme.space.md
+		local innerX = self.frame.AbsolutePosition.X + pad
+		local innerY = self.frame.AbsolutePosition.Y + pad
+		local maxW = math.max(100, self.frame.AbsoluteSize.X - pad * 2)
+		local maxH = math.max(100, self.frame.AbsoluteSize.Y - pad * 2)
+		local tipW = math.min(maxW, #text * 6.5 + 20)
+		local x = math.clamp(button.AbsolutePosition.X - innerX, 0, math.max(0, maxW - tipW))
+		local relY = button.AbsolutePosition.Y - innerY
+		local y = if relY &gt; maxH * 0.6 then math.max(0, relY - 28) else relY + button.AbsoluteSize.Y + 6
 		self.tooltip.Text = text
-		self.tooltip.Position = UDim2.fromOffset(math.max(0, button.AbsolutePosition.X - origin.X),
-			button.AbsolutePosition.Y - origin.Y + button.AbsoluteSize.Y + 6)
+		self.tooltip.Position = UDim2.fromOffset(math.floor(x), math.floor(y))
 		self.tooltip.Visible = true
 	end)
-	button.MouseLeave:Connect(function() if self.tooltip.Text == text then self.tooltip.Visible = false end end)
+	button.MouseLeave:Connect(hide)
+	button.Activated:Connect(hide)
 	return button
 end
 
 function Terminal:buildStatusBar(screen)
 	local bar = W.new("Frame", screen, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, STATUS_HEIGHT),
-		BackgroundColor3 = C.terminalBar, BackgroundTransparency = 0.1, BorderSizePixel = 0, ZIndex = 7 })
+		BackgroundColor3 = C.terminalBar, BackgroundTransparency = 0.1, BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 7 })
 	W.new("Frame", bar, { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = C.border, BorderSizePixel = 0, ZIndex = 7 })
 	local function group(align)
-		local frame = W.box(bar, { Size = UDim2.new(0.5, -6, 1, 0), AutomaticSize = Enum.AutomaticSize.None, ZIndex = 7,
-			Position = if align == Enum.HorizontalAlignment.Right then UDim2.new(0.5, 6, 0, 0) else UDim2.new() })
+		local isRight = align == Enum.HorizontalAlignment.Right
+		local frame = W.box(bar, { Size = if isRight then UDim2.new(0, 196, 1, 0) else UDim2.new(1, -200, 1, 0),
+			Position = if isRight then UDim2.new(1, -196, 0, 0) else UDim2.new(),
+			AutomaticSize = Enum.AutomaticSize.None, ClipsDescendants = true, ZIndex = 7 })
 		W.list(frame, true, 8, align)
-		W.pad(frame, 0, 12, 0, 12)
+		W.pad(frame, 0, 10, 0, 10)
 		return frame
 	end
 	local function dot(parent, order)
@@ -7214,7 +7225,7 @@ function Terminal:buildStatusBar(screen)
 	self.sessionDot = dot(left, 1)
 	self.shellLabel = label(left, "PowerShell", 2, C.text)
 	self.folderLabel = label(left, "", 3)
-	W.new("UISizeConstraint", self.folderLabel, { MaxSize = Vector2.new(260, STATUS_HEIGHT) })
+	W.new("UISizeConstraint", self.folderLabel, { MaxSize = Vector2.new(180, STATUS_HEIGHT) })
 	self.info = label(left, "Not started", 4, C.subtle)
 	local right = group(Enum.HorizontalAlignment.Right)
 	local function small(title, order, onClick, help)
@@ -7233,8 +7244,9 @@ end
 -- Shown while no session is running: says what to do next and offers the one button that does it.
 function Terminal:buildWelcome(screen)
 	local card = W.new("Frame", screen, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -STATUS_HEIGHT / 2),
-		Size = UDim2.fromOffset(340, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.surface, BackgroundTransparency = 0.05,
+		Size = UDim2.new(1, -32, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.surface, BackgroundTransparency = 0.05,
 		BorderSizePixel = 0, ZIndex = 20 })
+	W.new("UISizeConstraint", card, { MaxSize = Vector2.new(340, 1000) })
 	W.corner(card, 14); W.stroke(card, C.borderStrong, 0.3); W.pad(card, 20, 20, 20, 20); W.list(card, false, 10)
 	local function line(value, opts)
 		local text = W.text(card, value, opts); text.ZIndex = 21; return text
@@ -7265,14 +7277,18 @@ end
 
 function Terminal:paintWelcome()
 	if not self.welcome then return end
+	local show = not self.id and not self.selectMode
+	if self.welcome.Visible ~= show then self.welcome.Visible = show end
+	if not show then return end
 	local connected = self.app.bridge.connected
 	local busy = self.app.state == "connecting" or self.app.state == "reconnecting"
-	self.welcome.Visible = not self.id and not self.selectMode
-	self.welcomeText.Text = if connected then "Connected. Start a " .. (SHELL_NAMES[self.shell] or self.shell) .. " session to begin."
+	local body = if connected then "Connected. Start a " .. (SHELL_NAMES[self.shell] or self.shell) .. " session to begin."
 		elseif busy then "Connecting to the ProNesia bridge on this PC…"
 		else "Not connected to the bridge yet. It runs on this PC and starts with Windows."
-	self.welcomeButton.Text = if connected then "Start terminal" elseif busy then "Connecting…" else "Connect"
-	self.welcomeSteps.Visible = connected
+	local action = if connected then "Start terminal" elseif busy then "Connecting…" else "Connect"
+	if self.welcomeText.Text ~= body then self.welcomeText.Text = body end
+	if self.welcomeButton.Text ~= action then self.welcomeButton.Text = action end
+	if self.welcomeSteps.Visible ~= connected then self.welcomeSteps.Visible = connected end
 end
 
 function Terminal:setConnection(state)
@@ -7287,11 +7303,14 @@ end
 
 function Terminal:paintStatus()
 	if not self.shellLabel then return end
-	self.shellLabel.Text = SHELL_NAMES[self.shell] or self.shell
-	self.sessionDot.BackgroundColor3 = if self.id and self.running then C.accent elseif self.id then C.warn else C.subtle
-	local folder = self.cwd and string.match(self.cwd, "([^\\/]+[\\/][^\\/]+)[\\/]*$")
-	self.folderLabel.Text = if folder then folder else ""
-	self.folderLabel.Visible = folder ~= nil and not self.compact
+	local shell = SHELL_NAMES[self.shell] or self.shell
+	if self.shellLabel.Text ~= shell then self.shellLabel.Text = shell end
+	local dot = if self.id and self.running then C.accent elseif self.id then C.warn else C.subtle
+	if self.sessionDot.BackgroundColor3 ~= dot then self.sessionDot.BackgroundColor3 = dot end
+	local folder = self.cwd and string.match(self.cwd, "([^\\/]+[\\/][^\\/]+)[\\/]*$") or ""
+	if self.folderLabel.Text ~= folder then self.folderLabel.Text = folder end
+	local showFolder = folder ~= "" and not self.compact
+	if self.folderLabel.Visible ~= showFolder then self.folderLabel.Visible = showFolder end
 	self:paintWelcome()
 end
 
@@ -7330,11 +7349,12 @@ end
 
 function Terminal:setCompact(compact)
 	self.compact = compact
-	local width = if compact then 290 else 360
+	local leftWidth = if compact then 102 else 152
 	self.attachButton.Text = if compact then "File" else "Attach file"
 	self.shellSwitch.buttons.powershell.Text = if compact then "PS" else "PowerShell"
-	self.toolbarRight.Size = UDim2.new(0, width, 1, 0); self.toolbarRight.Position = UDim2.new(1, -width, 0, 0)
-	self.toolbarLeft.Size = UDim2.new(1, -width, 1, 0)
+	self.toolbarLeft.Size = UDim2.fromOffset(leftWidth, 30)
+	self.toolbarRight.Position = UDim2.fromOffset(leftWidth + 6, 0)
+	self.toolbarRight.Size = UDim2.new(1, -(leftWidth + 6), 1, 0)
 	self.info.Visible = not compact
 	self.hint.Visible = not compact
 	if self.folderLabel then self.folderLabel.Visible = not compact and self.folderLabel.Text ~= "" end
@@ -7701,9 +7721,10 @@ function Terminal:consume(result)
 		self:queueRender()
 	end
 	if result.status or result.columns then
-		self.info.Text = string.format("%s · %s%s", if self.running then "Running" else "Exited",
+		local text = string.format("%s · %s%s", if self.running then "Running" else "Exited",
 			if self.columns then string.format("%d×%d", self.columns, self.rows) else "",
 			if result.error then " · " .. tostring(result.error) else "")
+		if self.info.Text ~= text then self.info.Text = text end
 		self:paintStatus()
 	end
 	self:updateCursor()
