@@ -19,6 +19,12 @@ const GLYPHS = new Map(Object.entries({
   '■': '#', '□': '_', '▪': '*', '▫': '.', '◆': '*', '◇': 'o', '▲': '^', '△': '^', '▼': 'v', '▽': 'v',
 }));
 const BLANK = ' ';
+export function charWidth(ch) {
+  const code = ch.codePointAt(0);
+  if (code >= 0x1100 && (code <= 0x115f || code >= 0x2e80 && code <= 0xa4cf || code >= 0xac00 && code <= 0xd7af || code >= 0xf900 && code <= 0xfaff
+    || code >= 0xfe30 && code <= 0xfe4f || code >= 0xff01 && code <= 0xff60 || code >= 0xffe0 && code <= 0xffe6 || code >= 0x20000 && code <= 0x3fffd)) return 2;
+  return /\p{Emoji_Presentation}/u.test(ch) ? 2 : 1;
+}
 
 export class VTScreen {
   constructor(columns = 100, rows = 30, respond = () => {}) {
@@ -112,19 +118,23 @@ export class VTScreen {
       if (ch === '\b') { this.x = Math.max(0, this.x - 1); this.wrapPending = false; continue; }
       if (ch === '\t') { this.x = Math.min(this.columns - 1, (Math.floor(this.x / 8) + 1) * 8); continue; }
       if (ch < ' ' || ch === '\x7f') continue;
-      ch = GLYPHS.get(ch) ?? ch;
-      // Combining characters stay with the previous cell. Wide CJK/emoji reserve a second cell.
-      if (/\p{Mark}/u.test(ch) || ch === '‍' || ch === '️') { if (this.x > 0) this.lines[this.y].c[this.x - 1] += ch; continue; }
-      if (this.wrapPending) { this.x = 0; this.lineFeed(); }
-      const code = ch.codePointAt(0); const width = code >= 0x1100 && (code <= 0x115f || code >= 0x2e80 && code <= 0xa4cf || code >= 0xac00 && code <= 0xd7af || code >= 0xf900 && code <= 0xfaff || code >= 0xff01 && code <= 0xff60 || code >= 0x1f300) ? 2 : 1;
-      if (width === 2 && this.x + 1 >= this.columns) { this.x = 0; this.lineFeed(); }
-      const line = this.lines[this.y];
-      line.c[this.x] = ch; line.a[this.x] = this.attr;
-      if (width === 2) { line.c[this.x + 1] = ''; line.a[this.x + 1] = this.attr; }
-      this.x += width;
-      if (this.x >= this.columns) { this.x = this.columns - 1; this.wrapPending = true; }
+      this.put(GLYPHS.get(ch) ?? ch);
     }
     this.revision++;
+  }
+  put(ch) {
+    // Combining characters stay with the previous cell. Wide CJK/emoji reserve a second cell (same widths as conhost,
+    // otherwise ConPTY's incremental repaints land one cell or one row off and leave stale text behind).
+    if (/\p{Mark}/u.test(ch) || ch === '\u200d' || ch === '\ufe0f') { if (this.x > 0) this.lines[this.y].c[this.x - 1] += ch; return; }
+    this.lastChar = ch;
+    if (this.wrapPending) { this.x = 0; this.lineFeed(); }
+    const width = charWidth(ch);
+    if (width === 2 && this.x + 1 >= this.columns) { this.x = 0; this.lineFeed(); }
+    const line = this.lines[this.y];
+    line.c[this.x] = ch; line.a[this.x] = this.attr;
+    if (width === 2) { line.c[this.x + 1] = ''; line.a[this.x + 1] = this.attr; }
+    this.x += width;
+    if (this.x >= this.columns) { this.x = this.columns - 1; this.wrapPending = true; }
   }
   restoreCursor() {
     const [x, y, attr, pen] = this.saved;
@@ -205,6 +215,9 @@ export class VTScreen {
       const count = Math.min(n, this.columns - this.x);
       line.c.splice(this.x, 0, ...Array(count).fill(BLANK)); line.a.splice(this.x, 0, ...Array(count).fill(erase));
       line.c.length = this.columns; line.a.length = this.columns;
+    } else if (final === 'b' && !mode) {
+      // REP: ConPTY draws runs of one character (box borders, rules, padding) as the character plus a repeat count.
+      if (this.lastChar) for (let i = 0; i < Math.min(n, this.columns * this.rows); i++) this.put(this.lastChar);
     } else if (final === 'X') this.fill(line, erase, this.x, Math.min(this.columns, this.x + n));
     else if (final === 'L' || final === 'M') {
       if (this.y < this.top || this.y > this.bottom) return;
