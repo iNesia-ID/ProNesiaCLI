@@ -7290,6 +7290,14 @@ function Terminal:size()
 end
 
 function Terminal:open()
+	if self.opening then return end
+	self.opening = true
+	local ok, err = pcall(self.openNow, self)
+	self.opening = false
+	if not ok then error(err, 0) end
+end
+
+function Terminal:openNow()
 	-- Wait for the panel to lay out so the session starts at the real size.
 	local started = os.clock()
 	while self.scroll.AbsoluteSize.X &lt; 100 and os.clock() - started &lt; 3 do task.wait(0.05) end
@@ -8848,18 +8856,37 @@ function App:show(name)
 end
 
 function App:connect()
+	-- Startup, auto-retry and the Connect/Retry buttons can overlap; one attempt at a time.
+	if self.connecting then return end
 	local settings = self.pages.Settings
 	local token = string.gsub(settings.tokenBox.Text, "%s", "")
 	assert(token ~= "", "Paste the connection token first")
+	self.connecting = true
 	self:setState("connecting")
 	local ok, result = pcall(function() return self.bridge:connect(token, settings.projectBox.Text) end)
+	self.connecting = false
 	if not ok then
 		self.autoReconnect = not self.bridge.unauthorized
 		self.nextConnectAttempt = os.clock() + 5
+		local message = string.lower(tostring(result))
+		-- Right after Studio opens: the bridge may still be starting, or the window that was just closed still holds
+		-- this map for a few seconds. Both clear up by themselves, so keep retrying quietly instead of asking to connect again.
+		local released = string.find(message, "another studio window", 1, true)
+		if not self.everConnected and (released or string.find(message, "bridge is not running", 1, true)) then
+			if released then self.nextConnectAttempt = os.clock() + 2 end
+			self:setState("reconnecting")
+			if not self.waitNoticed then
+				self.waitNoticed = true
+				self:notice(if released then "This map is still held by a Studio window that just closed; connecting automatically…"
+					else "Waiting for the bridge to start; connecting automatically…", "info")
+			end
+			return
+		end
 		self:setState(if self.bridge.unauthorized then "error" else "offline", if self.bridge.unauthorized then "Invalid token" else nil)
 		error(result, 0)
 	end
 	self.autoReconnect = true
+	self.everConnected = true
 	self.folder = result.dataFolder
 	self.revision = -1
 	self:setState("connected")
