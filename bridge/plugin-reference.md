@@ -29,8 +29,15 @@ Stop is the explicit lifecycle action. Enabling does not start it.
 ## Host API
 
 - ctx.id, ctx.version: installed package identity.
-- ctx.plugin: actual host Roblox Plugin object. Full Studio plugin permissions;
-  no sandbox or privilege bypass. Prefer wrappers below so cleanup is tracked.
+- ctx.plugin (also the global `plugin`): limited view of the host Plugin. It
+  offers CreateToolbar, CreateDockWidgetPluginGui(Async), CreatePluginAction,
+  CreatePluginMenu, GetMouse, Activate/Deactivate, IsActivated(WithExclusiveMouse),
+  Select/GetSelectedRibbonTool, OpenScript, OpenWikiPage, PromptForExistingAssetId,
+  StartDrag, Unloading, Deactivation, CollisionEnabled, GridSize, and
+  GetSetting/SetSetting scoped to this package. The instance tree and Nesia's own
+  settings are not available. Prefer wrappers below so cleanup is tracked.
+- Package code has no access to `script`, `getfenv`/`setfenv`, `debug` (except
+  traceback/profilebegin/profileend) or Nesia's `_G`; `_G` is private per package.
 - ctx.panel(key, title, width?, height?): creates a tracked DockWidgetPluginGui.
   Give each panel a unique stable key. Parent Frames/buttons/etc into this panel.
 - ctx.connect(signal, callback): tracked connection; callback errors go to logs.

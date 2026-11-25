@@ -36,4 +36,14 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(bridge['format'],'nesia-plugin-v1')
         self.assertIn(bridge['entry'],bridge['files'])
         self.assertIn('CreateDockWidgetPluginGuiAsync',self.modules['HostedPlugins'])
+    def test_guest_code_cannot_reach_host_token(self):
+        studio=self.modules['StudioTools']; hosted=self.modules['HostedPlugins']
+        for source in [studio, hosted]:
+            self.assertIn('local function guestEnv', source)
+            self.assertNotIn('__index = getfenv(1)}', source)
+            self.assertNotIn('__index = getfenv(1) }', source)
+        self.assertIn('setfenv(fn, guestEnv({ print = capture(""), warn = capture("warning: ") }))', studio)
+        self.assertNotIn('plugin = host.owner', hosted)
+        self.assertNotIn('plugin = self.owner', hosted)
+        self.assertIn('plugin = safePlugin', hosted)
 if __name__ == '__main__': unittest.main()

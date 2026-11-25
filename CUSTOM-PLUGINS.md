@@ -54,7 +54,8 @@ Runtime/editor: `custom-plugin-src/HostedPlugins.luau` dan `PageCustomPlugins.lu
 - `ctx.panel`, `ctx.connect`, `ctx.track`, `ctx.defer` mengelola UI dan cleanup.
 - `ctx.getSetting/setSetting` menyimpan konfigurasi dengan namespace per plugin.
 - `ctx.undo` membungkus perubahan place dalam recording Undo.
-- `ctx.plugin` memberi objek Plugin host untuk API Studio lainnya. Resource yang dibuat lewat API langsung harus didaftarkan untuk cleanup.
+- `ctx.plugin` (juga global `plugin`) memberi akses terbatas ke Plugin host: toolbar, dock widget, action/menu, mouse, OpenScript, dan `GetSetting/SetSetting` dengan namespace paket. Pohon instance dan pengaturan Nesia sendiri (termasuk token bridge) tidak tersedia. Resource yang dibuat lewat API langsung harus didaftarkan untuk cleanup.
+- Kode paket tidak bisa memakai `script`, `getfenv`/`setfenv`, `debug` (selain traceback/profilebegin/profileend), atau `_G` milik Nesia; `_G` terpisah per paket.
 - Library tersimpan sebagai JSON dalam Plugin settings, dibatasi 3 MB; paket maksimal 32 modul / 300 KB source. Ekspor ke editor JSON dan salin ke file sebagai backup.
 - Jika perubahan dari jendela Studio lain terdeteksi, penulisan ditolak; gunakan Refresh library untuk membaca library terbaru. Pemeriksaan ini bukan transaksi lintas proses yang atomik.
 
