@@ -7075,9 +7075,11 @@ function Terminal:build()
 	self:helpFor(W.button(right, "Clear", { variant = "ghost", order = 1, onClick = function()
 		self:send(if self.shell == "cmd" then "cls\r" else "Clear-Host\r"); self:focus()
 	end }), "Clear the screen (history stays in the log)")
-	self:helpFor(W.button(right, "Restart", { variant = "ghost", order = 2, onClick = function() self.app:action(function() self:restart() end) end }),
+	self:helpFor(W.button(right, "Redraw", { variant = "ghost", order = 2, onClick = function() self.app:action(function() self:redraw() end) end }),
+		"Repaint the whole screen if old text stays behind")
+	self:helpFor(W.button(right, "Restart", { variant = "ghost", order = 3, onClick = function() self.app:action(function() self:restart() end) end }),
 		"Close this session and open a fresh one")
-	self:helpFor(W.button(right, "Stop", { variant = "danger", order = 3, onClick = function() self.app:action(function() self:close() end) end }),
+	self:helpFor(W.button(right, "Stop", { variant = "danger", order = 4, onClick = function() self.app:action(function() self:close() end) end }),
 		"End the session and every program running in it")
 
 	-- Warp-style window: soft vertical gradient (UIGradient tints only this frame's background), rounded corners, status bar.
@@ -7661,6 +7663,18 @@ function Terminal:onSync(result)
 		return
 	end
 	self:consume(result)
+end
+
+-- Resizing by one column and back makes ConPTY and full-screen CLIs repaint every row.
+function Terminal:redraw()
+	if not self.id then return end
+	local columns, rows = self:size()
+	local nudge = if columns > 40 then columns - 1 else columns + 1
+	self.app:request("/terminal/resize", { id = self.id, columns = nudge, rows = rows })
+	task.wait(0.2)
+	self.app:request("/terminal/resize", { id = self.id, columns = columns, rows = rows })
+	self.columns, self.rows = columns, rows
+	self:focus()
 end
 
 function Terminal:applySize()
