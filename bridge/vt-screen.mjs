@@ -22,8 +22,8 @@ const BLANK = ' ';
 export function charWidth(ch) {
   const code = ch.codePointAt(0);
   if (code >= 0x1100 && (code <= 0x115f || code >= 0x2e80 && code <= 0xa4cf || code >= 0xac00 && code <= 0xd7af || code >= 0xf900 && code <= 0xfaff
-    || code >= 0xfe30 && code <= 0xfe4f || code >= 0xff01 && code <= 0xff60 || code >= 0xffe0 && code <= 0xffe6 || code >= 0x20000 && code <= 0x3fffd)) return 2;
-  return /\p{Emoji_Presentation}/u.test(ch) ? 2 : 1;
+    || code >= 0xff01 && code <= 0xff60)) return 2;
+  return code >= 0x1f300 ? 2 : 1;
 }
 
 export class VTScreen {
@@ -123,8 +123,7 @@ export class VTScreen {
     this.revision++;
   }
   put(ch) {
-    // Combining characters stay with the previous cell. Wide CJK/emoji reserve a second cell (same widths as conhost,
-    // otherwise ConPTY's incremental repaints land one cell or one row off and leave stale text behind).
+    // Combining characters stay with the previous cell. Wide CJK/emoji reserve a second cell.
     if (/\p{Mark}/u.test(ch) || ch === '\u200d' || ch === '\ufe0f') { if (this.x > 0) this.lines[this.y].c[this.x - 1] += ch; return; }
     this.lastChar = ch;
     if (this.wrapPending) { this.x = 0; this.lineFeed(); }

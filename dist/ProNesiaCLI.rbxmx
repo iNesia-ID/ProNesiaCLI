@@ -7106,7 +7106,8 @@ function Terminal:build()
 	end)
 	self.catcher.InputChanged:Connect(function(input)
 		if input.UserInputType ~= Enum.UserInputType.MouseMovement or not self.dragStart or self.dragging then return end
-		if (Vector2.new(input.Position.X, input.Position.Y) - self.dragStart).Magnitude &gt; 6 then self:beginDrag() end
+		-- A real drag, not a click with a shaky hand: at least two cells away.
+		if (Vector2.new(input.Position.X, input.Position.Y) - self.dragStart).Magnitude &gt; math.max(10, self.cellWidth * 2) then self:beginDrag() end
 	end)
 	self.catcher.MouseButton1Up:Connect(function() self:endDrag() end)
 	for _, target in ipairs({ self.catcher, root }) do
@@ -7544,8 +7545,13 @@ function Terminal:beginDrag()
 	local from = self:charIndex(anchor)
 	output:CaptureFocus()
 	task.spawn(function()
+		local last, idle = nil, os.clock()
 		while self.dragging and self.output == output and self.app.alive do
-			local mouse = self.app.widget:GetRelativeMousePosition()
+			local widget = self.app.widget
+			local mouse = widget:GetRelativeMousePosition()
+			-- The release can happen outside the panel, where no event reaches us: stop instead of selecting forever.
+			if mouse.X &lt; 0 or mouse.Y &lt; 0 or mouse.X &gt; widget.AbsoluteSize.X or mouse.Y &gt; widget.AbsoluteSize.Y then break end
+			if mouse ~= last then last, idle = mouse, os.clock() elseif os.clock() - idle &gt; 8 then break end
 			local scroll = self.scroll
 			local top = scroll.AbsolutePosition.Y
 			local bottom = top + scroll.AbsoluteWindowSize.Y
@@ -7556,10 +7562,12 @@ function Terminal:beginDrag()
 				scroll.CanvasPosition = Vector2.new(scroll.CanvasPosition.X,
 					math.clamp(scroll.CanvasPosition.Y + step * speed * self.cellHeight, 0, limit))
 			end
-			output.SelectionStart = from
-			output.CursorPosition = self:charIndex(mouse)
+			local to = self:charIndex(mouse)
+			if output.SelectionStart ~= from then output.SelectionStart = from end
+			if output.CursorPosition ~= to then output.CursorPosition = to end
 			task.wait(0.03)
 		end
+		if self.dragging and self.output == output then self:endDrag() end
 	end)
 end
 
