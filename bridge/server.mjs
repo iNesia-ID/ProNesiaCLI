@@ -28,6 +28,8 @@ import { Plugins } from './plugins.mjs';
 
 // A Studio window counts as connected while it has synced within this window.
 export const LEASE_MS = 45000;
+// Another window may take the project over once the old one stops long-polling this long (Studio closed or plugin reloaded).
+export const TAKEOVER_MS = 15000;
 const SYNC_MAX_WAIT = 9000;
 
 export class App {
@@ -48,13 +50,19 @@ export class App {
   connect(project, session, label) {
     safeId(project); safeId(session);
     const previous = this.sessions.get(project);
-    check(!previous || previous.id === session || Date.now() - previous.seen > LEASE_MS, 'Another Studio window is using this project key. Use a different key or disconnect it.');
+    const released = previous && !previous.polling && Date.now() - previous.seen > TAKEOVER_MS;
+    check(!previous || previous.id === session || released || Date.now() - previous.seen > LEASE_MS,
+      'This map is still registered to another Studio window. Close it there or use a different project key.');
+    if (previous?.id === session) { previous.seen = Date.now(); previous.label = text(label || project, 300); return this.connected(project); }
     if (previous && previous.id !== session) {
       this.terminals.closeSession(project, previous.id);
       for (const run of this.runs.values()) if (run.project === project && run.status === 'running') this.cancel(run.id);
       for (const p of this.proposals.values()) if (p.project === project && p.status === 'pending') p.status = 'expired';
     }
-    this.sessions.set(project, { id: session, seen: Date.now(), label: text(label || project, 300) });
+    this.sessions.set(project, { id: session, seen: Date.now(), label: text(label || project, 300), polling: 0 });
+    return this.connected(project);
+  }
+  connected(project) {
     this.store.document(project);
     return { connected: true, project, dataFolder: this.store.project(project) };
   }
@@ -101,7 +109,11 @@ export class App {
   }
   // One long-poll request replaces separate poll + terminal status loops, keeping Studio far below its HTTP request limit.
   async sync(project, session, body) {
-    this.touch(project, session);
+    const active = this.touch(project, session);
+    active.polling = (active.polling || 0) + 1;
+    try { return await this.syncWait(project, session, body); } finally { active.polling--; }
+  }
+  async syncWait(project, session, body) {
     const wanted = body.terminal && typeof body.terminal.id === 'string' ? body.terminal : null;
     const terminal = wanted ? this.terminals.items.get(wanted.id) : null;
     const owned = terminal && terminal.project === project && terminal.session === session ? terminal : null;
