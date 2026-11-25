@@ -6921,6 +6921,11 @@ local Terminal = {}
 Terminal.__index = Terminal
 
 local TEXT_SIZE = 14
+local FONT_SIZES = { 11, 12, 13, 14, 15, 16, 18, 20 }
+local STATUS_HEIGHT = 28
+local SHELL_NAMES = { powershell = "PowerShell", cmd = "CMD" }
+-- One-click launchers for the AI CLIs the bridge sets up with Studio MCP access.
+local QUICK_CLIS = { { "claude", "Claude Code" }, { "codex", "Codex" }, { "gemini", "Gemini" } }
 local PAD_X, PAD_Y = 10, 8
 local MAX_HISTORY = 1000
 -- Line 1 "x", line 2 "xx" with the caret between the x's, line 3 "x".
@@ -6985,6 +6990,8 @@ function Terminal.new(app, parent)
 		hist = {}, histBase = 0, histTotal = 0, epoch = -1, screenLines = {}, alternate = false, pool = {}, styles = {}, cursorVisible = true,
 		richCache = setmetatable({}, { __mode = "k" }) }, Terminal)
 	self.frame = W.fixedPage(parent)
+	local ok, saved = pcall(function() return app.bridge.owner:GetSetting("ProNesiaTerminalFontSize") end)
+	self.textSize = if ok and table.find(FONT_SIZES, saved) then saved else TEXT_SIZE
 	self:measure()
 	self:build()
 	return self
@@ -6992,11 +6999,11 @@ end
 
 function Terminal:measure()
 	local huge = Vector2.new(100000, 100000)
-	local ten = TextService:GetTextSize("MMMMMMMMMM", TEXT_SIZE, Theme.monoEnum, huge)
-	local one = TextService:GetTextSize("M", TEXT_SIZE, Theme.monoEnum, huge)
-	local two = TextService:GetTextSize("M\nM", TEXT_SIZE, Theme.monoEnum, huge)
+	local ten = TextService:GetTextSize("MMMMMMMMMM", self.textSize, Theme.monoEnum, huge)
+	local one = TextService:GetTextSize("M", self.textSize, Theme.monoEnum, huge)
+	local two = TextService:GetTextSize("M\nM", self.textSize, Theme.monoEnum, huge)
 	self.cellWidth = math.max(1, ten.X / 10)
-	self.cellHeight = math.max(TEXT_SIZE, two.Y - one.Y)
+	self.cellHeight = math.max(self.textSize, two.Y - one.Y)
 end
 
 function Terminal:build()
@@ -7010,28 +7017,40 @@ function Terminal:build()
 	self.shellSwitch = W.segmented(left, { { "powershell", "PowerShell" }, { "cmd", "CMD" } }, self.shell, function(value)
 		self:switchShell(value)
 	end)
-	self.info = W.text(left, "Not started", { color = C.subtle, textSize = Theme.size.xs, automatic = Enum.AutomaticSize.X,
-		size = UDim2.fromOffset(0, 28), wrap = false, order = 2 })
 	local right = W.box(toolbar, { Size = UDim2.new(0, 360, 1, 0), Position = UDim2.new(1, -360, 0, 0), AutomaticSize = Enum.AutomaticSize.None })
 	self.toolbarRight = right
 	W.list(right, true, 6, Enum.HorizontalAlignment.Right)
 	-- Attach: uploads a reference image/file to this PC and types its path, so a CLI (Claude Code, Codex…) can read it.
+	self.tooltip = W.new("TextLabel", root, { BackgroundColor3 = C.raised, BorderSizePixel = 0, AutomaticSize = Enum.AutomaticSize.XY,
+		Size = UDim2.fromOffset(0, 0), Text = "", FontFace = Theme.font.medium, TextSize = Theme.size.xs, TextColor3 = C.text,
+		Visible = false, ZIndex = 50 })
+	W.corner(self.tooltip, Theme.radius.sm); W.stroke(self.tooltip, C.borderStrong); W.pad(self.tooltip, 5, 8, 5, 8)
+	self:helpFor(self.shellSwitch.buttons.powershell, "Windows PowerShell session")
+	self:helpFor(self.shellSwitch.buttons.cmd, "Classic Command Prompt session")
 	self.attachButton = W.button(right, "Attach file", { variant = "ghost", order = -1, onClick = function() self:attachFile() end })
+	self:helpFor(self.attachButton, "Send an image or file to this PC and type its path for the AI")
 	self.selectButton = W.button(right, "Select text", { variant = "ghost", order = 0, onClick = function()
 		if self.selectMode then self:clearSelection(); self:focus() else self:enterSelectMode() end
 	end })
-	W.button(right, "Clear", { variant = "ghost", order = 1, onClick = function()
+	self:helpFor(self.selectButton, "Select output to copy, insert or run again")
+	self:helpFor(W.button(right, "Clear", { variant = "ghost", order = 1, onClick = function()
 		self:send(if self.shell == "cmd" then "cls\r" else "Clear-Host\r"); self:focus()
-	end })
-	W.button(right, "Restart", { variant = "ghost", order = 2, onClick = function() self.app:action(function() self:restart() end) end })
-	W.button(right, "Stop", { variant = "danger", order = 3, onClick = function() self.app:action(function() self:close() end) end })
+	end }), "Clear the screen (history stays in the log)")
+	self:helpFor(W.button(right, "Restart", { variant = "ghost", order = 2, onClick = function() self.app:action(function() self:restart() end) end }),
+		"Close this session and open a fresh one")
+	self:helpFor(W.button(right, "Stop", { variant = "danger", order = 3, onClick = function() self.app:action(function() self:close() end) end }),
+		"End the session and every program running in it")
 
-	local screen = W.new("Frame", root, { Position = UDim2.fromOffset(0, 40), Size = UDim2.new(1, 0, 1, -82), BackgroundColor3 = C.terminal,
+	-- Warp-style window: soft vertical gradient (UIGradient tints only this frame's background), rounded corners, status bar.
+	local screen = W.new("Frame", root, { Position = UDim2.fromOffset(0, 40), Size = UDim2.new(1, 0, 1, -82), BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0, ClipsDescendants = true })
-	W.corner(screen, Theme.radius.lg)
+	W.corner(screen, 14)
+	W.new("UIGradient", screen, { Color = ColorSequence.new(C.terminalTop, C.terminalBottom), Rotation = 90 })
 	self.screenStroke = W.stroke(screen, C.border)
-	local scroll = W.new("ScrollingFrame", screen, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
-		ScrollBarThickness = 6, ScrollBarImageColor3 = C.borderStrong, AutomaticCanvasSize = Enum.AutomaticSize.None, CanvasSize = UDim2.new(),
+	self.screen = screen
+	self:buildStatusBar(screen)
+	local scroll = W.new("ScrollingFrame", screen, { Size = UDim2.new(1, 0, 1, -STATUS_HEIGHT), BackgroundTransparency = 1, BorderSizePixel = 0,
+		ScrollBarThickness = 4, ScrollBarImageColor3 = C.borderStrong, AutomaticCanvasSize = Enum.AutomaticSize.None, CanvasSize = UDim2.new(),
 		ScrollingDirection = Enum.ScrollingDirection.XY })
 	self.scroll = scroll
 	-- Only the rows in view exist as TextLabels; scrolling just re-labels them.
@@ -7041,6 +7060,13 @@ function Terminal:build()
 	-- "Select text" hides it so the read-only output underneath can be drag-selected.
 	self.catcher = W.new("TextButton", scroll, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 6 })
 	self.catcher.MouseButton1Down:Connect(function() self:focus() end)
+	self.jumpButton = W.button(screen, "↓  Jump to latest", { variant = "secondary", height = 26, textSize = Theme.size.xs, onClick = function()
+		self:scrollToBottom(); self:focus()
+	end })
+	self.jumpButton.AnchorPoint = Vector2.new(1, 1); self.jumpButton.Position = UDim2.new(1, -14, 1, -STATUS_HEIGHT - 10)
+	self.jumpButton.ZIndex = 9; self.jumpButton.Visible = false
+	scroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function() self:paintJump() end)
+	self:buildWelcome(screen)
 	-- Full-screen programs (alternate screen) have no scrollback here: the wheel scrolls inside the program instead.
 	self.catcher.MouseWheelForward:Connect(function() if self.alternate and self.id then self:send(KEYS.pageUp) end end)
 	self.catcher.MouseWheelBackward:Connect(function() if self.alternate and self.id then self:send(KEYS.pageDown) end end)
@@ -7049,7 +7075,7 @@ function Terminal:build()
 		BackgroundColor3 = C.cursor, BorderSizePixel = 0, ZIndex = 3, Visible = false })
 	self.capture = W.new("TextBox", scroll, { Size = UDim2.fromOffset(math.ceil(self.cellWidth) * 3, math.ceil(self.cellHeight) * 3),
 		BackgroundTransparency = 1, TextTransparency = 1, Text = SENTINEL, ClearTextOnFocus = false, MultiLine = true,
-		Font = Theme.monoEnum, TextSize = TEXT_SIZE, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 4 })
+		Font = Theme.monoEnum, TextSize = self.textSize, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 4 })
 	self:bindCapture()
 
 	self.selectionBar = W.new("Frame", screen, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 10), Size = UDim2.fromOffset(0, 34),
@@ -7071,9 +7097,15 @@ function Terminal:build()
 		BorderSizePixel = 0, ScrollBarThickness = 0, ScrollingDirection = Enum.ScrollingDirection.X, AutomaticCanvasSize = Enum.AutomaticSize.X,
 		CanvasSize = UDim2.new(0, 0, 1, 0) })
 	W.list(keys, true, 4)
+	for index, cli in ipairs(QUICK_CLIS) do
+		local button = W.button(keys, "▶ " .. cli[1], { variant = "primary", height = 26, textSize = Theme.size.xs, order = index - 10,
+			onClick = function() self:launch(cli[1]) end })
+		self:helpFor(button, "Start " .. cli[2] .. " in this terminal (already connected to Studio)")
+	end
+	W.new("Frame", keys, { Size = UDim2.fromOffset(1, 18), BackgroundColor3 = C.borderStrong, BorderSizePixel = 0, LayoutOrder = 0 })
 	for index, key in ipairs({ { "Esc", KEYS.escape }, { "Tab", KEYS.tab }, { "Shift+Tab", KEYS.shiftTab }, { "Ctrl+C", KEYS.interrupt }, { "↑", KEYS.up }, { "↓", KEYS.down },
 		{ "←", KEYS.left }, { "→", KEYS.right }, { "PgUp", KEYS.pageUp }, { "PgDn", KEYS.pageDown }, { "Enter", KEYS.enter } }) do
-		W.button(keys, key[1], { variant = "secondary", height = 26, textSize = Theme.size.xs, order = index,
+		W.button(keys, key[1], { variant = "ghost", height = 26, textSize = Theme.size.xs, order = index,
 			onClick = function() self:send(key[2]); self:focus() end })
 	end
 	self.hint = W.text(keys, "Click the terminal, then type", { color = C.subtle, textSize = Theme.size.xs, automatic = Enum.AutomaticSize.X,
@@ -7090,6 +7122,161 @@ function Terminal:build()
 	end)
 	self:layoutCanvas()
 	self:queueRender()
+	self:paintStatus()
+	self:setConnection(self.app.state or "offline")
+end
+
+-- Short help shown under a control on hover, so every button explains itself.
+function Terminal:helpFor(button, text)
+	button.MouseEnter:Connect(function()
+		local origin = self.frame.AbsolutePosition
+		self.tooltip.Text = text
+		self.tooltip.Position = UDim2.fromOffset(math.max(0, button.AbsolutePosition.X - origin.X),
+			button.AbsolutePosition.Y - origin.Y + button.AbsoluteSize.Y + 6)
+		self.tooltip.Visible = true
+	end)
+	button.MouseLeave:Connect(function() if self.tooltip.Text == text then self.tooltip.Visible = false end end)
+	return button
+end
+
+function Terminal:buildStatusBar(screen)
+	local bar = W.new("Frame", screen, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, STATUS_HEIGHT),
+		BackgroundColor3 = C.terminalBar, BackgroundTransparency = 0.1, BorderSizePixel = 0, ZIndex = 7 })
+	W.new("Frame", bar, { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = C.border, BorderSizePixel = 0, ZIndex = 7 })
+	local function group(align)
+		local frame = W.box(bar, { Size = UDim2.new(0.5, -6, 1, 0), AutomaticSize = Enum.AutomaticSize.None, ZIndex = 7,
+			Position = if align == Enum.HorizontalAlignment.Right then UDim2.new(0.5, 6, 0, 0) else UDim2.new() })
+		W.list(frame, true, 8, align)
+		W.pad(frame, 0, 12, 0, 12)
+		return frame
+	end
+	local function dot(parent, order)
+		local frame = W.new("Frame", parent, { Size = UDim2.fromOffset(7, 7), BackgroundColor3 = C.subtle, BorderSizePixel = 0, LayoutOrder = order, ZIndex = 7 })
+		W.corner(frame, 4)
+		return frame
+	end
+	local function label(parent, value, order, color)
+		local text = W.text(parent, value, { color = color or C.muted, textSize = Theme.size.xs, automatic = Enum.AutomaticSize.X,
+			size = UDim2.fromOffset(0, STATUS_HEIGHT), wrap = false, order = order, truncate = Enum.TextTruncate.AtEnd })
+		text.ZIndex = 7
+		return text
+	end
+	local left = group(Enum.HorizontalAlignment.Left)
+	self.sessionDot = dot(left, 1)
+	self.shellLabel = label(left, "PowerShell", 2, C.text)
+	self.folderLabel = label(left, "", 3)
+	W.new("UISizeConstraint", self.folderLabel, { MaxSize = Vector2.new(260, STATUS_HEIGHT) })
+	self.info = label(left, "Not started", 4, C.subtle)
+	local right = group(Enum.HorizontalAlignment.Right)
+	local function small(title, order, onClick, help)
+		local button = W.button(right, title, { variant = "ghost", height = 20, width = 26, textSize = Theme.size.xs, order = order, onClick = onClick })
+		button.ZIndex = 7
+		return self:helpFor(button, help)
+	end
+	small("A-", 1, function() self:stepTextSize(-1) end, "Smaller text")
+	self.fontLabel = label(right, tostring(self.textSize), 2, C.subtle)
+	small("A+", 3, function() self:stepTextSize(1) end, "Larger text")
+	W.new("Frame", right, { Size = UDim2.fromOffset(1, 12), BackgroundColor3 = C.border, BorderSizePixel = 0, LayoutOrder = 4, ZIndex = 7 })
+	self.connectionDot = dot(right, 5)
+	self.connectionLabel = label(right, "Offline", 6)
+end
+
+-- Shown while no session is running: says what to do next and offers the one button that does it.
+function Terminal:buildWelcome(screen)
+	local card = W.new("Frame", screen, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -STATUS_HEIGHT / 2),
+		Size = UDim2.fromOffset(340, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.surface, BackgroundTransparency = 0.05,
+		BorderSizePixel = 0, ZIndex = 20 })
+	W.corner(card, 14); W.stroke(card, C.borderStrong, 0.3); W.pad(card, 20, 20, 20, 20); W.list(card, false, 10)
+	local function line(value, opts)
+		local text = W.text(card, value, opts); text.ZIndex = 21; return text
+	end
+	line("ProNesia Terminal", { font = Theme.font.bold, textSize = Theme.size.xl, order = 1 })
+	self.welcomeText = line("", { color = C.muted, textSize = Theme.size.sm, order = 2 })
+	local steps = line("1. Pick PowerShell or CMD at the top\n2. Press ▶ claude, codex or gemini below\n3. Attach images or files for the AI",
+		{ color = C.subtle, textSize = Theme.size.xs, order = 3, lineHeight = 1.5 })
+	self.welcomeSteps = steps
+	local row = W.box(card, { Size = UDim2.new(1, 0, 0, 34), AutomaticSize = Enum.AutomaticSize.None, LayoutOrder = 4, ZIndex = 21 })
+	W.list(row, true, 8)
+	self.welcomeButton = W.button(row, "Start terminal", { variant = "primary", height = 34, order = 1, onClick = function() self:welcomeAction() end })
+	self.welcomeButton.ZIndex = 21
+	self.welcomeSecondary = W.button(row, "Settings", { variant = "ghost", height = 34, order = 2, onClick = function() self.app:show("Settings") end })
+	self.welcomeSecondary.ZIndex = 21
+	self.welcome = card
+end
+
+function Terminal:welcomeAction()
+	if self.app.bridge.connected then
+		self.app:action(function() self:open() end)
+	elseif string.gsub(self.app.pages.Settings.tokenBox.Text, "%s", "") == "" then
+		self.app:show("Settings")
+	else
+		self.app:action(function() self.app:connect() end)
+	end
+end
+
+function Terminal:paintWelcome()
+	if not self.welcome then return end
+	local connected = self.app.bridge.connected
+	local busy = self.app.state == "connecting" or self.app.state == "reconnecting"
+	self.welcome.Visible = not self.id and not self.selectMode
+	self.welcomeText.Text = if connected then "Connected. Start a " .. (SHELL_NAMES[self.shell] or self.shell) .. " session to begin."
+		elseif busy then "Connecting to the ProNesia bridge on this PC…"
+		else "Not connected to the bridge yet. It runs on this PC and starts with Windows."
+	self.welcomeButton.Text = if connected then "Start terminal" elseif busy then "Connecting…" else "Connect"
+	self.welcomeSteps.Visible = connected
+end
+
+function Terminal:setConnection(state)
+	if not self.connectionLabel then return end
+	local spec = { connected = { "Connected", C.accent }, connecting = { "Connecting…", C.info }, reconnecting = { "Reconnecting…", C.info },
+		error = { "Needs attention", C.danger } }
+	local entry = spec[state] or { "Offline", C.subtle }
+	self.connectionLabel.Text = entry[1]
+	self.connectionDot.BackgroundColor3 = entry[2]
+	self:paintWelcome()
+end
+
+function Terminal:paintStatus()
+	if not self.shellLabel then return end
+	self.shellLabel.Text = SHELL_NAMES[self.shell] or self.shell
+	self.sessionDot.BackgroundColor3 = if self.id and self.running then C.accent elseif self.id then C.warn else C.subtle
+	local folder = self.cwd and string.match(self.cwd, "([^\\/]+[\\/][^\\/]+)[\\/]*$")
+	self.folderLabel.Text = if folder then folder else ""
+	self.folderLabel.Visible = folder ~= nil and not self.compact
+	self:paintWelcome()
+end
+
+function Terminal:paintJump()
+	local scroll = self.scroll
+	if not scroll or not self.jumpButton then return end
+	local bottom = scroll.CanvasSize.Y.Offset - scroll.AbsoluteWindowSize.Y
+	local show = self.id ~= nil and not self.alternate and not self.selectMode and bottom - scroll.CanvasPosition.Y &gt; self.cellHeight * 4
+	if self.jumpButton.Visible ~= show then self.jumpButton.Visible = show end
+end
+
+function Terminal:launch(name)
+	if not self.id then
+		self.app:notice("Starting the terminal first…", "info")
+		self.app:action(function() self:open() end)
+		if not self.id then return end
+	end
+	self:send(name .. "\r")
+	self:focus()
+end
+
+function Terminal:stepTextSize(direction)
+	local index = table.find(FONT_SIZES, self.textSize) or table.find(FONT_SIZES, TEXT_SIZE)
+	local size = FONT_SIZES[math.clamp(index + direction, 1, #FONT_SIZES)]
+	if size == self.textSize then return end
+	self.textSize = size
+	pcall(function() self.app.bridge.owner:SetSetting("ProNesiaTerminalFontSize", size) end)
+	self:measure()
+	self.fontLabel.Text = tostring(size)
+	self.capture.TextSize = size
+	self.capture.Size = UDim2.fromOffset(math.ceil(self.cellWidth) * 3, math.ceil(self.cellHeight) * 3)
+	self.cursor.Size = UDim2.fromOffset(math.ceil(self.cellWidth), math.ceil(self.cellHeight))
+	for _, label in ipairs(self.pool) do label.TextSize = size; label.Size = UDim2.fromOffset(0, 0) end
+	self:layoutCanvas(); self:render(); self:updateCursor(); self:applySize()
 end
 
 function Terminal:setCompact(compact)
@@ -7101,6 +7288,7 @@ function Terminal:setCompact(compact)
 	self.toolbarLeft.Size = UDim2.new(1, -width, 1, 0)
 	self.info.Visible = not compact
 	self.hint.Visible = not compact
+	if self.folderLabel then self.folderLabel.Visible = not compact and self.folderLabel.Text ~= "" end
 	self:paintSelectButton()
 end
 function Terminal:attachFile()
@@ -7231,7 +7419,7 @@ function Terminal:enterSelectMode()
 	local lines = {}
 	for index = 0, self:lineCount() - 1 do lines[index + 1] = self:line(index) end
 	local output = W.new("TextBox", self.scroll, { Position = UDim2.fromOffset(PAD_X, PAD_Y), Size = UDim2.fromOffset(0, 0),
-		AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1, Font = Theme.monoEnum, TextSize = TEXT_SIZE,
+		AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1, Font = Theme.monoEnum, TextSize = self.textSize,
 		TextColor3 = C.terminalText, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
 		TextWrapped = false, MultiLine = true, ClearTextOnFocus = false, TextEditable = false, RichText = false,
 		Text = table.concat(lines, "\n"), ZIndex = 2 })
@@ -7254,6 +7442,7 @@ function Terminal:enterSelectMode()
 	self.selectionInfo.Text = "Drag over the text to select"
 	self.selectionBar.Visible = true
 	self:paintSelectButton()
+	self:paintWelcome()
 end
 
 function Terminal:useSelection(run)
@@ -7308,6 +7497,7 @@ function Terminal:openNow()
 	self.shell = result.shell or self.shell
 	self.shellSwitch.set(self.shell)
 	self:consume(result)
+	self:paintStatus()
 	if self.app.currentTab == "Terminal" then self:focus() end
 end
 
@@ -7318,7 +7508,8 @@ function Terminal:close()
 		pcall(function() self.app:request("/terminal/close", { id = id }) end)
 	end
 	self.running = false
-	self.info.Text = "Stopped · press Restart to open a new session"
+	self.info.Text = "Stopped"
+	self:paintStatus()
 	self:updateCursor()
 end
 
@@ -7329,6 +7520,7 @@ end
 
 function Terminal:switchShell(value)
 	self.shell = value
+	self:paintStatus()
 	if self.app.bridge.connected then self.app:action(function() self:restart() end) end
 end
 
@@ -7347,6 +7539,7 @@ function Terminal:onSync(result)
 	if result.missing then
 		-- The bridge restarted and lost the session: start a fresh one.
 		self.id = nil
+		self:paintStatus()
 		self.app:notice("Terminal session was lost; starting a new one", "warn")
 		self.app:action(function() self:open() end)
 		return
@@ -7418,6 +7611,7 @@ function Terminal:consume(result)
 	if result.revision then self.revision = result.revision end
 	if result.bracketedPaste ~= nil then self.bracketedPaste = result.bracketedPaste == true end
 	if result.status then self.running = result.status ~= "closed" end
+	if result.cwd then self.cwd = result.cwd end
 	if result.columns then self.columns, self.rows = result.columns, result.rows end
 	local scroll = self.scroll
 	local atBottom = scroll.CanvasPosition.Y &gt;= scroll.CanvasSize.Y.Offset - scroll.AbsoluteWindowSize.Y - self.cellHeight * 2
@@ -7449,8 +7643,10 @@ function Terminal:consume(result)
 		self.info.Text = string.format("%s · %s%s", if self.running then "Running" else "Exited",
 			if self.columns then string.format("%d×%d", self.columns, self.rows) else "",
 			if result.error then " · " .. tostring(result.error) else "")
+		self:paintStatus()
 	end
 	self:updateCursor()
+	self:paintJump()
 end
 
 function Terminal:mergeLines(result)
@@ -7507,7 +7703,7 @@ function Terminal:render()
 	local height = math.ceil(self.cellHeight)
 	while #self.pool &lt; need do
 		table.insert(self.pool, W.new("TextLabel", scroll, { BackgroundTransparency = 1, BorderSizePixel = 0, Font = Theme.monoEnum,
-			TextSize = TEXT_SIZE, TextColor3 = C.terminalText, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+			TextSize = self.textSize, TextColor3 = C.terminalText, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
 			TextWrapped = false, RichText = true, Text = "", ZIndex = 2, Size = UDim2.fromOffset(width, height) }))
 	end
 	local first = math.max(0, math.floor((scroll.CanvasPosition.Y - PAD_Y) / self.cellHeight))
@@ -7518,7 +7714,7 @@ function Terminal:render()
 			if label.Text ~= text then label.Text = text end
 			local position = UDim2.fromOffset(PAD_X, PAD_Y + index * self.cellHeight)
 			if label.Position ~= position then label.Position = position end
-			if label.Size.X.Offset ~= width then label.Size = UDim2.fromOffset(width, height) end
+			if label.Size.X.Offset ~= width or label.Size.Y.Offset ~= height then label.Size = UDim2.fromOffset(width, height) end
 			if not label.Visible then label.Visible = true end
 		elseif label.Visible then
 			label.Visible = false
@@ -8254,6 +8450,10 @@ Theme.color = {
 	terminal = rgb(12, 13, 16),
 	terminalText = rgb(214, 218, 226),
 	cursor = rgb(74, 201, 166),
+	terminalTop = rgb(25, 27, 35),
+	terminalBottom = rgb(10, 11, 14),
+	terminalBar = rgb(14, 15, 19),
+	chip = rgb(31, 33, 40),
 }
 
 local function family(enumFont, weight)
@@ -8839,6 +9039,8 @@ function App:setState(state, detail)
 	self.statusDot.BackgroundColor3 = if state == "offline" then C.subtle else fg
 	self.retryButton.Visible = state == "offline" or state == "error"
 	self.projectChip.Text = self.bridge.project
+	local terminal = self.pages and self.pages.Terminal
+	if terminal and terminal.setConnection then terminal:setConnection(state) end
 end
 
 function App:show(name)
