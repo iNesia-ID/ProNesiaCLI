@@ -7057,9 +7057,22 @@ function Terminal:build()
 	scroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function() self:queueRender() end)
 	scroll:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(function() self:queueRender() end)
 	-- In typing mode a transparent layer above the text takes every click and focuses the terminal.
-	-- "Select text" hides it so the read-only output underneath can be drag-selected.
+	-- Dragging on it switches to the read-only copy and selects straight away (see beginDrag).
 	self.catcher = W.new("TextButton", scroll, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 6 })
-	self.catcher.MouseButton1Down:Connect(function() self:focus() end)
+	self.catcher.MouseButton1Down:Connect(function(x, y)
+		self:focus()
+		self.dragStart = Vector2.new(x, y)
+	end)
+	self.catcher.InputChanged:Connect(function(input)
+		if input.UserInputType ~= Enum.UserInputType.MouseMovement or not self.dragStart or self.dragging then return end
+		if (Vector2.new(input.Position.X, input.Position.Y) - self.dragStart).Magnitude &gt; 6 then self:beginDrag() end
+	end)
+	self.catcher.MouseButton1Up:Connect(function() self:endDrag() end)
+	for _, target in ipairs({ self.catcher, root }) do
+		target.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 then self:endDrag() end
+		end)
+	end
 	self.jumpButton = W.button(screen, "↓  Jump to latest", { variant = "secondary", height = 26, textSize = Theme.size.xs, onClick = function()
 		self:scrollToBottom(); self:focus()
 	end })
@@ -7085,6 +7098,14 @@ function Terminal:build()
 	self.selectionInfo = W.text(self.selectionBar, "Drag over the text to select", { color = C.muted, textSize = Theme.size.xs, automatic = Enum.AutomaticSize.X,
 		size = UDim2.fromOffset(0, 28), wrap = false })
 	self.selectionInfo.ZIndex = 11
+	local all = W.button(self.selectionBar, "Select all", { variant = "ghost", height = 26, order = 0, onClick = function()
+		local output = self.output
+		if not output then return end
+		output:CaptureFocus()
+		output.SelectionStart = 1
+		output.CursorPosition = #output.Text + 1
+	end })
+	all.ZIndex = 11
 	for index, action in ipairs({ { "Insert", false }, { "Run", true } }) do
 		local button = W.button(self.selectionBar, action[1], { variant = if action[2] then "primary" else "secondary", height = 26, order = index,
 			onClick = function() self:useSelection(action[2]) end })
@@ -7108,7 +7129,7 @@ function Terminal:build()
 		W.button(keys, key[1], { variant = "ghost", height = 26, textSize = Theme.size.xs, order = index,
 			onClick = function() self:send(key[2]); self:focus() end })
 	end
-	self.hint = W.text(keys, "Click the terminal, then type", { color = C.subtle, textSize = Theme.size.xs, automatic = Enum.AutomaticSize.X,
+	self.hint = W.text(keys, "Click to type · drag to select · Ctrl+C copies", { color = C.subtle, textSize = Theme.size.xs, automatic = Enum.AutomaticSize.X,
 		size = UDim2.fromOffset(0, 26), wrap = false, order = 20 })
 	W.pad(self.hint, 0, 0, 0, 8)
 
@@ -7418,6 +7439,9 @@ function Terminal:enterSelectMode()
 	self.catcher.Visible = false
 	local lines = {}
 	for index = 0, self:lineCount() - 1 do lines[index + 1] = self:line(index) end
+	local starts, position = { 1 }, 1
+	for index, value in ipairs(lines) do starts[index] = position; position += #value + 1 end
+	self.selectLines, self.lineStarts = lines, starts
 	local output = W.new("TextBox", self.scroll, { Position = UDim2.fromOffset(PAD_X, PAD_Y), Size = UDim2.fromOffset(0, 0),
 		AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1, Font = Theme.monoEnum, TextSize = self.textSize,
 		TextColor3 = C.terminalText, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
@@ -7435,7 +7459,7 @@ function Terminal:enterSelectMode()
 		if first &gt; last then first, last = last, first end
 		self.selection = string.sub(output.Text, first, last - 1)
 		local _, count = string.gsub(self.selection, "\n", "")
-		self.selectionInfo.Text = string.format("%d chars%s", #self.selection, if count &gt; 0 then string.format(" · %d lines", count + 1) else "")
+		self.selectionInfo.Text = string.format("%d chars%s · Ctrl+C to copy", #self.selection, if count &gt; 0 then string.format(" · %d lines", count + 1) else "")
 	end
 	output:GetPropertyChangedSignal("SelectionStart"):Connect(update)
 	output:GetPropertyChangedSignal("CursorPosition"):Connect(update)
@@ -7455,7 +7479,60 @@ function Terminal:useSelection(run)
 	self:focus()
 end
 
+-- TextBox position (1-based byte offset in the select-mode text) under a widget-space point.
+function Terminal:charIndex(point)
+	local scroll = self.scroll
+	local x = point.X - scroll.AbsolutePosition.X + scroll.CanvasPosition.X - PAD_X
+	local y = point.Y - scroll.AbsolutePosition.Y + scroll.CanvasPosition.Y - PAD_Y
+	local starts = self.lineStarts
+	local row = math.clamp(math.floor(y / self.cellHeight), 0, #starts - 1)
+	local text = self.selectLines[row + 1] or ""
+	local column = math.max(0, math.floor(x / self.cellWidth + 0.5))
+	local offset = if column &gt;= (utf8.len(text) or #text) then #text + 1 else (utf8.offset(text, column + 1) or #text + 1)
+	return starts[row + 1] + offset - 1
+end
+
+-- Selects from the press point to the pointer, scrolling while the pointer sits at the top or bottom edge,
+-- so a selection is not limited to the visible rows.
+function Terminal:beginDrag()
+	local anchor = self.dragStart
+	self.dragging = true
+	if not self.selectMode then self:enterSelectMode() end
+	self.catcher.Visible = true
+	local output = self.output
+	local from = self:charIndex(anchor)
+	output:CaptureFocus()
+	task.spawn(function()
+		while self.dragging and self.output == output and self.app.alive do
+			local mouse = self.app.widget:GetRelativeMousePosition()
+			local scroll = self.scroll
+			local top = scroll.AbsolutePosition.Y
+			local bottom = top + scroll.AbsoluteWindowSize.Y
+			local step = if mouse.Y &gt; bottom - 14 then 1 elseif mouse.Y &lt; top + 14 then -1 else 0
+			if step ~= 0 then
+				local limit = math.max(0, scroll.CanvasSize.Y.Offset - scroll.AbsoluteWindowSize.Y)
+				local speed = math.clamp(math.floor(math.max(mouse.Y - bottom, top - mouse.Y, 0) / 20) + 1, 1, 6)
+				scroll.CanvasPosition = Vector2.new(scroll.CanvasPosition.X,
+					math.clamp(scroll.CanvasPosition.Y + step * speed * self.cellHeight, 0, limit))
+			end
+			output.SelectionStart = from
+			output.CursorPosition = self:charIndex(mouse)
+			task.wait(0.03)
+		end
+	end)
+end
+
+function Terminal:endDrag()
+	self.dragStart = nil
+	if not self.dragging then return end
+	self.dragging = false
+	-- Hand the pointer back to the read-only copy so the selection can be adjusted or copied with Ctrl+C.
+	if self.output then self.catcher.Visible = false end
+end
+
 function Terminal:clearSelection()
+	self.dragging = false
+	self.dragStart = nil
 	self.selectMode = false
 	self.selection = nil
 	self.selectionBar.Visible = false
