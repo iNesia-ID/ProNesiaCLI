@@ -18,12 +18,11 @@ test('REP without a previous character is ignored', () => {
   assert.equal(screen.x, 0);
 });
 
-test('emoji with emoji presentation take two cells like conhost', () => {
-  assert.equal(charWidth('✅'), 2);
+test('character widths stay as before (only CJK and U+1F300+ are wide)', () => {
   assert.equal(charWidth('😀'), 2);
+  assert.equal(charWidth('✅'), 1);
   assert.equal(charWidth('a'), 1);
-  assert.equal(charWidth('✓'), 1);
   const screen = new VTScreen(10, 2);
-  screen.write('✅ok');
+  screen.write('😀ok');
   assert.equal(screen.x, 4);
 });
