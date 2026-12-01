@@ -11,7 +11,7 @@ async function handle(message) {
     if (message.method === 'initialize') result = {
       protocolVersion: ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'].includes(message.params?.protocolVersion) ? message.params.protocolVersion : '2025-03-26',
       capabilities: { tools: {} }, serverInfo: { name: 'ProNesiaCLI', version: VERSION },
-      instructions: 'Search first, read targeted scripts, stage changes for review. Never claim a pending proposal has been applied.',
+      instructions: 'Before project work, read get_context (section: "work") and check the live map with project_tree. Plan, verify and save a short handoff with remember_work. Follow the client’s review mode; never claim a pending proposal has been applied.',
     };
     else if (message.method === 'ping') result = {};
     else if (['tools/list', 'tools/call'].includes(message.method)) {

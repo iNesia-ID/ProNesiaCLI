@@ -104,6 +104,8 @@ Plugin di Studio bicara ke bridge yang jalan di komputer kamu sendiri. Bridge ha
 
 Data lokal ada di `%LOCALAPPDATA%\ProNesiaCLI\.pronesia`: token, API key, percakapan, dan memori proyek. Folder ini tidak ikut ke Git maupun paket npm, dan sebaiknya jangan dibagikan ke siapa pun.
 
+Tab AI, terminal, dan tugas CLI memakai alur yang sama: cek memori dan Explorer sebelum mengubah place, rencanakan langkah seperlunya, lalu verifikasi hasil. Agen menyimpan catatan singkat (hasil dan pekerjaan tersisa) lewat `remember_work` di `projects/<project>/agent-work.json`. Memori ini lokal per place, bukan salinan lengkap percakapan: hingga 40 tugas disimpan, dan hanya beberapa catatan terbaru masuk ke konteks awal. Catatan lama yang masih tersimpan bisa dicari lewat `get_context` (bagian `work`).
+
 Untuk uninstall, hapus integrasi Studio dulu, baru paket npm. Data pribadi hanya dihapus kalau kamu mengetik `YA` saat diminta.
 
 ```bat

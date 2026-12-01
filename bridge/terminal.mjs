@@ -18,6 +18,7 @@ import { shortDescription } from './skills.mjs';
 import { AUTO_TEST, SCREENSHOT_RULE } from './ai.mjs';
 import { BUILD_RULES } from './buildkit.mjs';
 import { projectMemory } from './memory.mjs';
+import { AGENT_WORKFLOW, agentMemory } from './agent-context.mjs';
 
 const helper = fileURLToPath(new URL('../scripts/ConPty.ps1', import.meta.url));
 const mcpScript = fileURLToPath(new URL('./mcp.mjs', import.meta.url));
@@ -29,21 +30,23 @@ function tomlLiteral(value) {
   check(!value.includes("'''"), 'CLI paths cannot contain three consecutive apostrophes');
   return value.includes("'") ? `'''${value}'''` : `'${value}'`;
 }
-// Instructions every CLI reads at start (AGENTS.md / CLAUDE.md / GEMINI.md). Action first: build right away,
-// explore only when the task depends on existing content, never ask before a reasonable default exists.
+// Instructions every CLI reads at start (AGENTS.md / CLAUDE.md / GEMINI.md).
 export function contextText(studioMcp, studioId, skills = [], autoTest = false, memory = {}) {
   const lines = [
     '# Roblox Studio session (ProNesiaCLI)',
-    "You are working inside the user's open Roblox Studio place. Act immediately.",
+    "You are working inside the user's open Roblox Studio place.",
+    '',
+    '## Project workflow',
+    `- ${AGENT_WORKFLOW}`,
+    '- For each new project task in this terminal, refresh session memory with the pronesia tool get_context (section: "work"); do not rely on the startup copy below.',
     '',
     '## How to work',
     PLUGIN_RULE,
     STUDIO_API_RULE,
     '- Complete offline plugins: use manage_hosted_plugin with nesia-plugin-v1 packages. Read custom_plugin_reference first; use ctx for panels, settings and lifecycle. Legacy custom command tools are separate and do not appear in the offline library.',
     '- Enabled Connectors MCP tools are exposed through pronesia with mcp_ names. Use REA tools when the connected server provides them and artifact analysis is needed.',
-    '- Build or change requests ("buat jembatan", "add a shop UI", "fix this error"): do it now. Do not ask clarifying questions, do not write a plan, do not create helper scripts. Pick sensible defaults (size, materials, colors, position near the spawn/origin) and mention them afterwards in one line.',
+    '- Pick sensible defaults (size, materials, colors, position near the spawn/origin) and mention them afterwards in one line.',
     '- Ask a question only when the request is impossible to do without it.',
-    '- Only inspect the place when the task depends on existing content. Do not explore "to understand the project" first, and do not read project memory unless the task needs it.',
     '- Studio Undo (Ctrl+Z) reverts changes. The ProNesiaCLI folder (ReplicatedStorage or ServerStorage) holds this plugin\'s docs/flow data: not game code, never edit it.',
     '- Reply style (default): work silently, then report only the result in 1-3 short lines — what was made or changed and where (e.g. "Done: Model \'Jembatan\' in Workspace, 40 studs, wood planks."). No greeting, no restating the request, no plan, no step-by-step narration, no explanation of how it works, no code listing, no tips or follow-up offers. If something failed, say what failed and the one next step. Explain, teach or show code only when the user asks (e.g. "jelaskan", "kenapa", "bagaimana", "tunjukkan kodenya") or when the question itself is asking for an explanation.',
   ];
@@ -69,10 +72,11 @@ export function contextText(studioMcp, studioId, skills = [], autoTest = false, 
     '',
     '## Project memory (pronesia tools)',
     '- The project documents below are the user\'s rules and design. Follow them in every task without being reminded; when a task touches a topic covered by a listed document, read_doc it first.',
-    '- get_context for checkpoint/flow; save_checkpoint for a short handoff.',
+    '- Use get_context for flow or the full checkpoint; use save_checkpoint for a longer handoff.',
     '- propose_change only when the user asks to review a change first.',
     '- Flowcharts / diagrams ("buat flow", alur, game loop, UI flow, state machine, client-server): call pronesia draw_flow — it draws on the Flow tab of the plugin. Design it like a professional game designer (start/end, decisions with Yes/No links, lanes for Player/Client/Server, data tables). Use read_flow + draw_flow mode "merge" to edit an existing board. Do not draw diagrams as ASCII text.',
   );
+  if (memory.session) lines.push('', memory.session);
   if (memory.docs?.length) {
     lines.push('', '## Project documents (Docs tab)', ...memory.docs.map(d => `- ${d.name}${d.pinned ? ' (always-on rules, included below)' : ''}`));
   }
@@ -96,6 +100,7 @@ function writeContext(cwd, studioMcp, studioId, app, project) {
   contextArgs.set(cwd, args);
   const skills = args.app && args.project ? args.app.skills.list(args.project).filter(x => x.enabled).map(x => `${x.id}: ${shortDescription(x.description)}`) : [];
   const memory = args.app && args.project ? projectMemory(args.app, args.project) : {};
+  if (args.app && args.project) memory.session = agentMemory(args.app.store, args.project);
   const enabled = args.app && args.project ? args.app.skills.list(args.project).filter(x => x.enabled) : [];
   memory.nativeSkills = enabled.length > 0;
   const autoTest = args.app?.ai?.autoTest?.() === true;
@@ -126,7 +131,7 @@ function writeNativeSkills(cwd, app, project, enabled) {
 function writeReminder(cwd, memory, enabled, autoTest) {
   const lines = [
     'ProNesiaCLI rules (always apply):',
-    '- Act now, no plan or questions unless impossible; report only the result in 1-3 short lines unless the user asks for an explanation.',
+    '- For project work, refresh memory (get_context section "work"), check project_tree, then plan before changing anything. Save verified progress with remember_work; keep the reply short.',
     memory.pinned?.length ? `- Follow the project rules in CLAUDE.md (${memory.pinned.map(d => d.name).join(', ')}).` : '- Follow CLAUDE.md.',
     enabled.length ? '- Use the matching skill from .claude/skills before working (Roblox skills are installed there).' : '',
     '- Screenshots only when asked' + (autoTest ? ' or once after a visual build (Auto-test is on).' : '.'),
