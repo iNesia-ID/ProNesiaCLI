@@ -8,6 +8,7 @@ import { withBuildKit, inspectCode } from './buildkit.mjs';
 import { parseDoc, checkDoc, imageRefs, attachmentIdOf, resolveImages, installCode, pullCode, LIST_CODE, listExamples, readExample, assetMap, saveAssetMap, looseJSON } from './rbxui.mjs';
 import { KINDS, COLORS } from './flow.mjs';
 import { drawOnBoard, getBoard, listBoards, compactBoard } from './boards.mjs';
+import { agentMemory, rememberWork } from './agent-context.mjs';
 
 export const SAVE_SKILL_RULE = 'Skills: when the user asks to create/add/save a skill or reusable instructions (buat/tambah/simpan skill), call save_skill (name, one-sentence description of when to use it, full Markdown instructions). To change a custom skill pass its id. Never edit built-in or GitHub skills.';
 const str = description => ({ type: 'string', description });
@@ -17,7 +18,7 @@ export function cleanTasks(list) {
 }
 function tool(name, description, properties = {}, required = []) {
   return { name, description, inputSchema: { type: 'object', properties, required, additionalProperties: false },
-    annotations: { readOnlyHint: !['manage_hosted_plugin', 'save_custom_plugin', 'run_custom_plugin', 'draw_flow', 'propose_change', 'save_checkpoint', 'run_luau', 'save_skill', 'ui_install', 'anim_build', 'anim_nesia'].includes(name) } };
+    annotations: { readOnlyHint: !['manage_hosted_plugin', 'save_custom_plugin', 'run_custom_plugin', 'draw_flow', 'propose_change', 'save_checkpoint', 'remember_work', 'run_luau', 'save_skill', 'ui_install', 'anim_build', 'anim_nesia'].includes(name) } };
 }
 export const TOOLS = [
   tool('hosted_plugin_example', 'Read a complete offline plugin package with two modules, a dock panel, persistent settings, selection handling and Undo. Reference example, not proof of live execution.'),
@@ -37,7 +38,10 @@ export const TOOLS = [
   tool('search_scripts', 'Search script names and source text without reading every script into context.', { query: str('Required. Literal text to find, e.g. "RemoteEvent"') }, ['query']),
   tool('read_script', 'Read up to 200 lines of a script. path is an array of exact instance names from project_tree/search_scripts, e.g. ["ServerScriptService","Main"].', { path: { type: 'array', items: str('Name') }, startLine: { type: 'integer', minimum: 1 }, lineCount: { type: 'integer', minimum: 1, maximum: 200 } }, ['path']),
   tool('get_selection', 'Read currently selected Studio instances.'),
-  tool('get_context', 'Read project documentation, checkpoint, flow, skill index or recent changes on demand.', { section: { type: 'string', enum: ['document', 'checkpoint', 'flow', 'skills', 'changes'] } }, ['section']),
+  tool('get_context', 'Read project documentation, checkpoint, recent work, flow, skill index or recent changes.', {
+    section: { type: 'string', enum: ['document', 'checkpoint', 'work', 'flow', 'skills', 'changes'] },
+    query: { ...str('Optional keyword to search older saved work (section: work)'), maxLength: 180 },
+  }, ['section']),
   tool('list_docs', 'List the project markdown documents (document.md is the main one; others were added by the user).'),
   tool('read_doc', 'Read one project markdown document by name, e.g. "design.md". Read only documents relevant to the task.', { name: str('Document name from list_docs') }, ['name']),
   tool('read_attachment', 'Read lines of a text/code file the user attached (id from the <attached_file> tag or the attachment list). Use it for the parts that were cut off from the message.', { id: str('Attachment id'), startLine: { type: 'integer', minimum: 1 }, lineCount: { type: 'integer', minimum: 1, maximum: 600 } }, ['id']),
@@ -115,6 +119,12 @@ export const TOOLS = [
     { path: { type: 'array', items: str('Name') } }),
   tool('change_status', 'Check whether a staged change was applied, rejected, or failed.', { id: str('Proposal id') }, ['id']),
   tool('save_checkpoint', 'Save a concise handoff: goal, confirmed facts, pending work. Do not claim staged changes were applied.', { content: str('Handoff summary') }, ['content']),
+  tool('remember_work', 'Save one brief, factual note for future sessions in this place. Reuse the exact task title to update existing work. No secrets or raw transcripts.', {
+    task: { ...str('Stable task title'), maxLength: 180 },
+    outcome: { ...str('What changed and was verified, or what remains uncertain'), maxLength: 320 },
+    status: { type: 'string', enum: ['done', 'pending', 'blocked'] },
+    next: { ...str('Remaining work or next verification, if any'), maxLength: 180 },
+  }, ['task', 'outcome', 'status']),
 ];
 // Models (especially through gateways) often send a path as "ServerScriptService/Main", "game.Workspace.Map" or a
 // JSON string. Accept those and turn them into the exact array the Studio side expects.
@@ -187,6 +197,7 @@ export async function callTool(app, run, name, args = {}) {
     switch (args.section) {
       case 'document': return app.store.document(project);
       case 'checkpoint': return app.store.state(project).checkpoint;
+      case 'work': return agentMemory(app.store, project, args.query);
       case 'flow': return { boards: listBoards(app.store, project) };
       case 'skills': return app.skills.list(project).filter(s => s.enabled);
       case 'changes': return app.store.history(project, 20);
@@ -212,6 +223,7 @@ export async function callTool(app, run, name, args = {}) {
   if (name === 'save_checkpoint') {
     app.store.update(project, s => { s.checkpoint = text(args.content, 6000); }); app.wake(true); return { saved: true };
   }
+  if (name === 'remember_work') return rememberWork(app.store, project, args);
   if (name === 'draw_flow') {
     const board = drawOnBoard(app.store, project, args);
     app.store.journal(project, { kind: 'flow', summary: `AI drew flow "${board.name}" (${board.flow.nodes.length} nodes)` });

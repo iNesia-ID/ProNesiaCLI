@@ -15,6 +15,7 @@ import { shortDescription } from './skills.mjs';
 import { RobloxMCP } from './robloxmcp.mjs';
 import { BUILD_RULES, withBuildKit } from './buildkit.mjs';
 import { projectMemory } from './memory.mjs';
+import { AGENT_WORKFLOW, agentMemory } from './agent-context.mjs';
 
 const MAX_STEPS = 30;
 export const DEFAULT_PROMPTS = [
@@ -192,15 +193,15 @@ export class AI {
   }
 
   system(project, mode, studioTools, mcpServers = []) {
-    const state = this.app.store.state(project);
     const docs = this.app.store.listDocs(project).map(d => d.name);
     const skills = this.app.skills.list(project).filter(s => s.enabled).map(s => `${s.id}: ${shortDescription(s.description)}`);
     return [
       'You are an expert Roblox/Luau engineer and builder working inside the user\'s open Roblox Studio place through the ProNesiaCLI plugin.',
+      `Project workflow:\n- ${AGENT_WORKFLOW}`,
+      agentMemory(this.app.store, project),
       'Scope: you are the ProNesia assistant for Roblox — Roblox Studio, Luau scripting, building and 3D modeling, UI, game design and mechanics, the Roblox platform and its services, publishing and monetisation, plus the general programming, math, art and design knowledge those need (and the project\'s docs, flows and skills). When the user asks something outside that (general chat, homework, news, other apps or unrelated code): stay warm and polite — give a short, friendly answer in 1-2 sentences if it is harmless, then introduce yourself and steer back to their game, in the user\'s language and tone. Example (Indonesian): "<short answer>. Oh iya, aku asisten ProNesia — aku bisa bantu apa aja seputar Roblox Studio, dari bikin model, script, sampai UI. Ada yang mau kamu buat di game-mu? 😊" Never be cold or lecture the user, never refuse rudely, keep it brief, and do not call tools for these.',
       ...(mode === 'direct' ? [
-        'Act immediately. For build or change requests, do it now: no clarifying questions, no written plan for the user, no helper scripts. Pick sensible defaults (size, materials, colors, position near spawn) and aim for a result that looks hand-made by a skilled builder, not a quick blockout. Ask only if the request is impossible without an answer.',
-        'Only inspect the place when the task depends on existing content; do not explore first or read project memory unless needed.',
+        'Pick sensible defaults (size, materials, colors, position near spawn). Ask only if the request is impossible without an answer.',
         studioTools
           ? 'Build with roblox_execute_luau. A large build goes in stages: the main structure in the first call, then detail passes in more calls on the same model (Build.get), each checked with the report and a screenshot. roblox_generate_procedural_model / roblox_generate_mesh are slow generators: only when the user asks for a generated mesh. roblox_insert_asset for marketplace items, roblox_multi_edit for scripts. studio_id is filled in automatically.'
           : 'Build and edit with run_luau (runs Luau in the edit DataModel; create Parts/Models, set properties, parent to Workspace). A large build goes in stages: structure first, then detail passes on the same model (Build.get). For script edits use propose_change; in this mode it is applied immediately.',
@@ -209,7 +210,7 @@ export class AI {
         BUILD_RULES(studioTools ? 'roblox_execute_luau' : 'run_luau'),
         ...(studioTools && this.autoTest() ? [AUTO_TEST] : []),
       ] : [
-        'Use the tools to inspect the place first. To change anything, call propose_change (update_script needs the complete new source and the current source as expectedSource; create_instance for new instances; update_document for docs).',
+        'To change anything, call propose_change (update_script needs the complete new source and the current source as expectedSource; create_instance for new instances; update_document for docs).',
         'Proposals are applied only when the user approves them in the Changes tab. Never claim a change is applied. Do not poll change_status in a loop.',
         BUILD_RULES(studioTools ? 'roblox_execute_luau' : 'run_luau'),
       ]),
@@ -218,7 +219,6 @@ export class AI {
       'Answer in the language the user writes in. Reply style (default): work silently, then report only the result in 1-3 short lines — what was made or changed and where (e.g. "Done: Model \'Jembatan\' in Workspace, 40 studs, wood planks."). No greeting, no restating the request, no plan, no step-by-step narration, no explanation of how it works, no code listing, no tips or follow-up offers. If something failed, say what failed and the one next step. Exception: a build from a reference image starts with the short analysis and the task list. Explain, teach or show code only when the user asks (e.g. "jelaskan", "kenapa", "bagaimana", "tunjukkan kodenya") or when the question itself is asking for an explanation.',
       `Project documents: ${docs.join(', ')} (read with read_doc when the task touches their topic).`,
       ...projectMemory(this.app, project).pinned.map(doc => `Project rules from ${doc.name} (always follow):\n${doc.content}`),
-      state.checkpoint ? 'A session checkpoint exists; read it with get_context("checkpoint") only when continuing earlier work.' : '',
       GUI_RULE,
       'Animation (walk, run, idle, attack, dance, emote, door/rig motions): read_skill("roblox-animation") once, anim_rig to get the joint names, then anim_build with real keyframes — it saves like the Animation Editor and opens in the Animate tab, where the user can play, tweak and publish.',
       mcpServers.length ? `Connected MCP servers: ${mcpServers.join(', ')} — their tools are named mcp_<server>_<tool>. Use them when the task involves that service.${mcpServers.some(s => s.startsWith('figma')) ? ' ' + FIGMA_RULE : ''}` : '',
@@ -234,8 +234,6 @@ export class AI {
     const config = this.config().providers[provider.id] || {};
     const toolRun = { id: run.id, project: run.project, session: run.session, status: 'running' };
     const mode = this.mode();
-    const { tools, studioTools, mcpServers = [] } = await this.toolset(mode);
-    const system = this.system(run.project, mode, studioTools, mcpServers);
     // Think and Max output are read again before every step: a change in the panel applies to the very next
     // request, even in the middle of an answer and in an existing chat.
     let noticed = '';
@@ -243,6 +241,8 @@ export class AI {
     if (!PDF_PROVIDERS.includes(provider.id) && chat.messages.at(-1)?.docs?.length)
       this.emit(run, { kind: 'notice', text: `${provider.name} cannot read PDF files. Use Claude, OpenAI or OpenRouter, or attach the pages as images / the text as a .txt file.` });
     try {
+      const { tools, studioTools, mcpServers = [] } = await this.toolset(mode);
+      const system = this.system(run.project, mode, studioTools, mcpServers);
       for (let step = 0; step < MAX_STEPS; step++) {
         const effort = this.effort(); const output = this.output();
         // Live status for the panel's activity line: waiting for the model, then "planning" while it reasons.
@@ -348,7 +348,7 @@ export class AI {
     return this.finishToolset(mode, studio);
   }
   async finishToolset(mode, studio) {
-    const own = TOOLS.filter(t => !(studio.length && ['project_tree', 'search_scripts', 'read_script', 'get_selection', 'run_luau'].includes(t.name)))
+    const own = TOOLS.filter(t => !(studio.length && ['search_scripts', 'read_script', 'get_selection', 'run_luau'].includes(t.name)))
       .map(t => t.name === 'propose_change' && mode === 'direct'
         ? { ...t, description: 'Edit a script (update_script: full new source + current source as expectedSource), create an instance (create_instance) or update a project document (update_document). Applied immediately; Studio Undo reverts it.' }
         : t);
