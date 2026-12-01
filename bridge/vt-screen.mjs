@@ -1,5 +1,5 @@
-const PALETTE = ['#2a2f3a', '#e5555c', '#4fc26b', '#d6b25e', '#5c8ef2', '#b77ee0', '#3cbccf', '#c8ced9',
-  '#5d6577', '#ff7b81', '#7ee08f', '#f2d27a', '#86abff', '#d3a0ff', '#6fdcea', '#ffffff'];
+const PALETTE = ['#3b4261', '#f7768e', '#9ece6a', '#e0af68', '#7aa2f7', '#bb9af7', '#7dcfff', '#c0caf5',
+  '#565f89', '#ff899d', '#9fe07c', '#faba4a', '#8db0ff', '#c7a9ff', '#a4daff', '#ffffff'];
 const hex = n => n.toString(16).padStart(2, '0');
 function color256(n) {
   if (n < 16) return PALETTE[n];
