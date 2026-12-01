@@ -6965,7 +6965,15 @@ local STATUS_HEIGHT = 28
 local SHELL_NAMES = { powershell = "PowerShell", cmd = "CMD" }
 -- One-click launchers for the AI CLIs the bridge sets up with Studio MCP access.
 local QUICK_CLIS = { { "claude", "Claude Code" }, { "codex", "Codex" }, { "gemini", "Gemini" } }
-local PAD_X, PAD_Y = 10, 8
+local PAD_X, PAD_Y = 14, 10
+-- Row height = glyph height * LINE_GAP: airier, easier to read than a packed console grid.
+local LINE_GAP = 1.2
+-- Monospace fonts the user can cycle with the "Aa" button (missing enum members are skipped).
+local FONTS = {}
+for _, spec in ipairs({ { "Roboto Mono", "RobotoMono" }, { "Source Code", "Code" }, { "Inconsolata", "Inconsolata" } }) do
+	local ok, enum = pcall(function() return Enum.Font[spec[2]] end)
+	if ok and enum then table.insert(FONTS, { spec[1], enum }) end
+end
 local MAX_HISTORY = 1000
 -- Line 1 "x", line 2 "xx" with the caret between the x's, line 3 "x".
 local PRE, POST = "x\nx", "x\nx"
@@ -7031,6 +7039,8 @@ function Terminal.new(app, parent)
 	self.frame = W.fixedPage(parent)
 	local ok, saved = pcall(function() return app.bridge.owner:GetSetting("ProNesiaTerminalFontSize") end)
 	self.textSize = if ok and table.find(FONT_SIZES, saved) then saved else TEXT_SIZE
+	local okFont, savedFont = pcall(function() return app.bridge.owner:GetSetting("ProNesiaTerminalFont") end)
+	self.fontIndex = if okFont and type(savedFont) == "number" and FONTS[savedFont] then savedFont else 1
 	self:measure()
 	self:build()
 	return self
@@ -7038,11 +7048,23 @@ end
 
 function Terminal:measure()
 	local huge = Vector2.new(100000, 100000)
-	local ten = TextService:GetTextSize("MMMMMMMMMM", self.textSize, Theme.monoEnum, huge)
-	local one = TextService:GetTextSize("M", self.textSize, Theme.monoEnum, huge)
-	local two = TextService:GetTextSize("M\nM", self.textSize, Theme.monoEnum, huge)
+	local font = self:fontEnum()
+	local ten = TextService:GetTextSize("MMMMMMMMMM", self.textSize, font, huge)
+	local one = TextService:GetTextSize("M", self.textSize, font, huge)
+	local two = TextService:GetTextSize("M\nM", self.textSize, font, huge)
 	self.cellWidth = math.max(1, ten.X / 10)
-	self.cellHeight = math.max(self.textSize, two.Y - one.Y)
+	self.baseHeight = math.max(self.textSize, two.Y - one.Y)
+	self.cellHeight = math.floor(self.baseHeight * LINE_GAP + 0.5)
+end
+
+function Terminal:fontEnum() return FONTS[self.fontIndex][2] end
+
+-- Pins the prompt to the bottom edge while the text is shorter than the panel (chat/Warp-style input),
+-- instead of leaving it stuck at the top with an empty screen below. Full-screen programs keep top anchoring.
+function Terminal:anchorOffset()
+	if self.alternate or not self.id then return 0 end
+	local free = self.scroll.AbsoluteWindowSize.Y - (PAD_Y * 2 + self:lineCount() * self.cellHeight)
+	return math.max(0, math.floor(free))
 end
 
 function Terminal:build()
@@ -7085,7 +7107,7 @@ function Terminal:build()
 	-- Warp-style window: soft vertical gradient (UIGradient tints only this frame's background), rounded corners, status bar.
 	local screen = W.new("Frame", root, { Position = UDim2.fromOffset(0, 40), Size = UDim2.new(1, 0, 1, -82), BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0, ClipsDescendants = true })
-	W.corner(screen, 14)
+	W.corner(screen, 16)
 	W.new("UIGradient", screen, { Color = ColorSequence.new(C.terminalTop, C.terminalBottom), Rotation = 90 })
 	self.screenStroke = W.stroke(screen, C.border)
 	self.screen = screen
@@ -7096,7 +7118,7 @@ function Terminal:build()
 	self.scroll = scroll
 	-- Only the rows in view exist as TextLabels; scrolling just re-labels them.
 	scroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function() self:queueRender() end)
-	scroll:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(function() self:queueRender() end)
+	scroll:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(function() self:queueRender(); self:updateCursor() end)
 	-- In typing mode a transparent layer above the text takes every click and focuses the terminal.
 	-- "Select text" hides it so the read-only output underneath can be drag-selected.
 	self.catcher = W.new("TextButton", scroll, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 6 })
@@ -7116,7 +7138,7 @@ function Terminal:build()
 		BackgroundColor3 = C.cursor, BorderSizePixel = 0, ZIndex = 3, Visible = false })
 	self.capture = W.new("TextBox", scroll, { Size = UDim2.fromOffset(math.ceil(self.cellWidth) * 3, math.ceil(self.cellHeight) * 3),
 		BackgroundTransparency = 1, TextTransparency = 1, Text = SENTINEL, ClearTextOnFocus = false, MultiLine = true,
-		Font = Theme.monoEnum, TextSize = self.textSize, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 4 })
+		Font = self:fontEnum(), TextSize = self.textSize, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 4 })
 	self:bindCapture()
 
 	self.selectionBar = W.new("Frame", screen, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 10), Size = UDim2.fromOffset(0, 34),
@@ -7203,8 +7225,8 @@ function Terminal:buildStatusBar(screen)
 	W.new("Frame", bar, { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = C.border, BorderSizePixel = 0, ZIndex = 7 })
 	local function group(align)
 		local isRight = align == Enum.HorizontalAlignment.Right
-		local frame = W.box(bar, { Size = if isRight then UDim2.new(0, 196, 1, 0) else UDim2.new(1, -200, 1, 0),
-			Position = if isRight then UDim2.new(1, -196, 0, 0) else UDim2.new(),
+		local frame = W.box(bar, { Size = if isRight then UDim2.new(0, 236, 1, 0) else UDim2.new(1, -240, 1, 0),
+			Position = if isRight then UDim2.new(1, -236, 0, 0) else UDim2.new(),
 			AutomaticSize = Enum.AutomaticSize.None, ClipsDescendants = true, ZIndex = 7 })
 		W.list(frame, true, 8, align)
 		W.pad(frame, 0, 10, 0, 10)
@@ -7233,6 +7255,7 @@ function Terminal:buildStatusBar(screen)
 		button.ZIndex = 7
 		return self:helpFor(button, help)
 	end
+	small("Aa", 0, function() self:cycleFont() end, "Switch font: Roboto Mono, Source Code, Inconsolata")
 	small("A-", 1, function() self:stepTextSize(-1) end, "Smaller text")
 	self.fontLabel = label(right, tostring(self.textSize), 2, C.subtle)
 	small("A+", 3, function() self:stepTextSize(1) end, "Larger text")
@@ -7338,13 +7361,26 @@ function Terminal:stepTextSize(direction)
 	if size == self.textSize then return end
 	self.textSize = size
 	pcall(function() self.app.bridge.owner:SetSetting("ProNesiaTerminalFontSize", size) end)
-	self:measure()
 	self.fontLabel.Text = tostring(size)
-	self.capture.TextSize = size
+	self:refit()
+end
+
+-- Re-measures the grid after a font or size change and repaints everything that depends on it.
+function Terminal:refit()
+	local font = self:fontEnum()
+	self:measure()
+	self.capture.Font = font; self.capture.TextSize = self.textSize
 	self.capture.Size = UDim2.fromOffset(math.ceil(self.cellWidth) * 3, math.ceil(self.cellHeight) * 3)
 	self.cursor.Size = UDim2.fromOffset(math.ceil(self.cellWidth), math.ceil(self.cellHeight))
-	for _, label in ipairs(self.pool) do label.TextSize = size; label.Size = UDim2.fromOffset(0, 0) end
+	for _, label in ipairs(self.pool) do label.Font = font; label.TextSize = self.textSize; label.Size = UDim2.fromOffset(0, 0) end
 	self:layoutCanvas(); self:render(); self:updateCursor(); self:applySize()
+end
+
+function Terminal:cycleFont()
+	self.fontIndex = self.fontIndex % #FONTS + 1
+	pcall(function() self.app.bridge.owner:SetSetting("ProNesiaTerminalFont", self.fontIndex) end)
+	self:refit()
+	self.app:notice("Terminal font: " .. FONTS[self.fontIndex][1], "info")
 end
 
 function Terminal:setCompact(compact)
@@ -7487,8 +7523,8 @@ function Terminal:enterSelectMode()
 	self.catcher.Visible = false
 	local lines = {}
 	for index = 0, self:lineCount() - 1 do lines[index + 1] = self:line(index) end
-	local output = W.new("TextBox", self.scroll, { Position = UDim2.fromOffset(PAD_X, PAD_Y), Size = UDim2.fromOffset(0, 0),
-		AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1, Font = Theme.monoEnum, TextSize = self.textSize,
+	local output = W.new("TextBox", self.scroll, { Position = UDim2.fromOffset(PAD_X, PAD_Y + self:anchorOffset()), Size = UDim2.fromOffset(0, 0),
+		AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1, Font = self:fontEnum(), TextSize = self.textSize, LineHeight = LINE_GAP,
 		TextColor3 = C.terminalText, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
 		TextWrapped = false, MultiLine = true, ClearTextOnFocus = false, TextEditable = false, RichText = false,
 		Text = table.concat(lines, "\n"), ZIndex = 2 })
@@ -7620,7 +7656,7 @@ end
 function Terminal:redraw()
 	if not self.id then return end
 	local columns, rows = self:size()
-	local nudge = if columns > 40 then columns - 1 else columns + 1
+	local nudge = if columns &gt; 40 then columns - 1 else columns + 1
 	self.app:request("/terminal/resize", { id = self.id, columns = nudge, rows = rows })
 	task.wait(0.2)
 	self.app:request("/terminal/resize", { id = self.id, columns = columns, rows = rows })
@@ -7784,17 +7820,18 @@ function Terminal:render()
 	local width = math.ceil(((self.columns or 80) + 1) * self.cellWidth)
 	local height = math.ceil(self.cellHeight)
 	while #self.pool &lt; need do
-		table.insert(self.pool, W.new("TextLabel", scroll, { BackgroundTransparency = 1, BorderSizePixel = 0, Font = Theme.monoEnum,
-			TextSize = self.textSize, TextColor3 = C.terminalText, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+		table.insert(self.pool, W.new("TextLabel", scroll, { BackgroundTransparency = 1, BorderSizePixel = 0, Font = self:fontEnum(),
+			TextSize = self.textSize, TextColor3 = C.terminalText, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Center,
 			TextWrapped = false, RichText = true, Text = "", ZIndex = 2, Size = UDim2.fromOffset(width, height) }))
 	end
-	local first = math.max(0, math.floor((scroll.CanvasPosition.Y - PAD_Y) / self.cellHeight))
+	local offset = self:anchorOffset()
+	local first = math.max(0, math.floor((scroll.CanvasPosition.Y - PAD_Y - offset) / self.cellHeight))
 	for slot, label in ipairs(self.pool) do
 		local index = first + slot - 1
 		if slot &lt;= need and index &lt; count then
 			local text = self:richText(index)
 			if label.Text ~= text then label.Text = text end
-			local position = UDim2.fromOffset(PAD_X, PAD_Y + index * self.cellHeight)
+			local position = UDim2.fromOffset(PAD_X, PAD_Y + offset + index * self.cellHeight)
 			if label.Position ~= position then label.Position = position end
 			if label.Size.X.Offset ~= width or label.Size.Y.Offset ~= height then label.Size = UDim2.fromOffset(width, height) end
 			if not label.Visible then label.Visible = true end
@@ -7805,12 +7842,13 @@ function Terminal:render()
 end
 
 function Terminal:updateCursor()
+	if not self.cursor then return end
 	local visible = self.id ~= nil and self.running and self.cursorVisible
 	local x = PAD_X + self.cursorX * self.cellWidth
-	local y = PAD_Y + self.cursorLine * self.cellHeight
+	local y = PAD_Y + self:anchorOffset() + self.cursorLine * self.cellHeight
 	self.cursor.Position = UDim2.fromOffset(math.floor(x), math.floor(y))
 	-- Keep the capture's caret line (line 2) aligned with the terminal cursor.
-	self.capture.Position = UDim2.fromOffset(math.floor(x), math.floor(y - self.cellHeight))
+	self.capture.Position = UDim2.fromOffset(math.floor(x), math.floor(y - self.baseHeight))
 	self.cursor.Visible = visible and (not self.focused or os.clock() % 1 &lt; 0.6)
 	self.cursor.BackgroundTransparency = if self.focused then 0.1 else 0.65
 end
@@ -8527,8 +8565,8 @@ local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
 
 -- Neutral surfaces with one accent. Warn is reserved for things the user must act on; hints use info.
 Theme.color = {
-	bg = rgb(16, 17, 20),
-	surface = rgb(21, 22, 26),
+	bg = rgb(14, 15, 19),
+	surface = rgb(19, 20, 26),
 	surface2 = rgb(26, 28, 33),
 	raised = rgb(34, 36, 42),
 	hover = rgb(42, 45, 52),
@@ -8547,12 +8585,12 @@ Theme.color = {
 	warnSoft = rgb(48, 40, 24),
 	info = rgb(140, 165, 240),
 	infoSoft = rgb(30, 35, 54),
-	terminal = rgb(12, 13, 16),
-	terminalText = rgb(214, 218, 226),
-	cursor = rgb(74, 201, 166),
-	terminalTop = rgb(25, 27, 35),
-	terminalBottom = rgb(10, 11, 14),
-	terminalBar = rgb(14, 15, 19),
+	terminal = rgb(11, 12, 17),
+	terminalText = rgb(205, 213, 232),
+	cursor = rgb(98, 218, 184),
+	terminalTop = rgb(24, 26, 38),
+	terminalBottom = rgb(9, 10, 15),
+	terminalBar = rgb(13, 14, 20),
 	chip = rgb(31, 33, 40),
 }
 
