@@ -6975,6 +6975,7 @@ for _, spec in ipairs({ { "Roboto Mono", "RobotoMono" }, { "Source Code", "Code"
 	if ok and enum then table.insert(FONTS, { spec[1], enum }) end
 end
 local MAX_HISTORY = 1000
+local SIDE_W, SIDE_MIN = 176, 640 -- side panel width, and the panel width from which it is shown
 -- Line 1 "x", line 2 "xx" with the caret between the x's, line 3 "x".
 local PRE, POST = "x\nx", "x\nx"
 local SENTINEL = PRE .. POST
@@ -7071,38 +7072,28 @@ function Terminal:build()
 	local root = self.frame
 	W.pad(root, Theme.space.md, Theme.space.md, Theme.space.md, Theme.space.md)
 
-	local toolbar = W.box(root, { Size = UDim2.new(1, 0, 0, 30), AutomaticSize = Enum.AutomaticSize.None })
-	local left = W.box(toolbar, { Size = UDim2.fromOffset(152, 30), AutomaticSize = Enum.AutomaticSize.None, ClipsDescendants = true })
+	local toolbar = W.box(root, { Size = UDim2.new(1, 0, 0, 34), AutomaticSize = Enum.AutomaticSize.None })
+	local left = W.box(toolbar, { Size = UDim2.fromOffset(196, 34), AutomaticSize = Enum.AutomaticSize.None, ClipsDescendants = true })
 	self.toolbarLeft = left
-	W.list(left, true, Theme.space.sm)
-	self.shellSwitch = W.segmented(left, { { "powershell", "PowerShell" }, { "cmd", "CMD" } }, self.shell, function(value)
-		self:switchShell(value)
-	end)
-	local right = W.box(toolbar, { Position = UDim2.fromOffset(158, 0), Size = UDim2.new(1, -158, 1, 0), AutomaticSize = Enum.AutomaticSize.None, ClipsDescendants = true })
+	W.list(left, true, 4)
+	self.shellSwitch = self:shellTabs(left)
+	local right = W.box(toolbar, { Position = UDim2.fromOffset(202, 0), Size = UDim2.new(1, -202, 1, 0), AutomaticSize = Enum.AutomaticSize.None, ClipsDescendants = true })
 	self.toolbarRight = right
 	W.list(right, true, 4, Enum.HorizontalAlignment.Right)
-	-- Attach: uploads a reference image/file to this PC and types its path, so a CLI (Claude Code, Codex…) can read it.
 	self.tooltip = W.new("TextLabel", root, { BackgroundColor3 = C.raised, BorderSizePixel = 0, AutomaticSize = Enum.AutomaticSize.XY,
 		Size = UDim2.fromOffset(0, 0), Text = "", FontFace = Theme.font.medium, TextSize = Theme.size.xs, TextColor3 = C.text,
 		Visible = false, ZIndex = 50 })
 	W.corner(self.tooltip, Theme.radius.sm); W.stroke(self.tooltip, C.borderStrong); W.pad(self.tooltip, 5, 8, 5, 8)
 	self:helpFor(self.shellSwitch.buttons.powershell, "Windows PowerShell session")
 	self:helpFor(self.shellSwitch.buttons.cmd, "Classic Command Prompt session")
+	-- Attach: uploads a reference image/file to this PC and types its path, so a CLI (Claude Code, Codex...) can read it.
 	self.attachButton = W.button(right, "Attach file", { variant = "ghost", order = -1, onClick = function() self:attachFile() end })
 	self:helpFor(self.attachButton, "Send an image or file to this PC and type its path for the AI")
 	self.selectButton = W.button(right, "Select text", { variant = "ghost", order = 0, onClick = function()
 		if self.selectMode then self:clearSelection(); self:focus() else self:enterSelectMode() end
 	end })
 	self:helpFor(self.selectButton, "Select output to copy, insert or run again")
-	self:helpFor(W.button(right, "Clear", { variant = "ghost", order = 1, onClick = function()
-		self:send(if self.shell == "cmd" then "cls\r" else "Clear-Host\r"); self:focus()
-	end }), "Clear the screen (history stays in the log)")
-	self:helpFor(W.button(right, "Redraw", { variant = "ghost", order = 2, onClick = function() self.app:action(function() self:redraw() end) end }),
-		"Repaint the whole screen if old text stays behind")
-	self:helpFor(W.button(right, "Restart", { variant = "ghost", order = 3, onClick = function() self.app:action(function() self:restart() end) end }),
-		"Close this session and open a fresh one")
-	self:helpFor(W.button(right, "Stop", { variant = "danger", order = 4, onClick = function() self.app:action(function() self:close() end) end }),
-		"End the session and every program running in it")
+	self.menuButton = W.button(right, "Quick Actions \u{25BE}", { variant = "secondary", order = 5, onClick = function() self:toggleMenu() end })
 
 	-- Warp-style window: soft vertical gradient (UIGradient tints only this frame's background), rounded corners, status bar.
 	local screen = W.new("Frame", root, { Position = UDim2.fromOffset(0, 40), Size = UDim2.new(1, 0, 1, -82), BackgroundColor3 = Color3.new(1, 1, 1),
@@ -7164,16 +7155,20 @@ function Terminal:build()
 	local dismiss = W.button(self.selectionBar, "Done", { variant = "ghost", height = 26, order = 3, onClick = function() self:clearSelection(); self:focus() end })
 	dismiss.ZIndex = 11
 
+	self:buildSide(root)
+	self:buildMenu(root)
 	local keys = W.new("ScrollingFrame", root, { Position = UDim2.new(0, 0, 1, -32), Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1,
 		BorderSizePixel = 0, ScrollBarThickness = 0, ScrollingDirection = Enum.ScrollingDirection.X, AutomaticCanvasSize = Enum.AutomaticSize.X,
 		CanvasSize = UDim2.new(0, 0, 1, 0) })
 	W.list(keys, true, 4)
+	self.cliKeys = {}
 	for index, cli in ipairs(QUICK_CLIS) do
 		local button = W.button(keys, "▶ " .. cli[1], { variant = "secondary", height = 26, textSize = Theme.size.xs, order = index - 10,
 			onClick = function() self:launch(cli[1]) end })
 		self:helpFor(button, "Start " .. cli[2] .. " in this terminal (already connected to Studio)")
+		table.insert(self.cliKeys, button)
 	end
-	W.new("Frame", keys, { Size = UDim2.fromOffset(1, 18), BackgroundColor3 = C.borderStrong, BorderSizePixel = 0, LayoutOrder = 0 })
+	table.insert(self.cliKeys, W.new("Frame", keys, { Size = UDim2.fromOffset(1, 18), BackgroundColor3 = C.borderStrong, BorderSizePixel = 0, LayoutOrder = 0 }))
 	for index, key in ipairs({ { "Esc", KEYS.escape }, { "Tab", KEYS.tab }, { "Shift+Tab", KEYS.shiftTab }, { "Ctrl+C", KEYS.interrupt }, { "↑", KEYS.up }, { "↓", KEYS.down },
 		{ "←", KEYS.left }, { "→", KEYS.right }, { "PgUp", KEYS.pageUp }, { "PgDn", KEYS.pageDown }, { "Enter", KEYS.enter } }) do
 		W.button(keys, key[1], { variant = "ghost", height = 26, textSize = Theme.size.xs, order = index,
@@ -7195,6 +7190,133 @@ function Terminal:build()
 	self:queueRender()
 	self:paintStatus()
 	self:setConnection(self.app.state or "offline")
+	self.frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() self:layout() end)
+	self:layout()
+end
+
+-- Tabs for the shell choice (same API as the old segmented control: .buttons[value], .set(value)).
+function Terminal:shellTabs(parent)
+	local api = { buttons = {}, value = self.shell }
+	local function paint()
+		for key, tab in pairs(api.buttons) do
+			local active = key == api.value
+			W.tween(tab, { BackgroundTransparency = if active then 0 else 1, TextColor3 = if active then C.text else C.muted })
+			tab.Underline.Visible = active
+		end
+	end
+	for index, spec in ipairs({ { "powershell", "PowerShell" }, { "cmd", "CMD" } }) do
+		local tab = W.new("TextButton", parent, { Text = spec[2], AutoButtonColor = false, BorderSizePixel = 0, BackgroundColor3 = C.raised,
+			BackgroundTransparency = 1, TextColor3 = C.muted, FontFace = Theme.font.semibold, TextSize = Theme.size.sm,
+			Size = UDim2.fromOffset(0, 32), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = index })
+		W.corner(tab, 10); W.pad(tab, 0, 14, 0, 14)
+		W.new("Frame", tab, { Name = "Underline", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 0),
+			Size = UDim2.new(1, -16, 0, 2), BackgroundColor3 = C.accent, BorderSizePixel = 0, Visible = false })
+		api.buttons[spec[1]] = tab
+		tab.Activated:Connect(function()
+			if api.value == spec[1] then return end
+			api.value = spec[1]; paint()
+			self:switchShell(spec[1])
+		end)
+	end
+	function api.set(value) api.value = value; paint() end
+	paint()
+	return api
+end
+
+-- "Quick Actions" dropdown: the less-used controls, so the toolbar stays clean.
+function Terminal:buildMenu(root)
+	local menu = W.new("Frame", root, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 38), Size = UDim2.fromOffset(190, 0),
+		AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.raised, BorderSizePixel = 0, Visible = false, ZIndex = 60 })
+	W.corner(menu, 12); W.stroke(menu, C.borderStrong); W.pad(menu, 6); W.list(menu, false, 2)
+	local items = {
+		{ "Clear screen", "ghost", function() self:runTool("clear") end },
+		{ "Redraw", "ghost", function() self.app:action(function() self:redraw() end) end },
+		{ "Restart session", "ghost", function() self.app:action(function() self:restart() end) end },
+		{ "Stop session", "danger", function() self.app:action(function() self:close() end) end },
+	}
+	for index, item in ipairs(items) do
+		local button = W.button(menu, item[1], { variant = item[2], height = 30, order = index, onClick = function()
+			menu.Visible = false; item[3]()
+		end })
+		button.AutomaticSize = Enum.AutomaticSize.None; button.Size = UDim2.new(1, 0, 0, 30)
+		button.TextXAlignment = Enum.TextXAlignment.Left; button.ZIndex = 61
+	end
+	self.menu = menu
+end
+
+function Terminal:toggleMenu() self.menu.Visible = not self.menu.Visible end
+
+-- Right-hand column (shown when the panel is wide): quick tools, AI CLI launchers and session info.
+function Terminal:buildSide(root)
+	local side = W.new("ScrollingFrame", root, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 40), Size = UDim2.new(0, SIDE_W, 1, -82),
+		BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 0, AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y, Visible = false })
+	W.list(side, false, 10)
+	self.side = side
+	local function title(parent, value)
+		return W.text(parent, value, { font = Theme.font.semibold, textSize = Theme.size.sm, order = 0 })
+	end
+	local tools = W.card(side, { order = 1, gap = 8, padding = 12 })
+	title(tools, "Quick Tools")
+	local grid = W.box(tools, { Size = UDim2.new(1, 0, 0, 94), AutomaticSize = Enum.AutomaticSize.None, LayoutOrder = 1 })
+	W.new("UIGridLayout", grid, { CellSize = UDim2.new(1 / 3, -4, 0, 44), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+	local specs = {
+		{ "Clear", "Clear the screen", function() self:runTool("clear") end },
+		{ "History", "Show recent commands", function() self:runTool("history") end },
+		{ "Search", "Select output to copy or run again", function()
+			if self.selectMode then self:clearSelection(); self:focus() else self:enterSelectMode() end
+		end },
+		{ "Top", "List the busiest processes", function() self:runTool("top") end },
+		{ "Redraw", "Repaint the whole screen", function() self.app:action(function() self:redraw() end) end },
+		{ "Settings", "Open ProNesia settings", function() self.app:show("Settings") end },
+	}
+	for index, spec in ipairs(specs) do
+		local tile = W.button(grid, spec[1], { variant = "secondary", textSize = Theme.size.xs, order = index, onClick = spec[3] })
+		tile.AutomaticSize = Enum.AutomaticSize.None; tile.Size = UDim2.fromOffset(0, 44)
+		self:helpFor(tile, spec[2])
+	end
+	local clis = W.card(side, { order = 2, gap = 6, padding = 12 })
+	title(clis, "AI CLIs")
+	for index, cli in ipairs(QUICK_CLIS) do
+		local button = W.button(clis, "\u{25B6} " .. cli[1], { variant = "ghost", height = 28, order = index, onClick = function() self:launch(cli[1]) end })
+		button.AutomaticSize = Enum.AutomaticSize.None; button.Size = UDim2.new(1, 0, 0, 28); button.TextXAlignment = Enum.TextXAlignment.Left
+		self:helpFor(button, "Start " .. cli[2] .. " in this terminal (already connected to Studio)")
+	end
+	local session = W.card(side, { order = 3, gap = 6, padding = 12 })
+	title(session, "Session")
+	self.sideInfo = W.text(session, "", { color = C.muted, textSize = Theme.size.xs, order = 1, lineHeight = 1.4 })
+end
+
+-- Shows the side column only when there is room, and gives its space back to the terminal otherwise.
+function Terminal:layout()
+	local inner = self.frame.AbsoluteSize.X - Theme.space.md * 2
+	local wide = inner &gt;= SIDE_MIN
+	if self.side.Visible ~= wide then self.side.Visible = wide end
+	self.screen.Size = UDim2.new(1, if wide then -(SIDE_W + 10) else 0, 1, -82)
+	for _, item in ipairs(self.cliKeys or {}) do if item.Visible == wide then item.Visible = not wide end end
+end
+
+function Terminal:paintSide()
+	if not self.sideInfo then return end
+	local folder = self.cwd and string.match(self.cwd, "([^\\/]+[\\/][^\\/]+)[\\/]*$") or "-"
+	local text = string.format("Shell    %s\nStatus   %s\nSize     %s\nFolder   %s", SHELL_NAMES[self.shell] or self.shell,
+		if not self.id then "Not started" elseif self.running then "Running" else "Exited",
+		if self.columns then string.format("%d\u{00D7}%d", self.columns, self.rows) else "-", folder)
+	if self.sideInfo.Text ~= text then self.sideInfo.Text = text end
+end
+
+-- One-click commands for the Quick Tools. They type into the prompt, so they refuse while a full-screen program owns it.
+function Terminal:runTool(kind)
+	if not self.id then self.app:notice("Start the terminal first", "warn"); return end
+	if self.alternate then self.app:notice("Exit the running program first (Ctrl+C)", "warn"); return end
+	local ps = self.shell ~= "cmd"
+	local commands = {
+		clear = if ps then "Clear-Host" else "cls",
+		history = if ps then "Get-Content (Get-PSReadLineOption).HistorySavePath -Tail 20" else "doskey /history",
+		top = if ps then "Get-Process | Sort-Object CPU -Descending | Select-Object -First 10 Name,Id,@{n='CPU';e={[int]$_.CPU}},@{n='MB';e={[int]($_.WS/1MB)}} | Format-Table -AutoSize" else "tasklist",
+	}
+	self:send(commands[kind] .. "\r")
+	self:focus()
 end
 
 -- Short help shown near a control on hover, clamped inside the panel so it never clips off-edge.
@@ -7335,6 +7457,7 @@ function Terminal:paintStatus()
 	local showFolder = folder ~= "" and not self.compact
 	if self.folderLabel.Visible ~= showFolder then self.folderLabel.Visible = showFolder end
 	self:paintWelcome()
+	self:paintSide()
 end
 
 function Terminal:paintJump()
@@ -7385,10 +7508,11 @@ end
 
 function Terminal:setCompact(compact)
 	self.compact = compact
-	local leftWidth = if compact then 102 else 152
+	local leftWidth = if compact then 96 else 196
 	self.attachButton.Text = if compact then "File" else "Attach file"
+	self.menuButton.Text = if compact then "Actions \u{25BE}" else "Quick Actions \u{25BE}"
 	self.shellSwitch.buttons.powershell.Text = if compact then "PS" else "PowerShell"
-	self.toolbarLeft.Size = UDim2.fromOffset(leftWidth, 30)
+	self.toolbarLeft.Size = UDim2.fromOffset(leftWidth, 34)
 	self.toolbarRight.Position = UDim2.fromOffset(leftWidth + 6, 0)
 	self.toolbarRight.Size = UDim2.new(1, -(leftWidth + 6), 1, 0)
 	self.info.Visible = not compact
@@ -7496,6 +7620,7 @@ function Terminal:readCapture()
 end
 
 function Terminal:focus()
+	if self.menu then self.menu.Visible = false end
 	if self.selectMode then self:clearSelection() end
 	if not self.id then
 		if self.app.bridge.connected then
