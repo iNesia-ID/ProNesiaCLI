@@ -7438,7 +7438,7 @@ end
 
 function Terminal:setConnection(state)
 	if not self.connectionLabel then return end
-	local spec = { connected = { "Connected", C.accent }, connecting = { "Connecting…", C.info }, reconnecting = { "Reconnecting…", C.info },
+	local spec = { connected = { "Connected", C.success }, connecting = { "Connecting…", C.info }, reconnecting = { "Reconnecting…", C.info },
 		error = { "Needs attention", C.danger } }
 	local entry = spec[state] or { "Offline", C.subtle }
 	self.connectionLabel.Text = entry[1]
@@ -7450,7 +7450,7 @@ function Terminal:paintStatus()
 	if not self.shellLabel then return end
 	local shell = SHELL_NAMES[self.shell] or self.shell
 	if self.shellLabel.Text ~= shell then self.shellLabel.Text = shell end
-	local dot = if self.id and self.running then C.accent elseif self.id then C.warn else C.subtle
+	local dot = if self.id and self.running then C.success elseif self.id then C.warn else C.subtle
 	if self.sessionDot.BackgroundColor3 ~= dot then self.sessionDot.BackgroundColor3 = dot end
 	local folder = self.cwd and string.match(self.cwd, "([^\\/]+[\\/][^\\/]+)[\\/]*$") or ""
 	if self.folderLabel.Text ~= folder then self.folderLabel.Text = folder end
@@ -8690,33 +8690,36 @@ local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
 
 -- Neutral surfaces with one accent. Warn is reserved for things the user must act on; hints use info.
 Theme.color = {
-	bg = rgb(14, 15, 19),
-	surface = rgb(19, 20, 26),
-	surface2 = rgb(26, 28, 33),
-	raised = rgb(34, 36, 42),
-	hover = rgb(42, 45, 52),
-	border = rgb(40, 42, 49),
-	borderStrong = rgb(58, 61, 70),
-	text = rgb(236, 237, 240),
-	muted = rgb(150, 154, 165),
-	subtle = rgb(102, 106, 118),
-	accent = rgb(74, 201, 166),
-	accentHover = rgb(104, 216, 184),
-	accentSoft = rgb(24, 46, 41),
-	onAccent = rgb(8, 28, 23),
-	danger = rgb(236, 112, 112),
-	dangerSoft = rgb(54, 28, 30),
-	warn = rgb(226, 178, 96),
-	warnSoft = rgb(48, 40, 24),
-	info = rgb(140, 165, 240),
-	infoSoft = rgb(30, 35, 54),
-	terminal = rgb(11, 12, 17),
+	bg = rgb(10, 12, 18),
+	surface = rgb(16, 19, 28),
+	surface2 = rgb(21, 25, 36),
+	raised = rgb(29, 34, 48),
+	hover = rgb(38, 44, 62),
+	border = rgb(31, 36, 50),
+	borderStrong = rgb(52, 59, 80),
+	text = rgb(232, 237, 248),
+	muted = rgb(145, 155, 178),
+	subtle = rgb(96, 105, 130),
+	accent = rgb(61, 142, 255),
+	accentHover = rgb(100, 170, 255),
+	accentSoft = rgb(18, 36, 68),
+	onAccent = rgb(255, 255, 255),
+	violet = rgb(139, 92, 246),
+	success = rgb(74, 222, 128),
+	successSoft = rgb(18, 48, 34),
+	danger = rgb(244, 114, 130),
+	dangerSoft = rgb(58, 26, 34),
+	warn = rgb(246, 190, 98),
+	warnSoft = rgb(52, 41, 22),
+	info = rgb(120, 170, 255),
+	infoSoft = rgb(24, 34, 62),
+	terminal = rgb(8, 10, 16),
 	terminalText = rgb(205, 213, 232),
-	cursor = rgb(98, 218, 184),
-	terminalTop = rgb(24, 26, 38),
-	terminalBottom = rgb(9, 10, 15),
-	terminalBar = rgb(13, 14, 20),
-	chip = rgb(31, 33, 40),
+	cursor = rgb(110, 175, 255),
+	terminalTop = rgb(17, 21, 35),
+	terminalBottom = rgb(7, 9, 15),
+	terminalBar = rgb(11, 13, 21),
+	chip = rgb(27, 32, 45),
 }
 
 local function family(enumFont, weight)
@@ -8737,13 +8740,14 @@ Theme.font = {
 Theme.monoEnum = Enum.Font.RobotoMono
 
 Theme.size = { xs = 11, sm = 12, md = 14, lg = 16, xl = 19, mono = 13 }
-Theme.radius = { sm = 6, md = 8, lg = 12 }
+Theme.radius = { sm = 7, md = 10, lg = 14 }
 Theme.space = { xs = 4, sm = 8, md = 12, lg = 16, xl = 24 }
 
 -- Tone name -&gt; { foreground, background }
 function Theme.tone(name)
 	local c = Theme.color
-	if name == "accent" or name == "success" then return c.accent, c.accentSoft end
+	if name == "success" then return c.success, c.successSoft end
+	if name == "accent" then return c.accent, c.accentSoft end
 	if name == "danger" then return c.danger, c.dangerSoft end
 	if name == "warn" then return c.warn, c.warnSoft end
 	if name == "info" then return c.info, c.infoSoft end
@@ -9135,8 +9139,11 @@ local PAGES = {
 	{ "Changes", "Changes", require(script.Parent.PageChanges) },
 	{ "Settings", "Settings", require(script.Parent.PageSettings) },
 }
+local HEADER, SIDEBAR_W, SIDEBAR_MIN = 52, 196, 760
+local ICONS = { Terminal = "&gt;_", AI = "\u{2726}", Scripts = "{}", Logs = "\u{2261}", Docs = "\u{00B6}", Flow = "\u{21C4}", Animate = "\u{25D4}",
+	Skills = "\u{2605}", Connectors = "\u{21AF}", ["Custom Plugins"] = "\u{229E}", Changes = "\u{2713}", Settings = "\u{2699}" }
 local STATES = {
-	connected = { "Connected", "accent" },
+	connected = { "Connected", "success" },
 	connecting = { "Connecting…", "info" },
 	reconnecting = { "Reconnecting…", "info" },
 	offline = { "Offline", "neutral" },
@@ -9159,20 +9166,26 @@ function App:build()
 	local root = W.new("Frame", self.widget, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.bg, BorderSizePixel = 0 })
 	self.root = root
 
-	local header = W.new("Frame", root, { Size = UDim2.new(1, 0, 0, 48), BackgroundColor3 = C.bg, BorderSizePixel = 0 })
-	local brand = W.new("Frame", header, { Position = UDim2.fromOffset(14, 0), Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X,
+	local header = W.new("Frame", root, { Size = UDim2.new(1, 0, 0, HEADER), BackgroundColor3 = C.bg, BorderSizePixel = 0 })
+	W.new("Frame", header, { Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = C.border, BorderSizePixel = 0 })
+	local brand = W.new("Frame", header, { Position = UDim2.fromOffset(16, 0), Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1 })
 	W.list(brand, true, 10)
-	local mark = W.new("TextLabel", brand, { Size = UDim2.fromOffset(24, 24), BackgroundColor3 = C.accent,
-		Text = "P", FontFace = Theme.font.bold, TextSize = 14, TextColor3 = C.onAccent, BorderSizePixel = 0 })
-	W.corner(mark, 6)
-	W.text(brand, "ProNesia", { font = Theme.font.semibold, textSize = Theme.size.lg, wrap = false, automatic = Enum.AutomaticSize.X,
-		size = UDim2.fromOffset(0, 24), order = 1 })
-	self.projectChip = W.text(brand, "—", { textSize = Theme.size.sm, color = C.subtle, wrap = false, automatic = Enum.AutomaticSize.X,
-		size = UDim2.fromOffset(0, 24), order = 2, truncate = Enum.TextTruncate.AtEnd })
-	W.new("UISizeConstraint", self.projectChip, { MaxSize = Vector2.new(220, 24) })
+	-- Logo tile: blue-to-violet gradient (the gradient is on its own frame so it does not tint the letter).
+	local mark = W.new("Frame", brand, { Size = UDim2.fromOffset(30, 30), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
+	W.corner(mark, 10)
+	W.new("UIGradient", mark, { Color = ColorSequence.new(C.accent, C.violet), Rotation = 45 })
+	W.new("TextLabel", mark, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "P", FontFace = Theme.font.bold, TextSize = 16,
+		TextColor3 = C.onAccent, ZIndex = 2 })
+	local title = W.box(brand, { Size = UDim2.fromOffset(0, 34), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 1 })
+	W.list(title, false, 0).VerticalAlignment = Enum.VerticalAlignment.Center
+	W.text(title, "ProNesia", { font = Theme.font.bold, textSize = Theme.size.lg, wrap = false, automatic = Enum.AutomaticSize.X,
+		size = UDim2.fromOffset(0, 18), order = 1 })
+	self.projectChip = W.text(title, "\u{2014}", { textSize = Theme.size.xs, color = C.subtle, wrap = false, automatic = Enum.AutomaticSize.X,
+		size = UDim2.fromOffset(0, 14), order = 2, truncate = Enum.TextTruncate.AtEnd })
+	W.new("UISizeConstraint", self.projectChip, { MaxSize = Vector2.new(220, 14) })
 
-	local status = W.new("Frame", header, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(0, 26),
+	local status = W.new("Frame", header, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0), Size = UDim2.fromOffset(0, 26),
 		AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1 })
 	W.list(status, true, 6, Enum.HorizontalAlignment.Right)
 	self.retryButton = W.button(status, "Retry", { variant = "secondary", height = 24, order = 1, onClick = function()
@@ -9193,28 +9206,35 @@ function App:build()
 		automatic = Enum.AutomaticSize.X, size = UDim2.fromOffset(0, 24), order = 1 })
 	self.statusPill = pill
 
-	-- Tabs: pill buttons; the active page sits on a raised chip.
-	local tabbar = W.new("Frame", root, { Position = UDim2.fromOffset(0, 48), Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = C.bg, BorderSizePixel = 0 })
-	W.new("Frame", tabbar, { Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = C.border, BorderSizePixel = 0 })
-	-- Scrolls sideways when the panel is docked into a narrow column.
+	-- Navigation: a left sidebar when the panel is wide, a scrolling pill bar when it is narrow (see App:setSidebar).
+	local tabbar = W.new("Frame", root, { Position = UDim2.fromOffset(0, HEADER), Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = C.bg, BorderSizePixel = 0 })
+	self.tabbar = tabbar
+	self.tabLine = W.new("Frame", tabbar, { Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = C.border, BorderSizePixel = 0 })
 	local tabs = W.new("ScrollingFrame", tabbar, { Size = UDim2.new(1, -20, 1, -8), Position = UDim2.fromOffset(10, 4), BackgroundTransparency = 1,
 		BorderSizePixel = 0, ScrollBarThickness = 0, ScrollingDirection = Enum.ScrollingDirection.X, AutomaticCanvasSize = Enum.AutomaticSize.X,
 		CanvasSize = UDim2.new(0, 0, 1, 0) })
-	W.list(tabs, true, 4)
-	local content = W.new("Frame", root, { Position = UDim2.fromOffset(0, 88), Size = UDim2.new(1, 0, 1, -88), BackgroundTransparency = 1, ClipsDescendants = true })
+	self.tabScroll = tabs
+	self.tabList = W.list(tabs, true, 4)
+	local content = W.new("Frame", root, { Position = UDim2.fromOffset(0, HEADER + 40), Size = UDim2.new(1, 0, 1, -(HEADER + 40)), BackgroundTransparency = 1, ClipsDescendants = true })
+	self.content = content
 	for index, spec in ipairs(PAGES) do
 		local key, label, module = spec[1], spec[2], spec[3]
 		local tab = W.new("TextButton", tabs, { Size = UDim2.fromOffset(0, 28), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = C.raised,
 			BackgroundTransparency = 1, BorderSizePixel = 0, Text = label, FontFace = Theme.font.medium, TextSize = Theme.size.sm, TextColor3 = C.muted,
 			AutoButtonColor = false, LayoutOrder = index })
-		W.corner(tab, 14)
+		local corner = W.corner(tab, 14)
 		local padding = W.pad(tab, 0, 12, 0, 12)
+		local icon = W.new("TextLabel", tab, { Position = UDim2.fromOffset(-26, 0), Size = UDim2.new(0, 22, 1, 0), BackgroundTransparency = 1,
+			Text = ICONS[key] or "", FontFace = Theme.font.semibold, TextSize = Theme.size.md, TextColor3 = C.muted, Visible = false })
+		local bar = W.new("Frame", tab, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, -38, 0.5, 0), Size = UDim2.fromOffset(3, 18),
+			BackgroundColor3 = C.accent, BorderSizePixel = 0, Visible = false })
+		W.corner(bar, 2)
 		local count = W.badge(tab, "0", if key == "Logs" then "danger" else "accent")
 		count.AnchorPoint = Vector2.new(0, 0.5); count.Position = UDim2.new(1, 6, 0.5, 0); count.Visible = false
 		tab.MouseEnter:Connect(function() if self.currentTab ~= key then W.tween(tab, { TextColor3 = C.text, BackgroundTransparency = 0.6 }) end end)
 		tab.MouseLeave:Connect(function() if self.currentTab ~= key then W.tween(tab, { TextColor3 = C.muted, BackgroundTransparency = 1 }) end end)
 		tab.Activated:Connect(function() self:show(key) end)
-		self.tabs[key] = { button = tab, count = count, padding = padding }
+		self.tabs[key] = { button = tab, count = count, padding = padding, corner = corner, icon = icon, bar = bar, n = 0 }
 		self.pages[key] = module.new(self, content)
 	end
 	-- AI-built animations open in the Animate tab.
@@ -9240,7 +9260,10 @@ function App:build()
 	self:show("Terminal")
 	-- Compact layout when the panel is docked small (e.g. beside Explorer or Output).
 	local function layout()
-		local compact = root.AbsoluteSize.X &lt; 600
+		local width = root.AbsoluteSize.X
+		local wide = width &gt;= SIDEBAR_MIN
+		if wide ~= self.wide then self:setSidebar(wide) end
+		local compact = width &lt; 600
 		if compact == self.compact then return end
 		self.compact = compact
 		self.projectChip.Visible = not compact
@@ -9250,6 +9273,42 @@ function App:build()
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 	task.defer(layout)
+end
+
+-- Switches the navigation between the left sidebar (wide panel) and the top pill bar (narrow panel).
+function App:setSidebar(wide)
+	self.wide = wide
+	local list, scroll = self.tabList, self.tabScroll
+	if wide then
+		self.tabbar.Position = UDim2.fromOffset(0, HEADER); self.tabbar.Size = UDim2.new(0, SIDEBAR_W, 1, -HEADER)
+		self.tabLine.Position = UDim2.new(1, -1, 0, 0); self.tabLine.Size = UDim2.new(0, 1, 1, 0)
+		scroll.Position = UDim2.fromOffset(10, 12); scroll.Size = UDim2.new(1, -20, 1, -24)
+		scroll.ScrollingDirection = Enum.ScrollingDirection.Y; scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y; scroll.CanvasSize = UDim2.new()
+		list.FillDirection = Enum.FillDirection.Vertical; list.VerticalAlignment = Enum.VerticalAlignment.Top
+		self.content.Position = UDim2.fromOffset(SIDEBAR_W, HEADER); self.content.Size = UDim2.new(1, -SIDEBAR_W, 1, -HEADER)
+	else
+		self.tabbar.Position = UDim2.fromOffset(0, HEADER); self.tabbar.Size = UDim2.new(1, 0, 0, 40)
+		self.tabLine.Position = UDim2.new(0, 0, 1, -1); self.tabLine.Size = UDim2.new(1, 0, 0, 1)
+		scroll.Position = UDim2.fromOffset(10, 4); scroll.Size = UDim2.new(1, -20, 1, -8)
+		scroll.ScrollingDirection = Enum.ScrollingDirection.X; scroll.AutomaticCanvasSize = Enum.AutomaticSize.X; scroll.CanvasSize = UDim2.new(0, 0, 1, 0)
+		list.FillDirection = Enum.FillDirection.Horizontal; list.VerticalAlignment = Enum.VerticalAlignment.Center
+		self.content.Position = UDim2.fromOffset(0, HEADER + 40); self.content.Size = UDim2.new(1, 0, 1, -(HEADER + 40))
+	end
+	for key, tab in pairs(self.tabs) do
+		local button = tab.button
+		if wide then
+			button.Size = UDim2.new(1, 0, 0, 38); button.AutomaticSize = Enum.AutomaticSize.None; button.TextXAlignment = Enum.TextXAlignment.Left
+			tab.padding.PaddingLeft = UDim.new(0, 38); tab.padding.PaddingRight = UDim.new(0, 12); tab.corner.CornerRadius = UDim.new(0, 10)
+			tab.count.AnchorPoint = Vector2.new(1, 0.5); tab.count.Position = UDim2.new(1, 4, 0.5, 0)
+		else
+			button.Size = UDim2.fromOffset(0, 28); button.AutomaticSize = Enum.AutomaticSize.X; button.TextXAlignment = Enum.TextXAlignment.Center
+			tab.padding.PaddingLeft = UDim.new(0, 12); tab.corner.CornerRadius = UDim.new(0, 14)
+			tab.count.AnchorPoint = Vector2.new(0, 0.5); tab.count.Position = UDim2.new(1, 6, 0.5, 0)
+		end
+		tab.icon.Visible = wide
+		tab.bar.Visible = wide and key == self.currentTab
+		self:setBadge(key, tab.n)
+	end
 end
 
 function App:action(callback)
@@ -9314,6 +9373,8 @@ function App:show(name)
 		tab.button.BackgroundTransparency = if active then 0 else 1
 		tab.button.TextColor3 = if active then C.text else C.muted
 		tab.button.FontFace = if active then Theme.font.semibold else Theme.font.medium
+		tab.icon.TextColor3 = if active then C.accent else C.muted
+		tab.bar.Visible = active and self.wide == true
 	end
 	local page = self.pages[name]
 	if page.onShow then page:onShow() end
@@ -9415,10 +9476,11 @@ end
 -- Badge on a tab (Changes = pending reviews, Logs = errors since last clear).
 function App:setBadge(key, count)
 	local tab = self.tabs[key]
+	tab.n = count
 	tab.count.Visible = count &gt; 0
 	tab.count.Text = if count &gt; 99 then "99+" else tostring(count)
 	-- Badge width is padding (16) plus ~7px per digit; AbsoluteSize is stale right after the text changes.
-	tab.padding.PaddingRight = UDim.new(0, if tab.count.Visible then 12 + 16 + 7 * #tab.count.Text else 12)
+	tab.padding.PaddingRight = UDim.new(0, if tab.count.Visible and not self.wide then 12 + 16 + 7 * #tab.count.Text else 12)
 end
 function App:setLogBadge(count) self:setBadge("Logs", count) end
 
