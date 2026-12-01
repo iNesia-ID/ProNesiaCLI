@@ -185,8 +185,8 @@ export function prepareShell(app, terminal, env) {
     cmd.push(`doskey ${name}=${[executable.command, ...args].map(batchQuote).join(' ')} $*`);
   }
   // Compact colored prompt (folder name + chevron) that matches the panel theme.
-  ps.push("function global:prompt { $e = [char]27; $n = Split-Path (Get-Location).Path -Leaf; if (-not $n) { $n = (Get-Location).Path }; \"$e[38;2;98;218;184m$n$e[0m $e[38;2;125;140;180m>$e[0m \" }");
-  cmd.push('prompt $E[38;2;98;218;184m$P$E[38;2;125;140;180m$G$E[0m$S');
+  ps.push("function global:prompt { $e = [char]27; $n = Split-Path (Get-Location).Path -Leaf; if (-not $n) { $n = (Get-Location).Path }; \"$e[38;2;110;175;255m$n$e[0m $e[38;2;125;140;180m>$e[0m \" }");
+  cmd.push('prompt $E[38;2;110;175;255m$P$E[38;2;125;140;180m$G$E[0m$S');
   ps.push("Write-Host 'ProNesiaCLI terminal ready. Type claude, codex, gemini, or any shell command.'");
   ps.push("Write-Host 'Continue this map''s last AI chat: claude --continue   |   codex resume --last' -ForegroundColor DarkGray");
   cmd.push('echo ProNesiaCLI terminal ready. Type claude, codex, gemini, or any shell command.');
