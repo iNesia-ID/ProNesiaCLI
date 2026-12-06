@@ -167,6 +167,8 @@ if ($missing.Count -gt 0) {
     }
 } else { Ok 'Semua AI CLI sudah ada' }
 Info 'Login pertama kali: ketik claude / codex / gemini di tab Terminal, lalu ikuti petunjuk login.'
+if (Get-Command devin.exe -ErrorAction SilentlyContinue) { Ok 'Devin CLI sudah ada; ketik devin di tab Terminal.' }
+else { Info 'Devin CLI (opsional): gunakan installer Windows resmi di https://docs.devin.ai/cli, lalu buka ulang Studio dan bridge.' }
 
 # 3. Stop an older bridge
 Step 3 'Menghentikan bridge lama (kalau ada)'
@@ -270,7 +272,7 @@ Write-Host ("   $n. Klik tab Plugins > ProNesiaCLI. Kalau Studio minta izin kone
 if (-not $studioMcp) {
     Write-Host ("   $n. (Disarankan) Di Studio: Assistant > ... > Manage MCP Servers > aktifkan 'Enable Studio as MCP server'.") -ForegroundColor White; $n++
 }
-Write-Host ("   $n. Tab Terminal: ketik claude / codex / gemini. Tab AI: isi API key lalu tanya apa saja.") -ForegroundColor White
+Write-Host ("   $n. Tab Terminal: ketik claude / codex / gemini / devin. Tab AI: isi API key lalu tanya apa saja.") -ForegroundColor White
 Write-Host ''
 Write-Host ('  Panduan lengkap: ' + (Join-Path $installRoot 'Panduan ProNesiaCLI.html')) -ForegroundColor Gray
 Write-Host '  Jangan bagikan folder .pronesia - isinya token dan API key kamu.' -ForegroundColor Yellow
