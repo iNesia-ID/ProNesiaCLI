@@ -20,7 +20,7 @@
       <path d="M78 62l10 10-10 10" fill="none" stroke="url(#gMint)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M94 84h14" stroke="url(#gMint)" stroke-width="3.5" stroke-linecap="round"/>
       <text x="148" y="68" fill="#f4f7fb" font-size="26" font-weight="700">Terminal AI</text>
-      <text x="148" y="98" fill="#64edc2" font-size="14" font-weight="700" letter-spacing="1.6">CLAUDE · CODEX · GEMINI</text>
+      <text x="148" y="98" fill="#64edc2" font-size="14" font-weight="700" letter-spacing="1.6">CLAUDE · CODEX · GEMINI · DEVIN</text>
       <text x="60" y="140" fill="#9fb1c7" font-size="18">Jalankan CLI AI yang terpasang di komputer</text>
       <text x="60" y="166" fill="#9fb1c7" font-size="18">langsung dari tab Terminal di Roblox Studio.</text>
     </g>

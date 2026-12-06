@@ -73,7 +73,7 @@
   <ol>
     <li><a href="#pasang">Pasang (2 menit)</a></li>
     <li><a href="#pertama">Pertama kali di Studio</a></li>
-    <li><a href="#terminal">Terminal: Claude, Codex, Gemini</a></li>
+    <li><a href="#terminal">Terminal: Claude, Codex, Gemini, Devin</a></li>
     <li><a href="#ai">Tab AI (semua API)</a></li>
     <li><a href="#logs">Tab Logs (playtest)</a></li>
     <li><a href="#lain">Docs, Flow, Skills, Changes</a></li>
@@ -102,11 +102,12 @@ Program terpasang di <code>%LOCALAPPDATA%\ProNesiaCLI</code>, menyala otomatis s
 </ol>
 <p>Di kanan atas panel ada status: <span class="tag">Connected</span> berarti semua siap.</p>
 
-<h2 id="terminal">3. Terminal: Claude, Codex, Gemini</h2>
+<h2 id="terminal">3. Terminal: Claude, Codex, Gemini, Devin</h2>
 <p>Tab <strong>Terminal</strong> adalah PowerShell (atau CMD) sungguhan di dalam Studio. <strong>Klik area terminal lalu ketik langsung</strong>, seperti jendela CMD biasa.</p>
 <pre>claude          ← Claude Code
 codex           ← OpenAI Codex
 gemini          ← Gemini CLI
+devin           ← Devin CLI
 dir, cd, npm …  ← perintah apa pun</pre>
 <p>CLI-nya harus sudah terpasang dan login di PC kamu (misalnya <code>npm install -g @anthropic-ai/claude-code</code>). Saat dijalankan dari sini, CLI otomatis tersambung ke Studio: bisa membangun model, mengedit script, dan membaca memori project kamu.</p>
 <div class="table"><table>
@@ -119,7 +120,8 @@ dir, cd, npm …  ← perintah apa pun</pre>
   <tr><td>Clear · Restart · Stop</td><td>Bersihkan layar · sesi baru · tutup shell beserta programnya.</td></tr>
 </table></div>
 <div class="note"><strong>Melanjutkan chat sebelumnya</strong>
-Setiap map punya folder sendiri, jadi <code>claude --continue</code> atau <code>codex resume --last</code> melanjutkan percakapan terakhir map tersebut. 300 baris terakhir terminal juga muncul lagi saat map dibuka ulang.</div>
+Setiap map punya folder sendiri, jadi <code>claude --continue</code>, <code>codex resume --last</code>, atau <code>devin --continue</code> melanjutkan percakapan terakhir map tersebut. 300 baris terakhir terminal juga muncul lagi saat map dibuka ulang.</div>
+<p>Untuk Devin CLI, gunakan <a href="https://docs.devin.ai/cli">installer Windows resmi</a> (v3000.3 atau lebih baru). Buka ulang Studio dan bridge, klik <strong>▶ devin</strong>, lalu ikuti petunjuk login dan izin folder jika muncul.</p>
 
 <h2 id="ai">4. Tab AI — pakai API AI mana pun</h2>
 <ol class="steps">

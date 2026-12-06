@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 import { VTScreen } from './vt-screen.mjs';
-import { resolveExecutable, CLI_NAMES } from './adapters.mjs';
+import { resolveExecutable, CLI_NAMES, writeDevinMcp } from './adapters.mjs';
 import { atomic, check, text, id } from './store.mjs';
 import { robloxMcpCommand } from './robloxmcp.mjs';
 import { shortDescription } from './skills.mjs';
@@ -86,7 +86,7 @@ export function contextText(studioMcp, studioId, skills = [], autoTest = false, 
   if (skills.length) {
     lines.push('', '## Skills (use automatically — the user does not need to ask)',
       memory.nativeSkills
-        ? 'These are installed as skills in .claude/skills: use the matching one before working (it loads automatically). Other CLIs: call the pronesia tool read_skill(id) first and follow it.'
+        ? 'Claude Code and Devin CLI: use the matching project skill before working. Other CLIs: call the pronesia tool read_skill(id) first and follow it.'
         : 'When a task matches one of these, call the pronesia tool read_skill(id) first and follow it; read_skill_file(id, path) for its reference notes. Skip skills that do not match.',
       'ProNesia skill ids start with "roblox-". The Roblox_Studio skill tool is a different set (rbx-debug, rbx-unit-test…): never pass a ProNesia id to it.',
       ...skills.map(s => `- ${s}`));
@@ -108,12 +108,12 @@ function writeContext(cwd, studioMcp, studioId, app, project) {
   for (const file of ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md']) atomic(path.join(cwd, file), content);
   if (args.app && args.project) {
     writeNativeSkills(cwd, args.app, args.project, enabled);
+    writeNativeSkills(cwd, args.app, args.project, enabled, '.devin');
     writeReminder(cwd, memory, enabled, autoTest);
   }
 }
-// Claude Code loads skills from .claude/skills/<name>/SKILL.md by itself (only the matching ones are read in full).
-function writeNativeSkills(cwd, app, project, enabled) {
-  const root = path.join(cwd, '.claude', 'skills');
+export function writeNativeSkills(cwd, app, project, enabled, configDir = '.claude') {
+  const root = path.join(cwd, configDir, 'skills');
   fs.mkdirSync(root, { recursive: true });
   const wanted = new Set(enabled.map(s => s.id));
   for (const name of fs.readdirSync(root)) if (!wanted.has(name)) fs.rmSync(path.join(root, name), { recursive: true, force: true });
@@ -160,6 +160,7 @@ export function prepareShell(app, terminal, env) {
   atomic(configPath, JSON.stringify({ mcpServers: { pronesia: mcp, ...(studioServer ? { Roblox_Studio: studioServer } : {}) } }, null, 2));
   atomic(path.join(cwd, '.gemini', 'settings.json'), JSON.stringify({ mcpServers: { pronesia: { ...mcp, trust: true, timeout: 180000 },
     ...(studioServer ? { Roblox_Studio: { ...studioServer, trust: true, timeout: 600000 } } : {}) } }, null, 2));
+  writeDevinMcp(cwd, { pronesia: mcp, ...(studioServer ? { Roblox_Studio: studioServer } : {}) });
   writeContext(cwd, !!studioServer, null, app, terminal.project);
 
   const config = app.store.config();
@@ -187,10 +188,10 @@ export function prepareShell(app, terminal, env) {
   // Compact colored prompt (folder name + chevron) that matches the panel theme.
   ps.push("function global:prompt { $e = [char]27; $n = Split-Path (Get-Location).Path -Leaf; if (-not $n) { $n = (Get-Location).Path }; \"$e[38;2;110;175;255m$n$e[0m $e[38;2;125;140;180m>$e[0m \" }");
   cmd.push('prompt $E[38;2;110;175;255m$P$E[38;2;125;140;180m$G$E[0m$S');
-  ps.push("Write-Host 'ProNesiaCLI terminal ready. Type claude, codex, gemini, or any shell command.'");
-  ps.push("Write-Host 'Continue this map''s last AI chat: claude --continue   |   codex resume --last' -ForegroundColor DarkGray");
-  cmd.push('echo ProNesiaCLI terminal ready. Type claude, codex, gemini, or any shell command.');
-  cmd.push("echo Continue this map's last AI chat: claude --continue   ^|   codex resume --last");
+  ps.push("Write-Host 'ProNesiaCLI terminal ready. Type claude, codex, gemini, devin, or any shell command.'");
+  ps.push("Write-Host 'Continue this map''s last AI chat: claude --continue   |   codex resume --last   |   devin --continue' -ForegroundColor DarkGray");
+  cmd.push('echo ProNesiaCLI terminal ready. Type claude, codex, gemini, devin, or any shell command.');
+  cmd.push("echo Continue this map's last AI chat: claude --continue   ^|   codex resume --last   ^|   devin --continue");
   const psFile = path.join(cwd, 'start-session.ps1'); const cmdFile = path.join(cwd, 'start-session.cmd');
   atomic(psFile, ps.join('\r\n')); atomic(cmdFile, cmd.join('\r\n'));
   const windows = process.env.SystemRoot || 'C:\\Windows';

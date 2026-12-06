@@ -16,7 +16,8 @@ const help = `ProNesiaCLI ${version}
   pronesia --version
 
 Windows 10 (1809+) / Windows 11. Node.js 22+.
-AI: 0 skip, 1 Claude, 2 Codex, 3 Gemini, 4 all.
+AI: 0 skip, 1 Claude, 2 Codex, 3 Gemini, 4 all three npm CLIs.
+Devin CLI for the Studio terminal: install separately from https://docs.devin.ai/cli.
 `;
 
 function fail(message) { console.error(message); process.exit(1); }

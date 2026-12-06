@@ -29,6 +29,9 @@ class PackageTests(unittest.TestCase):
             self.assertNotIn('app:request(',source)
             self.assertNotIn('bridge.connected',source)
             self.assertNotIn('Http:RequestAsync',source)
+    def test_devin_terminal_shortcut_and_executable_setting(self):
+        self.assertIn('{ "devin", "Devin CLI" }', self.modules['PageTerminal'])
+        self.assertIn('ipairs({ "claude", "codex", "gemini", "devin" })', self.modules['PageSettings'])
     def test_example_distributed_with_bridge_and_studio(self):
         bridge=json.loads((ROOT/'bridge/hosted-plugin-example.json').read_text())
         standalone=json.loads((ROOT/'custom-plugin-src/examples/selection-tools.json').read_text())

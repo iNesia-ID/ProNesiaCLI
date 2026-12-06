@@ -6629,11 +6629,11 @@ function Settings:build()
 
 	local cli = W.card(page, { order = 2, gap = 10 })
 	W.text(cli, "AI command-line tools", { font = Theme.font.semibold })
-	W.text(cli, "Type any installed CLI in the Terminal. claude and codex get Studio MCP access automatically. Override paths only if they are not on PATH.",
+	W.text(cli, "Claude, Codex, Gemini and Devin get Studio MCP access in the Terminal. Override paths only if they are not on PATH.",
 		{ color = C.muted, textSize = Theme.size.sm, order = 1 })
 	self.cliStatus = W.box(cli, { LayoutOrder = 2 }); W.list(self.cliStatus, false, 4)
 	W.text(self.cliStatus, "Connect to detect installed CLIs.", { color = C.subtle, textSize = Theme.size.sm })
-	for index, name in ipairs({ "claude", "codex", "gemini" }) do
+	for index, name in ipairs({ "claude", "codex", "gemini", "devin" }) do
 		self.cliPaths[name] = W.field(cli, name .. " executable (blank = PATH)", { mono = true, order = 2 + index })
 	end
 	W.button(cli, "Save &amp; detect", { variant = "secondary", order = 9, onClick = function() self.app:action(function()
@@ -6964,7 +6964,7 @@ local FONT_SIZES = { 11, 12, 13, 14, 15, 16, 18, 20 }
 local STATUS_HEIGHT = 28
 local SHELL_NAMES = { powershell = "PowerShell", cmd = "CMD" }
 -- One-click launchers for the AI CLIs the bridge sets up with Studio MCP access.
-local QUICK_CLIS = { { "claude", "Claude Code" }, { "codex", "Codex" }, { "gemini", "Gemini" } }
+local QUICK_CLIS = { { "claude", "Claude Code" }, { "codex", "Codex" }, { "gemini", "Gemini" }, { "devin", "Devin CLI" } }
 local PAD_X, PAD_Y = 14, 10
 -- Row height = glyph height * LINE_GAP: airier, easier to read than a packed console grid.
 local LINE_GAP = 1.2
@@ -7398,7 +7398,7 @@ function Terminal:buildWelcome(screen)
 	end
 	line("ProNesia Terminal", { font = Theme.font.bold, textSize = Theme.size.xl, order = 1 })
 	self.welcomeText = line("", { color = C.muted, textSize = Theme.size.sm, order = 2 })
-	local steps = line("1. Pick PowerShell or CMD at the top\n2. Press ▶ claude, codex or gemini below\n3. Attach images or files for the AI",
+	local steps = line("1. Pick PowerShell or CMD at the top\n2. Launch an installed AI CLI below\n3. Attach images or files for the AI",
 		{ color = C.subtle, textSize = Theme.size.xs, order = 3, lineHeight = 1.5 })
 	self.welcomeSteps = steps
 	local row = W.box(card, { Size = UDim2.new(1, 0, 0, 34), AutomaticSize = Enum.AutomaticSize.None, LayoutOrder = 4, ZIndex = 21 })

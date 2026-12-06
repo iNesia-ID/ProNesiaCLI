@@ -5,7 +5,10 @@ import { fileURLToPath } from 'node:url';
 import { atomic, check, text } from './store.mjs';
 
 const mcpScript = fileURLToPath(new URL('./mcp.mjs', import.meta.url));
-export const CLI_NAMES = ['codex', 'claude', 'gemini'];
+export const CLI_NAMES = ['codex', 'claude', 'gemini', 'devin'];
+export function writeDevinMcp(cwd, mcpServers) {
+  atomic(path.join(cwd, '.devin', 'mcp_config.local.json'), JSON.stringify({ mcpServers }, null, 2));
+}
 export function resolveExecutable(executable) {
   text(executable, 2000);
   let resolved = executable;
@@ -66,6 +69,11 @@ export function launchSpec(name, config, cwd, env, model = '') {
     atomic(path.join(cwd, '.gemini', 'settings.json'), JSON.stringify({ mcpServers: { pronesia: { ...mcp, trust: true, timeout: 180000 } } }, null, 2));
     args = ['--prompt', 'Use the task and project context provided on stdin.', '--output-format', 'stream-json'];
     if (model) args.push('--model', model);
+  } else if (name === 'devin') {
+    writeDevinMcp(cwd, { pronesia: mcp });
+    // This cwd is a private run directory created by the bridge, not a user repository.
+    args = ['--print', '--respect-workspace-trust', 'false', '--prompt-file', path.join(cwd, 'prompt.md')];
+    if (model) args.push('--model', model);
   } else {
     check(Array.isArray(config.custom.args) && config.custom.args.every(a => typeof a === 'string'), 'Custom args must be an array of strings');
     args = config.custom.args;
@@ -74,6 +82,7 @@ export function launchSpec(name, config, cwd, env, model = '') {
   return { command: resolved.command, args: [...resolved.prefix, ...args], cwd, env, windowsHide: true, shell: false };
 }
 export function decodeEvent(provider, line) {
+  if (provider === 'devin') return { kind: 'assistant', text: line };
   let event;
   try { event = JSON.parse(line); } catch { return { kind: 'log', text: line.slice(0, 12000) }; }
   if (provider === 'codex') {

@@ -23,7 +23,7 @@ import { McpHub, PRESETS as MCP_PRESETS } from './mcphub.mjs';
 import { syncMemory } from './memory.mjs';
 import { AGENT_WORKFLOW, agentMemory } from './agent-context.mjs';
 import { TOOLS, callTool } from './tools.mjs';
-import { Terminals, refreshContext } from './terminal.mjs';
+import { Terminals, refreshContext, writeNativeSkills } from './terminal.mjs';
 import { AI } from './ai.mjs';
 import { Plugins } from './plugins.mjs';
 
@@ -181,7 +181,8 @@ export class App {
     const cwd = path.join(this.store.project(project), 'runs', key); fs.mkdirSync(cwd, { recursive: true });
     const env = { ...process.env, PRONESIA_RUN_TOKEN: token, PRONESIA_BRIDGE_URL: this.url };
     const spec = launchSpec(provider, this.store.config(), cwd, env, model || '');
-    const index = this.skills.list(project).filter(s => s.enabled).map(s => ({ id: s.id, use: shortDescription(s.description) }));
+    const enabledSkills = this.skills.list(project).filter(s => s.enabled);
+    const index = enabledSkills.map(s => ({ id: s.id, use: shortDescription(s.description) }));
     const context = [
       'You are assisting a Roblox Studio project through the ProNesiaCLI MCP server.',
       `Project workflow:\n- ${AGENT_WORKFLOW}`,
@@ -200,6 +201,10 @@ export class App {
       `Flow boards: ${boardsSummary(this.store, project).slice(0, 1000)}`,
       `USER TASK:\n${prompt}`,
     ].join('\n\n');
+    if (provider === 'devin') {
+      atomic(path.join(cwd, 'prompt.md'), context);
+      writeNativeSkills(cwd, this, project, enabledSkills, '.devin');
+    }
     const run = { id: key, project, session, provider, model: model || '', prompt, status: 'running', at: new Date().toISOString(),
       events: [], seq: 0, logBytes: 0, logFile: path.join(cwd, 'events.jsonl'), answer: '', usage: null, cost: null,
       contextChars: context.length, estimatedContextTokens: Math.ceil(context.length / 4) };
@@ -232,7 +237,7 @@ export class App {
       child.stdin.on('error', () => {});
       child.on('error', error => finish(null, error));
       child.on('close', code => finish(code));
-      child.stdin.end(context);
+      child.stdin.end(provider === 'devin' ? undefined : context);
       run.timer = setTimeout(() => this.cancel(key), 30 * 60 * 1000); run.timer.unref();
     } catch (error) { finish(null, error); }
     // Bound in-memory completed tasks; persisted transcripts remain available.

@@ -46,7 +46,7 @@ pronesia install
 pronesia install --no-autostart --ai 0
 ```
 
-Pilihan `--ai`: `1` Claude, `2` Codex, `3` Gemini, `4` semua, `0` lewati. Bisa digabung pakai koma, misalnya `--ai 1,3`.
+Pilihan `--ai`: `1` Claude, `2` Codex, `3` Gemini, `4` ketiga CLI npm, `0` lewati. Bisa digabung pakai koma, misalnya `--ai 1,3`. Untuk Devin CLI, gunakan [installer Windows resmi](https://docs.devin.ai/cli).
 
 </details>
 
@@ -68,14 +68,14 @@ pronesia install
 
 ## Fitur
 
-<a href="#pemakaian"><img src="docs/assets/features.svg" alt="Fitur: Terminal AI (Claude, Codex, Gemini), AI dan konteks (memori proyek, skill Roblox bawaan), alat proyek (snapshot, board, flow, diagnostik), dan custom plugins (buat, ekspor, bagikan lewat paket JSON)" width="100%" /></a>
+<a href="#pemakaian"><img src="docs/assets/features.svg" alt="Fitur: Terminal AI (Claude, Codex, Gemini, Devin), AI dan konteks (memori proyek, skill Roblox bawaan), alat proyek (snapshot, board, flow, diagnostik), dan custom plugins (buat, ekspor, bagikan lewat paket JSON)" width="100%" /></a>
 
 ## Cara kerjanya
 
 ```mermaid
 flowchart LR
     A["Roblox Studio<br/>plugin ProNesiaCLI"] <-->|"HTTP lokal"| B["Bridge<br/>127.0.0.1:38471"]
-    B <--> C["CLI AI<br/>Claude, Codex, Gemini"]
+    B <--> C["CLI AI<br/>Claude, Codex, Gemini, Devin"]
     B <--> D["Data lokal<br/>memori, chat, skill"]
 ```
 
@@ -89,6 +89,8 @@ Plugin di Studio bicara ke bridge yang jalan di komputer kamu sendiri. Bridge ha
 2. Buka place, lalu pilih **Plugins → ProNesiaCLI**.
 3. Izinkan koneksi ke `127.0.0.1` saat Studio meminta izin.
 4. Buka tab **Terminal** dan jalankan CLI AI yang kamu pakai. Login pakai akunmu sendiri; tab AI memakai API key milikmu.
+
+**Devin CLI:** Pasang versi terbaru (v3000.3 atau lebih baru), lalu buka ulang Studio dan bridge agar PATH terbaru terbaca. Klik **▶ devin** atau ketik `devin` di Terminal, lalu ikuti petunjuk masuk dan izinkan folder sesi jika diminta. Bridge mendaftarkan MCP per sesi, menyiapkan `AGENTS.md`, dan menyalin skill proyek aktif; konfigurasi global Devin tidak diubah. Gunakan `devin --continue` untuk melanjutkan percakapan terakhir di place itu. Jika Devin tidak terdeteksi, isi path `devin.exe` di **Settings** dan mulai ulang Terminal.
 
 | Perintah | Fungsi |
 | --- | --- |
