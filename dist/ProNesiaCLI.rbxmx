@@ -1508,7 +1508,7 @@ function Bridge:request(endpoint, body)
 			self.tokens = -BUCKET_SIZE
 			error("Studio HTTP limit reached, slowing down…", 0)
 		end
-		error("Bridge is not running. Run \"Install ProNesiaCLI.cmd\" once; after that it starts with Windows by itself.", 0)
+		error("Bridge is not running. No reinstall needed: run \"pronesia start\" in a terminal, or open Start menu &gt; ProNesiaCLI &gt; Start ProNesiaCLI.", 0)
 	end
 	local parsed, decoded = pcall(HttpService.JSONDecode, HttpService, response.Body)
 	if not parsed then error("Bridge HTTP " .. tostring(response.StatusCode) .. ": " .. string.sub(tostring(response.Body), 1, 200), 0) end
@@ -9404,7 +9404,7 @@ function App:connect()
 			if not self.waitNoticed then
 				self.waitNoticed = true
 				self:notice(if released then "This map is still held by a Studio window that just closed; connecting automatically…"
-					else "Waiting for the bridge to start; connecting automatically…", "info")
+					else "Waiting for the bridge to start; connecting automatically… If it stays like this, run \"pronesia start\" (no reinstall needed).", "info")
 			end
 			return
 		end

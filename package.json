@@ -24,6 +24,7 @@
     "bridge/",
     "dist/ProNesiaCLI.rbxmx",
     "scripts/*.ps1",
+    "scripts/*.vbs",
     "skills/",
     "PACKAGE",
     "Panduan ProNesiaCLI.html",

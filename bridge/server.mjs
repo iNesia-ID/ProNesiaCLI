@@ -554,6 +554,16 @@ export class App {
     if (this.server) { this.server.closeAllConnections(); await new Promise(resolve => this.server.close(resolve)); }
   }
 }
+// Explains a failed listen in bridge-error.log. EACCES on Windows usually means the port fell inside a range Windows
+// reserved at boot (Hyper-V, WSL or Docker), which differs per boot: the supervisor keeps retrying.
+export function listenFailure(error, port) {
+  if (error?.code === 'EACCES') {
+    return `Port ${port} is blocked by Windows (often a port range reserved at boot by Hyper-V, WSL or Docker). `
+      + 'Check with: netsh interface ipv4 show excludedportrange protocol=tcp';
+  }
+  if (error?.code === 'EADDRINUSE') return `Port ${port} is used by another program. Close it, or stop the other ProNesiaCLI bridge.`;
+  return error?.message || String(error);
+}
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const root = process.env.PRONESIA_DATA || path.resolve('.pronesia');
@@ -573,7 +583,11 @@ if (isMain) {
       try { fs.writeFileSync(path.join(root, 'bridge.pid'), String(process.pid)); } catch { /* informational only */ }
     }
     console.log(`ProNesiaCLI bridge: ${url}\nConnection token file: ${app.store.tokenFile}\nPaste that token into the Studio plugin Settings. Keep this token private.`);
-  }).catch(error => { console.error(error.message); process.exitCode = 1; });
+  }).catch(error => {
+    // Exit so the supervisor retries; a bridge that is not listening must not keep running.
+    console.error(`${new Date().toISOString()} ${listenFailure(error, port)}`);
+    void app.close().catch(() => {}).finally(() => process.exit(1));
+  });
   const stop = () => { void app.close().then(() => process.exit(0)); };
   app.onShutdown = stop;
   app.onRestart = process.env.PRONESIA_SUPERVISED === '1' ? () => { void app.close().then(() => process.exit(75)); } : () => {

@@ -28,7 +28,7 @@ $build = [Environment]::OSVersion.Version.Build
 if ($build -lt 17763) { Fail 'Butuh Windows 10 versi 1809 atau lebih baru (atau Windows 11).' }
 Ok ("Windows build $build")
 # Validasi paket sebelum mengunduh atau menghentikan bridge yang sedang dipakai.
-foreach ($required in @('bridge\server.mjs', 'bridge\supervisor.mjs', 'scripts\Plugin-Xml.ps1', 'skills')) {
+foreach ($required in @('bridge\server.mjs', 'bridge\supervisor.mjs', 'scripts\Plugin-Xml.ps1', 'scripts\Autostart.ps1', 'scripts\Start-Hidden.vbs', 'skills')) {
     if (-not (Test-Path -LiteralPath (Join-Path $source $required))) { Fail ("Paket tidak lengkap: $required") }
 }
 $modelPath = Join-Path $source 'dist\ProNesiaCLI.rbxmx'
@@ -213,27 +213,23 @@ Ok ("Plugin: " + (Join-Path $pluginsPath 'ProNesiaCLI.rbxmx'))
 
 # 6. Background bridge + autostart
 Step 6 'Menyalakan bridge di background'
-$startup = [Environment]::GetFolderPath('Startup')
-$oldShortcut = Join-Path $startup 'ProNesiaCLI.lnk'
-if (Test-Path -LiteralPath $oldShortcut) { Remove-Item -LiteralPath $oldShortcut -Force }
-$launcher = Join-Path $dataPath 'start-hidden.vbs'
-$supervisor = Join-Path $installRoot 'bridge\supervisor.mjs'
-$vbs = @(
-    'Set shell = CreateObject("WScript.Shell")',
-    ('shell.CurrentDirectory = "' + $installRoot + '"'),
-    ('shell.Run """' + $nodePath + '"" ""' + $supervisor + '""", 0, False')
-) -join "`r`n"
-[IO.File]::WriteAllText($launcher, $vbs, (New-Object Text.UnicodeEncoding $false, $true))
-$autostart = Join-Path $startup 'ProNesiaCLI.vbs'
-if ($NoAutostart) { if (Test-Path -LiteralPath $autostart) { Remove-Item -LiteralPath $autostart -Force } }
-else { Copy-Item -LiteralPath $launcher -Destination $autostart -Force }
-Start-Process -FilePath 'wscript.exe' -ArgumentList ('"' + $launcher + '"')
+. (Join-Path $PSScriptRoot 'Autostart.ps1')
+# Launcher tetap di scripts\ dan mencari Node.js setiap kali jalan; path Node yang dicek installer hanya dicoba pertama.
+Save-ProNesiaNodePath $dataPath $nodePath
+$oldLauncher = Join-Path $dataPath 'start-hidden.vbs'
+if (Test-Path -LiteralPath $oldLauncher) { Remove-Item -LiteralPath $oldLauncher -Force }
+if ($NoAutostart) { Disable-ProNesiaAutostart }
+else {
+    Enable-ProNesiaAutostart $installRoot
+    if (Test-ProNesiaAutostartDisabled) { Info 'Catatan: ProNesiaCLI dimatikan di Task Manager > Startup apps. Aktifkan lagi di sana supaya bridge menyala setelah restart.' }
+}
+Start-ProNesiaLauncher $installRoot
 $ready = $false
 for ($attempt = 0; $attempt -lt 60; $attempt++) {
     try { if ((Invoke-RestMethod -Uri 'http://127.0.0.1:38471/health' -TimeoutSec 1).name -eq 'ProNesiaCLI') { $ready = $true; break } } catch { }
     Start-Sleep -Milliseconds 250
 }
-if (-not $ready) { Fail ('Bridge tidak mau menyala. Lihat log: ' + (Join-Path $dataPath 'bridge-error.log')) }
+if (-not $ready) { Fail ('Bridge tidak mau menyala. Lihat log: ' + (Join-Path $dataPath 'autostart.log') + ' dan ' + (Join-Path $dataPath 'bridge-error.log')) }
 Ok 'Bridge berjalan di 127.0.0.1:38471'
 if (-not $NoAutostart) { Ok 'Menyala otomatis setiap login Windows' }
 
@@ -245,6 +241,9 @@ if ($installRoot -ne $source -or $isPackage) {
         $shell = New-Object -ComObject WScript.Shell
         $guideLink = $shell.CreateShortcut((Join-Path $menu 'Panduan ProNesiaCLI.lnk'))
         $guideLink.TargetPath = Join-Path $installRoot 'Panduan ProNesiaCLI.html'; $guideLink.Save()
+        $startLink = $shell.CreateShortcut((Join-Path $menu 'Start ProNesiaCLI.lnk'))
+        $startLink.TargetPath = Get-ProNesiaWscript; $startLink.Arguments = ('//Nologo "' + (Get-ProNesiaLauncher $installRoot) + '"')
+        $startLink.WorkingDirectory = $installRoot; $startLink.Save()
         $uninstallLink = $shell.CreateShortcut((Join-Path $menu 'Uninstall ProNesiaCLI.lnk'))
         $uninstallArgs = '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $installRoot 'scripts\Uninstall-ProNesiaCLI.ps1') + '"'
         $powershellPath = Join-Path $PSHOME 'powershell.exe'
