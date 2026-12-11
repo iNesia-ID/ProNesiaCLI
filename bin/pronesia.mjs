@@ -10,7 +10,7 @@ const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 
 const help = `ProNesiaCLI ${version}
 
   pronesia install [--no-autostart] [--ai 0|1|2|3|4|1,3]
-  pronesia start
+  pronesia start          start the bridge now (no reinstall needed; also repairs autostart)
   pronesia stop
   pronesia uninstall
   pronesia --version
@@ -39,7 +39,9 @@ if (['help', '--help', '-h'].includes(command)) {
   const installed = path.join(process.env.LOCALAPPDATA, 'ProNesiaCLI');
   const script = path.join(command === 'install' ? root : installed, 'scripts', scripts[command]);
   if (!fs.existsSync(script)) fail('ProNesiaCLI is not installed. Run: pronesia install');
-  const result = spawnSync('powershell.exe', ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...options], { stdio: 'inherit', windowsHide: true });
+  // The scripts remember this Node.js for the login launcher (it still falls back to PATH when it moves).
+  const env = { ...process.env, PRONESIA_NODE: process.execPath };
+  const result = spawnSync('powershell.exe', ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...options], { stdio: 'inherit', windowsHide: true, env });
   if (result.error) fail(result.error.message);
   process.exitCode = result.status ?? 1;
 }

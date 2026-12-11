@@ -97,7 +97,7 @@ Plugin di Studio bicara ke bridge yang jalan di komputer kamu sendiri. Bridge ha
 | `pronesia install` | Memasang atau memperbarui integrasi Studio |
 | `pronesia install --no-autostart` | Memasang tanpa start otomatis saat login Windows |
 | `pronesia install --ai 0` | Melewati instalasi CLI AI tambahan |
-| `pronesia start` | Menyalakan bridge di background |
+| `pronesia start` | Menyalakan bridge di background tanpa install ulang, sekaligus memperbaiki autostart. Log ada di `.pronesia\autostart.log` |
 | `pronesia stop` | Menghentikan bridge |
 | `pronesia uninstall` | Menghapus integrasi dan menanyakan penghapusan data |
 | `pronesia --version` | Menampilkan versi paket perintah |

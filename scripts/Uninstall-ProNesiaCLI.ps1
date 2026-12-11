@@ -4,11 +4,8 @@ Write-Host ''
 Write-Host '  Menghapus ProNesiaCLI' -ForegroundColor White
 Write-Host '  ---------------------'
 try { & (Join-Path $PSScriptRoot 'Stop-Bridge.ps1') | Out-Host } catch { Write-Host ('  ' + $_.Exception.Message) -ForegroundColor Yellow }
-$startup = [Environment]::GetFolderPath('Startup')
-foreach ($file in @('ProNesiaCLI.vbs', 'ProNesiaCLI.lnk')) {
-    $path = Join-Path $startup $file
-    if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force; Write-Host '  OK  Autostart dihapus' -ForegroundColor Green }
-}
+. (Join-Path $PSScriptRoot 'Autostart.ps1')
+if (Test-ProNesiaAutostart $installRoot) { Disable-ProNesiaAutostart; Write-Host '  OK  Autostart dihapus' -ForegroundColor Green }
 $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'ProNesiaCLI'
 if (Test-Path -LiteralPath $menu) { Remove-Item -LiteralPath $menu -Recurse -Force; Write-Host '  OK  Shortcut Start Menu dihapus' -ForegroundColor Green }
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ProNesiaCLI'
