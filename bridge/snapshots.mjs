@@ -29,14 +29,15 @@ export class Snapshots {
     let row = this.uploads.get(upload);
     if (!row) { row = { project, parts: [], size: 0, at: Date.now() }; this.uploads.set(upload, row); }
     check(row.project === project, 'Upload belongs to another project');
-    row.parts[index] = data; row.size += data.length;
+    // A resent chunk (client retry) replaces the earlier copy instead of being counted twice.
+    row.size += data.length - (typeof row.parts[index] === 'string' ? row.parts[index].length : 0); row.parts[index] = data;
     check(row.size <= MAX_UPLOAD, 'Snapshot too large');
     for (const [key, old] of this.uploads) if (Date.now() - old.at > 10 * 60000) this.uploads.delete(key);
     return { received: index };
   }
   commit(project, { upload, total, label, auto }) {
     const row = this.uploads.get(upload); check(row?.project === project, 'Upload not found');
-    check(Number.isInteger(total) && total === row.parts.length && row.parts.every(p => typeof p === 'string'), 'Snapshot upload incomplete');
+    check(Number.isInteger(total) && total === row.parts.length && Array.from(row.parts).every(p => typeof p === 'string'), 'Snapshot upload incomplete');
     this.uploads.delete(upload);
     const body = JSON.parse(row.parts.join(''));
     check(Array.isArray(body.scripts) && body.scripts.length <= 20000, 'Invalid snapshot');

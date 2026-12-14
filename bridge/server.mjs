@@ -7,6 +7,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 import { Store, atomic, check, text, safeId, id, MAIN_DOC, sanitizeDocName, defaultExportFolder } from './store.mjs';
 import { EventEmitter } from 'node:events';
+import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { VERSION } from './version.mjs';
 export { VERSION };
@@ -39,6 +40,7 @@ export class App {
     this.plugins = new Plugins(this);
     this.sessions = new Map(); this.runs = new Map(); this.tokens = new Map();
     this.commands = new Map(); this.proposals = new Map();
+    this.commandOwner = new AsyncLocalStorage(); // id of the CLI run whose MCP call queued a Studio command
     this.spawn = options.spawn || spawn;
     this.commandTimeout = options.commandTimeout || 30000;
     this.terminals = new Terminals(this, options.terminal || {});
@@ -82,7 +84,7 @@ export class App {
       const key = id();
       const timer = setTimeout(() => { this.commands.delete(key); reject(new Error('Studio command timed out. Check the plugin connection.')); }, this.commandTimeout);
       timer.unref();
-      this.commands.set(key, { id: key, project, session, name, args, proposalId, delivered: 0, resolve, reject, timer });
+      this.commands.set(key, { id: key, project, session, name, args, proposalId, owner: this.commandOwner.getStore(), delivered: 0, resolve, reject, timer });
       this.wake();
     });
   }
@@ -262,7 +264,8 @@ export class App {
     run.status = 'cancelled';
     for (const [token, owner] of this.tokens) if (owner === run) this.tokens.delete(token);
     for (const p of this.proposals.values()) if (p.run === key && p.status === 'pending') p.status = 'rejected';
-    for (const [commandId, c] of this.commands) if (c.project === run.project && c.name !== 'apply_change') {
+    // Only commands this run queued; the AI chat tab and custom plugins share the project and keep theirs.
+    for (const [commandId, c] of this.commands) if (c.owner === key && c.name !== 'apply_change') {
       clearTimeout(c.timer); this.commands.delete(commandId); c.reject(new Error('Task cancelled'));
     }
     this.event(run, { kind: 'status', text: 'Cancelling task; MCP access revoked.' });
@@ -291,8 +294,10 @@ export class App {
         if (current !== p.expectedSource) {
           p.status = 'failed'; p.result = 'Content changed since proposal. Ask AI to read the latest version.';
         } else {
-          this.store.saveDoc(project, docName, p.source);
-          p.status = 'applied'; p.result = 'Saved locally. Backup is in the project backups folder.';
+          try {
+            this.store.saveDoc(project, docName, p.source);
+            p.status = 'applied'; p.result = 'Saved locally. Backup is in the project backups folder.';
+          } catch (error) { p.status = 'failed'; p.result = error.message; }
         }
         this.store.journal(project, { kind: 'change', proposalId: key, summary: p.reason, status: p.status, path: p.path });
         this.wake(true); return { id: key, status: p.status };
@@ -325,7 +330,7 @@ export class App {
           const result = await this.mcp.call(tool.server, tool.original, body.params?.arguments);
           return { content: [{ type: 'text', text: result.text }, ...(result.images || []).map(image => ({ type: 'image', ...image }))] };
         }
-        const result = await callTool(this, run, name, body.params?.arguments);
+        const result = await this.commandOwner.run(run.id, () => callTool(this, run, name, body.params?.arguments));
         return { content: [{ type: 'text', text: typeof result === 'string' ? result : JSON.stringify(result) }] };
       } catch (error) { return { isError: true, content: [{ type: 'text', text: error.message }] }; }
     }
