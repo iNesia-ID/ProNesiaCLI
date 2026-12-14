@@ -73,7 +73,7 @@ export class Store {
     return fs.readFileSync(file, 'utf8');
   }
   saveDocument(project, content) {
-    atomic(path.join(this.project(project), 'document.md'), text(content));
+    atomic(path.join(this.project(project), 'document.md'), text(content, DOC_MAX));
     this.journal(project, { kind: 'document', summary: 'Updated document.md' });
   }
   journal(project, event) {
