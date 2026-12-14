@@ -16,6 +16,7 @@ export const BUILTIN_COMMANDS = [
   { name: 'undo', hint: '', description: 'Undo the last AI answer in Studio', where: 'panel' },
   { name: 'init', hint: '[focus]', description: 'Inspect this place and write its rules into document.md', where: 'bridge' },
   { name: 'rules', hint: '', description: 'Edit your global rules and this place\'s Rojo folder', where: 'panel' },
+  { name: 'agents', hint: '', description: 'See, switch on/off and write sub-agents (Settings)', where: 'panel' },
   { name: 'compact', hint: '[what to keep]', description: 'Summarise older messages to free up context', where: 'bridge' },
   { name: 'stats', hint: '', description: 'Token totals and context use of this chat', where: 'bridge' },
   { name: 'skills', hint: '', description: 'Pick a skill to mention, or open the Skills tab', where: 'panel' },

@@ -25,6 +25,7 @@ export function memoryRules(memory) {
 }
 import { AGENT_WORKFLOW, agentMemory } from './agent-context.mjs';
 import { MODES, preview, planAllowed, gated } from './permissions.mjs';
+import { agentAllows } from './agents.mjs';
 import { hookNotes } from './hooks.mjs';
 import { changeDiff, statLabel } from './diff.mjs';
 import { normalizePrompts, mergeCommands, expandCommand, parseSlash, initPrompt, BUILTIN_COMMANDS } from './commands.mjs';
@@ -54,6 +55,21 @@ const MAX_EVENTS = 6000;
 const APPROVAL_TIMEOUT = 15 * 60000;
 // Pesan yang diketik saat AI masih menjawab menunggu di antrean (per chat) dan dikirim otomatis sesudahnya.
 const MAX_QUEUE = 10;
+const AGENT_REPORT_MAX = 12000;
+export const DOCS_RULE = 'Roblox docs: when you are not sure an engine API exists or how it behaves (class, method, property, event, enum, datatype, library), or the user asks about an error or a how-to, read it before writing code: read_roblox_doc("TweenService:Create"), read_roblox_doc("Enum.Material"), or search_roblox_docs("words") for pages and DevForum topics. The official reference wins over DevForum posts and over memory.';
+// Tool offered to the main agent only (sub-agents cannot delegate further).
+export function delegateTool(agents) {
+  return { name: 'delegate', description: [
+    'Hand one self-contained task to a sub-agent. It works with its own context (it does not see this chat) and returns a short report, so long reading or building does not fill this conversation.',
+    'Use it for: reading/mapping many scripts of a large place, a code or security review, or a long self-contained build. Do not use it for a single lookup you can do in one or two tool calls.',
+    'Write the task completely: what to do, where, constraints the user gave, and what the report must contain. Its changes follow the same mode, permissions and hooks as yours.',
+    `Sub-agents:\n${agents.map(a => `- ${a.id} (${a.access === 'write' ? 'can change the place' : 'read-only'}): ${a.description}`).join('\n')}`,
+  ].join(' '), inputSchema: { type: 'object', properties: {
+    agent: { type: 'string', enum: agents.map(a => a.id), description: 'Sub-agent id' },
+    task: { type: 'string', description: 'The complete task for the sub-agent, in the user\'s language' },
+    context: { type: 'string', description: 'Optional facts from this chat the sub-agent needs (paths, decisions, the user\'s constraints)' },
+  }, required: ['agent', 'task'], additionalProperties: false }, annotations: { readOnlyHint: true } };
+}
 export const PLAN_RULE = [
   'Plan mode is ON: you may only read (project_tree, read_script, search_scripts, get_context, read_doc, screenshots and other read-only tools). Do not change the place, run code or stage changes — those tools are not available.',
   'Investigate what the request needs, then answer with a concrete plan in Markdown: a one-line goal, the scripts/instances to create or change (exact paths), numbered steps in build order, risks or open questions, and how to test it.',
@@ -480,6 +496,8 @@ export class AI {
       SAVE_SKILL_RULE,
       PLUGIN_RULE,
     STUDIO_API_RULE,
+      DOCS_RULE,
+      ...(this.subAgents(mode).length ? ['Sub-agents: for broad reading of a large place, a review, or a long self-contained build, call delegate(agent, task) instead of doing it all here; the sub-agent returns a short report. Give it the full task, since it cannot see this chat, and check its report before you tell the user something is done.'] : []),
       skills.length ? `ProNesia skills — load them with read_skill(id) using the exact ids below (they start with "roblox-", e.g. read_skill("roblox-ui")); read_skill_file for their reference notes. Call one only when the task matches it.${studioTools ? ' roblox_skill is a different, separate set made by Roblox (rbx-debug, rbx-perf-profiling, rbx-scene-analysis, rbx-unit-test, rbx-docs-search, rbx-device-simulator-lua, rbx-create-skill): use it only with those exact names, never with a ProNesia skill id.' : ''}\n${skills.join('\n').slice(0, 6000)}` : '',
     ].filter(Boolean).join('\n\n');
   }
@@ -497,6 +515,8 @@ export class AI {
     try {
       const { tools, studioTools, mcpServers = [] } = await this.toolset(mode);
       const metaOf = name => tools.find(t => t.name === name) || {};
+      // Everything a tool call (and a sub-agent started by delegate) needs from this answer.
+      const ctx = { mode, metaOf, toolRun, provider, model, config, tools, studioTools, mcpServers, addUsage: u => { usage = addUsage(usage, u); } };
       const system = this.system(run.project, mode, studioTools, mcpServers);
       const autoCompact = this.autoCompact();
       for (let step = 0; step < this.maxSteps; step++) {
@@ -541,68 +561,7 @@ export class AI {
         if (!turn.toolCalls.length) break;
         for (const call of turn.toolCalls) {
           if (run.abort.signal.aborted) throw Object.assign(new Error('Stopped'), { name: 'AbortError' });
-          let content; let failed = false; let images = null; let approval = null; let hookNote = '';
-          try {
-            // Izin per tool: Plan hanya membaca, aturan place/chat bisa mengizinkan, menanyakan atau menolak.
-            let level = this.app.permissions.level(run.project, mode, call.name, metaOf(call.name), chat);
-            // pronesia ask (no panel, nobody to approve): tools that change the place are refused unless the command
-            // allowed them with --allow <tool> or --allow-writes. A place's Deny rule and Plan mode still win.
-            if (run.headless && level !== 'deny' && gated(call.name, metaOf(call.name)))
-              level = run.headless.allowWrites || run.headless.allow.has(call.name) ? 'allow' : 'headless';
-            if (level === 'headless') {
-              this.emit(run, { kind: 'tool', id: call.id, name: call.name, args: call.args, status: 'running' });
-              throw new Error(`${call.name} changes the place and this answer runs without the panel (pronesia ask), so it is not allowed unless the command was started with --allow ${call.name} or --allow-writes. Do not retry it; do what you can read-only and say which flag would allow it.`);
-            }
-            if (level === 'deny') {
-              this.emit(run, { kind: 'tool', id: call.id, name: call.name, args: call.args, status: 'running' });
-              throw new Error(mode === 'plan'
-                ? `Plan mode is read-only: ${call.name} is not available. Finish investigating and write the plan.`
-                : `${call.name} is blocked by this place's tool permissions (set to Deny). Do not retry it; continue without it or tell the user.`);
-            }
-            if (level === 'ask') {
-              this.emit(run, { kind: 'tool', id: call.id, name: call.name, args: call.args, status: 'waiting' });
-              approval = await this.askApproval(run, chat, call);
-              if (approval === 'deny' || approval === 'timeout')
-                throw new Error(approval === 'timeout' ? `Nobody approved ${call.name} within 15 minutes, so it did not run. Stop here and tell the user.`
-                  : `The user declined ${call.name}, so it did not run. Do not retry the same call; ask the user how to continue or take another approach.`);
-            }
-            this.emit(run, { kind: 'tool', id: call.id, name: call.name, args: call.args, status: 'running' });
-            if (call.args?._cutOff) throw new Error('Your tool call was cut off at the output limit, so it did not run. Split the work: build the main structure in one call, then add details in further calls on the same model (local m = Build.get("Name")).');
-            if (call.args?._invalidJson) throw new Error('Tool arguments were not valid JSON');
-            const changing = gated(call.name, metaOf(call.name));
-            const before = await this.app.hooks.run(run.project, 'before_tool', { session: run.session, tool: call.name, args: call.args || {}, changing });
-            if (before.notes.length) hookNote = hookNotes(before.notes);
-            if (before.blocked) throw new Error(`Blocked by a hook of this place: ${before.reason}. Do not retry the same call; change the approach or tell the user.`);
-            const result = await this.runTool(toolRun, mode, call.name, call.args || {});
-            // Image results ({ text, images:[saved screenshots] }) only; any other object is sent as JSON.
-            if (result && typeof result.text === 'string' && Array.isArray(result.images) && result.images.every(i => i?.id)) {
-              images = result.images.map(i => ({ id: i.id, mimeType: i.mimeType })); content = result.text;
-            } else content = typeof result === 'string' ? result : (JSON.stringify(result) ?? String(result));
-          } catch (error) {
-            if (error.name === 'AbortError') throw error;
-            content = `Error: ${error.message}`; failed = true;
-          }
-          // GUI documents must arrive whole to be edited; everything else is capped.
-          const limit = ['ui_pull', 'ui_examples'].includes(call.name) ? 160000 : MAX_TOOL_RESULT;
-          if (content.length > limit) content = content.slice(0, limit) + '\n…(truncated)';
-          // after_change hooks: only when the place really changed (a Review-mode proposal waits in the Changes tab).
-          if (!failed && gated(call.name, metaOf(call.name)) && !(call.name === 'propose_change' && mode !== 'direct')) {
-            const after = await this.app.hooks.run(run.project, 'after_change', { session: run.session, tool: call.name, args: call.args || {}, changing: true });
-            if (after.notes.length) hookNote = [hookNote, hookNotes(after.notes)].filter(Boolean).join('\n');
-          }
-          if (hookNote) {
-            content += `\n\nHooks of this place:\n${hookNote}`;
-            this.emit(run, { kind: 'notice', text: `Hook: ${hookNote.slice(0, 400)}` });
-          }
-          const diff = !failed && call.name === 'propose_change' ? diffStats(call.args) : null;
-          const summary = summarize(call, content, failed, mode, diff);
-          // Task checklist: shown (and updated in place) in the chat; kept on the tool message for reopened chats.
-          const tasks = call.name === 'update_tasks' && !failed ? cleanTasks(call.args.tasks) : null;
-          chat.messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content, summary, ...(images ? { images, shots: images.map(i => i.id) } : {}), ...(tasks ? { tasks } : {}),
-            ...(diff ? { diff } : {}), ...(approval ? { approval } : {}) });
-          this.emit(run, { kind: 'tool', id: call.id, name: call.name, status: failed ? 'error' : 'done', summary, ...(failed ? { error: content.slice(0, 4000) } : {}), ...(images ? { images: images.map(i => i.id) } : {}),
-            ...(diff ? { diff } : {}) });
-          if (tasks) this.emit(run, { kind: 'tasks', tasks });
+          chat.messages.push(await this.executeCall(run, chat, ctx, call));
         }
         this.store(run.project, chat);
         if (step === this.maxSteps - 1) this.emit(run, { kind: 'notice', text: `Stopped after ${this.maxSteps} tool steps. Send "continue" to keep going.` });
@@ -626,6 +585,162 @@ export class AI {
       const tail = this.afterRun(run);
       this.emit(run, aborted ? { kind: 'done', cancelled: true, ...tail } : { kind: 'error', text: error.message, ...tail });
     }
+  }
+
+  // Sub-agents the main agent may use in this mode (Plan: read-only ones only). Never fails an answer.
+  subAgents(mode) {
+    try { return (this.app.agents?.enabled() || []).filter(a => mode !== 'plan' || a.access === 'read'); } catch { return []; }
+  }
+
+  // delegate: runs one sub-agent with its own messages (it never sees this chat) and returns its final report as
+  // the tool result. Its tool calls go through executeCall, so permissions, approvals, hooks, headless refusals and
+  // Plan mode apply exactly as for the main agent; the panel shows them in this chat marked with the agent's name.
+  async delegate(run, chat, ctx, args) {
+    const agent = this.app.agents.get(args.agent);
+    const task = String(args.task ?? '').trim();
+    check(task, 'delegate needs a task: write the complete task for the sub-agent');
+    check(task.length <= 20000, 'The task is too long (max 20000 characters): pass only what the sub-agent needs');
+    check(ctx.mode !== 'plan' || agent.access === 'read', `Plan mode is read-only: the ${agent.name} sub-agent can change the place, so it is not available. Use a read-only sub-agent.`);
+    const context = String(args.context ?? '').trim().slice(0, 10000);
+    const { mode, provider, model, config } = ctx;
+    // Its tools: what the main agent has now, minus delegate (no nesting) and update_tasks (the chat's checklist),
+    // limited by the definition's tool list, and read-only for a read agent.
+    const tools = ctx.tools.filter(t => !['delegate', 'update_tasks'].includes(t.name) && agentAllows(agent, t.name)
+      && (agent.access === 'write' || planAllowed(t.name, t)));
+    const childCtx = { ...ctx, tools, metaOf: name => tools.find(t => t.name === name) || { name, unavailable: true } };
+    let skillText = '';
+    for (const skill of agent.skills) {
+      try {
+        const known = this.app.skills.list(run.project).find(s => s.id === skill);
+        if (!known) { skillText += `\n\n(Skill ${skill} is not installed.)`; continue; }
+        skillText += `\n\n## Skill ${skill}\n${String(this.app.skills.read(run.project, skill)).slice(0, 15000)}`;
+      } catch (error) { skillText += `\n\n(Skill ${skill} could not be read: ${error.message})`; }
+    }
+    const docs = this.app.store.listDocs(run.project).map(d => d.name);
+    const skills = tools.some(t => t.name === 'read_skill')
+      ? this.app.skills.list(run.project).filter(s => s.enabled).map(s => `${s.id}: ${shortDescription(s.description)}`) : [];
+    const writes = agent.access === 'write' && mode !== 'plan';
+    const system = [
+      `You are "${agent.name}", a sub-agent of the ProNesia assistant working inside the user's open Roblox Studio place. The main assistant gave you one task. You cannot talk to the user and you do not see their chat: do the task with your tools, then end with one final report for the main assistant (no tool call in that last message).`,
+      writes ? (mode === 'direct'
+        ? 'Changes you make are applied immediately and recorded for Studio Undo (Ctrl+Z). Some tools may first ask the user for approval; if one is declined, do not retry it.'
+        : 'Review mode: propose_change proposals wait for the user in the Changes tab (never say they are applied); other tools that change the place ask the user first, and a declined call must not be retried.')
+        : 'You are read-only: you cannot change the place. Investigate and report.',
+      'The ProNesiaCLI folder (ReplicatedStorage/ServerStorage) is the plugin\'s data, not game code: never edit it.',
+      `## Your instructions\n${agent.body}${skillText}`,
+      docs.length ? `Project documents: ${docs.join(', ')} (read with read_doc when the task touches their topic).` : '',
+      ...memoryRules(projectMemory(this.app, run.project)),
+      STUDIO_API_RULE,
+      tools.some(t => ['read_roblox_doc', 'search_roblox_docs'].includes(t.name)) ? DOCS_RULE : '',
+      skills.length ? `ProNesia skills (read_skill(id) when the task matches one):\n${skills.join('\n').slice(0, 4000)}` : '',
+      'Work efficiently: read only what the task needs (search first, then read the relevant lines). Your final report is short and concrete: what you found or did, with script paths and line numbers, what you could not do, and anything the main assistant must check. No greeting, no narration of your steps.',
+    ].filter(Boolean).join('\n\n');
+    const messages = [{ role: 'user', content: context ? `${task}\n\nContext from the main assistant:\n${context}` : task }];
+    let calls = 0; let limited = false; let report = '';
+    for (let step = 0; step <= agent.steps; step++) {
+      if (run.abort.signal.aborted) throw Object.assign(new Error('Stopped'), { name: 'AbortError' });
+      const last = step === agent.steps;
+      if (last) {
+        limited = true;
+        const tail = messages.at(-1);
+        tail.content = `${tail.content}\n\n(Step limit reached. Do not call more tools: write your final report now, including what is still unfinished.)`;
+      }
+      const turn = await streamTurn({ provider, config, model, system, messages: this.attachMedia(run.project, messages), tools: last ? [] : tools,
+        fetchImpl: this.fetch, cacheKey: `pronesia-${chat.id}-${agent.id}`, effort: this.effort(), output: this.output(), signal: run.abort.signal,
+        onThinking: () => {}, onText: () => {} });
+      if (turn.usage) ctx.addUsage(normalizeUsage(turn.usage));
+      const toolCalls = last ? [] : turn.toolCalls || [];
+      messages.push({ role: 'assistant', content: turn.content, toolCalls, ...(turn.thinking?.length ? { thinking: turn.thinking } : {}) });
+      if (!toolCalls.length) { report = String(turn.content || '').trim(); break; }
+      if (['max_tokens', 'length'].includes(turn.stop))
+        for (const call of toolCalls) if (call.args?._invalidJson !== undefined || !call.args) call.args = { _cutOff: true };
+      for (const call of toolCalls) {
+        if (run.abort.signal.aborted) throw Object.assign(new Error('Stopped'), { name: 'AbortError' });
+        calls++;
+        if (!tools.some(t => t.name === call.name)) {
+          // A tool outside the sub-agent's set (or delegate itself): refused without running.
+          const content = `Error: ${call.name} is not available to the ${agent.name} sub-agent.`;
+          messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content, summary: content.slice(7) });
+          this.emit(run, { kind: 'tool', id: call.id, name: call.name, args: call.args, status: 'running', agent: agent.name });
+          this.emit(run, { kind: 'tool', id: call.id, name: call.name, status: 'error', summary: `${call.name} — not available to this sub-agent`, error: content, agent: agent.name });
+          continue;
+        }
+        messages.push(await this.executeCall(run, chat, childCtx, call, agent.name));
+      }
+    }
+    if (!report) report = '(The sub-agent ended without a report.)';
+    if (report.length > AGENT_REPORT_MAX) report = report.slice(0, AGENT_REPORT_MAX) + '\n…(report truncated)';
+    return `Report from the ${agent.name} sub-agent (${calls} tool call${calls === 1 ? '' : 's'}${limited ? ', stopped at its step limit' : ''}):\n\n${report}`;
+  }
+
+  // One tool call with permissions, approval, hooks and size limits; emits its tool events and returns the tool
+  // message. Shared by the main answer and its sub-agents (agent = the sub-agent's name, shown in the panel).
+  async executeCall(run, chat, ctx, call, agent = null) {
+    const { mode, metaOf, toolRun } = ctx;
+    const tag = agent ? { agent } : {};
+    let content; let failed = false; let images = null; let approval = null; let hookNote = '';
+    try {
+      // Izin per tool: Plan hanya membaca, aturan place/chat bisa mengizinkan, menanyakan atau menolak.
+      let level = this.app.permissions.level(run.project, mode, call.name, metaOf(call.name), chat);
+      // pronesia ask (no panel, nobody to approve): tools that change the place are refused unless the command
+      // allowed them with --allow <tool> or --allow-writes. A place's Deny rule and Plan mode still win.
+      if (run.headless && level !== 'deny' && gated(call.name, metaOf(call.name)))
+        level = run.headless.allowWrites || run.headless.allow.has(call.name) ? 'allow' : 'headless';
+      if (level === 'headless') {
+        this.emit(run, { kind: 'tool', id: call.id, name: call.name, args: call.args, status: 'running', ...tag });
+        throw new Error(`${call.name} changes the place and this answer runs without the panel (pronesia ask), so it is not allowed unless the command was started with --allow ${call.name} or --allow-writes. Do not retry it; do what you can read-only and say which flag would allow it.`);
+      }
+      if (level === 'deny') {
+        this.emit(run, { kind: 'tool', id: call.id, name: call.name, args: call.args, status: 'running', ...tag });
+        throw new Error(mode === 'plan'
+          ? `Plan mode is read-only: ${call.name} is not available. Finish investigating and write the plan.`
+          : `${call.name} is blocked by this place's tool permissions (set to Deny). Do not retry it; continue without it or tell the user.`);
+      }
+      if (level === 'ask') {
+        this.emit(run, { kind: 'tool', id: call.id, name: call.name, args: call.args, status: 'waiting', ...tag });
+        approval = await this.askApproval(run, chat, agent ? { ...call, agent } : call);
+        if (approval === 'deny' || approval === 'timeout')
+          throw new Error(approval === 'timeout' ? `Nobody approved ${call.name} within 15 minutes, so it did not run. Stop here and tell the user.`
+            : `The user declined ${call.name}, so it did not run. Do not retry the same call; ask the user how to continue or take another approach.`);
+      }
+      this.emit(run, { kind: 'tool', id: call.id, name: call.name, args: call.args, status: 'running', ...tag });
+      if (call.args?._cutOff) throw new Error('Your tool call was cut off at the output limit, so it did not run. Split the work: build the main structure in one call, then add details in further calls on the same model (local m = Build.get("Name")).');
+      if (call.args?._invalidJson) throw new Error('Tool arguments were not valid JSON');
+      const changing = gated(call.name, metaOf(call.name));
+      const before = await this.app.hooks.run(run.project, 'before_tool', { session: run.session, tool: call.name, args: call.args || {}, changing });
+      if (before.notes.length) hookNote = hookNotes(before.notes);
+      if (before.blocked) throw new Error(`Blocked by a hook of this place: ${before.reason}. Do not retry the same call; change the approach or tell the user.`);
+      const result = call.name === 'delegate' && !agent ? await this.delegate(run, chat, ctx, call.args || {}) : await this.runTool(toolRun, mode, call.name, call.args || {});
+      // Image results ({ text, images:[saved screenshots] }) only; any other object is sent as JSON.
+      if (result && typeof result.text === 'string' && Array.isArray(result.images) && result.images.every(i => i?.id)) {
+        images = result.images.map(i => ({ id: i.id, mimeType: i.mimeType })); content = result.text;
+      } else content = typeof result === 'string' ? result : (JSON.stringify(result) ?? String(result));
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      content = `Error: ${error.message}`; failed = true;
+    }
+    // GUI documents must arrive whole to be edited; everything else is capped.
+    const limit = ['ui_pull', 'ui_examples'].includes(call.name) ? 160000 : MAX_TOOL_RESULT;
+    if (content.length > limit) content = content.slice(0, limit) + '\n…(truncated)';
+    // after_change hooks: only when the place really changed (a Review-mode proposal waits in the Changes tab).
+    if (!failed && gated(call.name, metaOf(call.name)) && !(call.name === 'propose_change' && mode !== 'direct')) {
+      const after = await this.app.hooks.run(run.project, 'after_change', { session: run.session, tool: call.name, args: call.args || {}, changing: true });
+      if (after.notes.length) hookNote = [hookNote, hookNotes(after.notes)].filter(Boolean).join('\n');
+    }
+    if (hookNote) {
+      content += `\n\nHooks of this place:\n${hookNote}`;
+      this.emit(run, { kind: 'notice', text: `Hook${agent ? ` (${agent})` : ''}: ${hookNote.slice(0, 400)}` });
+    }
+    const diff = !failed && call.name === 'propose_change' ? diffStats(call.args) : null;
+    const summary = summarize(call, content, failed, mode, diff);
+    // Task checklist: shown (and updated in place) in the chat; kept on the tool message for reopened chats.
+    const tasks = call.name === 'update_tasks' && !failed ? cleanTasks(call.args.tasks) : null;
+    const message = { role: 'tool', toolCallId: call.id, name: call.name, content, summary, ...(images ? { images, shots: images.map(i => i.id) } : {}), ...(tasks ? { tasks } : {}),
+      ...(diff ? { diff } : {}), ...(approval ? { approval } : {}) };
+    this.emit(run, { kind: 'tool', id: call.id, name: call.name, status: failed ? 'error' : 'done', summary, ...(failed ? { error: content.slice(0, 4000) } : {}), ...(images ? { images: images.map(i => i.id) } : {}),
+      ...(diff ? { diff } : {}), ...tag });
+    if (tasks) this.emit(run, { kind: 'tasks', tasks });
+    return message;
   }
 
   // Copies the history with image and PDF data filled in (files on disk): screenshots and attached references.
@@ -670,6 +785,9 @@ export class AI {
     let tools = [...own, ...studio, ...extra];
     // Plan: only read-only tools are offered (the gate in loop() refuses the rest as well).
     if (mode === 'plan') tools = tools.filter(t => planAllowed(t.name, t));
+    // Sub-agents: only for the panel's own agent (not in TOOLS, so external CLIs over /rpc never see delegate).
+    const agents = this.subAgents(mode);
+    if (agents.length && !tools.some(t => t.name === 'delegate')) tools = [...tools, delegateTool(agents)];
     return { tools, studioTools: studio.length > 0, mcpServers: [...new Set(tools.filter(t => t.server).map(t => t.server))] };
   }
 
@@ -743,7 +861,7 @@ export class AI {
   async askApproval(run, chat, call) {
     const approval = { id: id(), toolId: call.id, name: call.name, preview: preview(call.name, call.args || {}) };
     run.approval = approval;
-    this.emit(run, { kind: 'approval', id: approval.id, toolId: call.id, name: call.name, preview: approval.preview, state: 'pending' });
+    this.emit(run, { kind: 'approval', id: approval.id, toolId: call.id, name: call.name, preview: approval.preview, state: 'pending', ...(call.agent ? { agent: call.agent } : {}) });
     this.emit(run, { kind: 'status', state: 'waiting' });
     const decision = await new Promise(resolve => {
       approval.resolve = resolve;
@@ -912,7 +1030,8 @@ function diffStats(args = {}) {
 }
 function summarize(call, content, failed, mode = 'review', diff = null) {
   const a = call.args || {};
-  const target = Array.isArray(a.path) ? a.path.join('/') : Array.isArray(a.parent) ? [...a.parent, a.name].join('/') : a.query || a.name || a.id || a.section || a.kind || '';
+  const target = call.name === 'delegate' ? `${a.agent || 'sub-agent'}: ${String(a.task || '').replace(/\s+/g, ' ').slice(0, 100)}`
+    : Array.isArray(a.path) ? a.path.join('/') : Array.isArray(a.parent) ? [...a.parent, a.name].join('/') : a.query || a.target || a.name || a.id || a.section || a.kind || '';
   if (failed) return `${target} — ${cleanError(content.slice(7)).slice(0, 220)}`;
   if (call.name === 'draw_flow') return `${a.board || 'flow'} → drawn on the Flow tab`;
   if (call.name === 'propose_change') return `${target || 'change'} → ${mode === 'direct' ? 'applied' : 'waiting for review in Changes'}${diff ? ` (${statLabel(diff)})` : ''}`;

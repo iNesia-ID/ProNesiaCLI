@@ -46,6 +46,13 @@ export const TOOLS = [
   tool('read_doc', 'Read one project markdown document by name, e.g. "design.md". Read only documents relevant to the task.', { name: str('Document name from list_docs') }, ['name']),
   tool('read_attachment', 'Read lines of a text/code file the user attached (id from the <attached_file> tag or the attachment list). Use it for the parts that were cut off from the message.', { id: str('Attachment id'), startLine: { type: 'integer', minimum: 1 }, lineCount: { type: 'integer', minimum: 1, maximum: 600 } }, ['id']),
   tool('read_skill', 'Load full instructions of one enabled skill only when relevant.', { id: str('Enabled skill id') }, ['id']),
+  tool('search_roblox_docs', 'Search the official Roblox documentation (create.roblox.com/docs: guides and the engine API reference) and the Roblox DevForum. Returns titles with what to pass to read_roblox_doc. For a known API name call read_roblox_doc directly.', {
+    query: str('Words to search for, e.g. "tween a model", "DataStore budget", "ProximityPrompt"'),
+    source: { type: 'string', enum: ['all', 'docs', 'devforum'], description: 'all (default), docs (official only) or devforum (community topics)' },
+  }, ['query']),
+  tool('read_roblox_doc', 'Read official Roblox documentation: an engine API name (TweenService, TweenService:Create, Players.PlayerAdded, BasePart.Anchored, Enum.Material, CFrame.new, task.wait), a create.roblox.com/docs page URL or path (e.g. "scripting/events"), or a devforum.roblox.com topic URL. Only these Roblox sites can be read.', {
+    target: str('API name, docs URL/path, or DevForum topic URL'),
+  }, ['target']),
   tool('read_skill_file', 'Read a UTF-8 reference or supporting file from an enabled skill, downloaded on demand from its pinned GitHub commit. Never executes scripts.', { id: str('Enabled skill id'), path: str('Relative file path inside this skill folder') }, ['id', 'path']),
   tool('save_skill', [
     'Create or update a custom skill for this project (shown in the Skills tab, enabled, and usable through read_skill from then on).',
@@ -212,6 +219,8 @@ export async function callTool(app, run, name, args = {}) {
     return { updated: true, done, total: tasks.length, message: 'Task list shown to the user. Keep working; update it as tasks start and finish.' };
   }
   if (name === 'read_attachment') return app.attachments.read(project, safeId(String(args.id || '')), args.startLine, args.lineCount);
+  if (name === 'search_roblox_docs') { check(app.docs, 'Roblox docs are not available'); return app.docs.search(text(String(args.query ?? ''), 300), args.source || 'all'); }
+  if (name === 'read_roblox_doc') { check(app.docs, 'Roblox docs are not available'); return app.docs.read(text(String(args.target ?? ''), 500)); }
   if (name === 'read_skill') return app.skills.read(project, safeId(args.id));
   if (name === 'read_skill_file') return app.skills.readResource(project, safeId(args.id), args.path);
   if (name === 'save_skill') {
