@@ -1776,6 +1776,7 @@ local W = require(script.Parent.Widgets)
 local Markdown = require(script.Parent.Markdown)
 local Attach = require(script.Parent.Attach)
 local AnswerUndo = require(script.Parent.AnswerUndo)
+local Index = require(script.Parent.ScriptIndex)
 local Theme = W.Theme
 local C = Theme.color
 
@@ -1795,6 +1796,7 @@ local MODE_NOTICE = {
 local APPROVAL_RESULT = { once = "Allowed once", chat = "Allowed for the rest of this chat", deny = "Denied", timeout = "Nobody answered within 15 minutes, so it did not run" }
 local APPROVAL_NOTE = { once = "allowed once", chat = "allowed for this chat", deny = "denied by you", timeout = "approval timed out" }
 local WAITING = "waiting for your approval"
+local function trim(value) return (string.gsub(string.gsub(value or "", "^%s+", ""), "%s+$", "")) end
 
 function AI.new(app, parent)
 	local self = setmetatable({ app = app, providers = {}, provider = nil, model = nil, chatId = nil, runId = nil, after = 0,
@@ -1809,7 +1811,7 @@ function AI:build()
 	W.pad(root, Theme.space.md)
 
 	local bar = W.box(root, { Size = UDim2.new(1, 0, 0, 30), AutomaticSize = Enum.AutomaticSize.None })
-	local left = W.box(bar, { Size = UDim2.new(1, -230, 1, 0), AutomaticSize = Enum.AutomaticSize.None })
+	local left = W.box(bar, { Size = UDim2.new(1, -300, 1, 0), AutomaticSize = Enum.AutomaticSize.None })
 	self.barLeft = left
 	W.list(left, true, 6)
 	self.providerButton = W.button(left, "Provider", { variant = "secondary", order = 1, onClick = function() self:pickProvider() end })
@@ -1830,7 +1832,7 @@ function AI:build()
 	self.providerButton:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitBar)
 	self.promptsButton:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitBar)
 	task.defer(fitBar)
-	local right = W.box(bar, { Position = UDim2.new(1, -230, 0, 0), Size = UDim2.new(0, 230, 1, 0), AutomaticSize = Enum.AutomaticSize.None })
+	local right = W.box(bar, { Position = UDim2.new(1, -300, 0, 0), Size = UDim2.new(0, 300, 1, 0), AutomaticSize = Enum.AutomaticSize.None })
 	self.barRight = right
 	W.list(right, true, 6, Enum.HorizontalAlignment.Right)
 	self.historyButton = W.button(right, "History", { variant = "ghost", order = 1, onClick = function() self:pickChat() end })
@@ -1869,7 +1871,7 @@ function AI:build()
 	W.list(chips, true, 6)
 	self.chips = chips
 	self.input = W.new("TextBox", composer, { Position = UDim2.fromOffset(12, 10), Size = UDim2.new(1, -24, 1, -52), BackgroundTransparency = 1,
-		ClearTextOnFocus = false, MultiLine = true, TextWrapped = true, Text = "", PlaceholderText = "Ask about your game, or tell the AI what to build or fix… Attach adds reference images and files.",
+		ClearTextOnFocus = false, MultiLine = true, TextWrapped = true, Text = "", PlaceholderText = "Ask about your game, or tell the AI what to build or fix…  / for commands · @ to add a script, selection or doc",
 		PlaceholderColor3 = C.subtle, TextColor3 = C.text, FontFace = Theme.font.regular, TextSize = Theme.size.md,
 		TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ClipsDescendants = true })
 	self.input.Focused:Connect(function() W.tween(self.composerStroke, { Color = C.accent }) end)
@@ -1924,14 +1926,16 @@ function AI:build()
 		self.effortButton.Position = UDim2.fromOffset(x, 0)
 		local statusX = x + self.effortButton.AbsoluteSize.X + 8
 		self.status.Position = UDim2.fromOffset(statusX, 0)
-		self.status.Size = UDim2.new(1, -statusX - 258, 1, 0)
+		self.status.Size = UDim2.new(1, -statusX - 298, 1, 0)
 	end
 	testApi.instance:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeFoot)
 	self.modeSwitch.instance:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeFoot)
 	self.effortButton:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeFoot)
 	task.defer(placeFoot)
-	local buttons = W.box(foot, { Position = UDim2.new(1, -250, 0, 0), Size = UDim2.new(0, 250, 1, 0), AutomaticSize = Enum.AutomaticSize.None })
+	local buttons = W.box(foot, { Position = UDim2.new(1, -290, 0, 0), Size = UDim2.new(0, 290, 1, 0), AutomaticSize = Enum.AutomaticSize.None })
 	W.list(buttons, true, 6, Enum.HorizontalAlignment.Right)
+	-- @: add a script, the selection, an instance, a doc or a skill as context (typing @ does the same).
+	W.button(buttons, "@", { variant = "secondary", order = -1, onClick = function() self:pickMention() end })
 	-- Attach: reference images (the AI sees them), PDFs and text/code files.
 	W.button(buttons, "Attach", { variant = "secondary", order = 0, onClick = function() self:attach() end })
 	-- Send turns into Stop while the AI works (same place), like a chat app.
@@ -1939,13 +1943,15 @@ function AI:build()
 	self.stopApi = stopApi; stopApi.instance.Visible = false
 	self.sendButton = W.button(buttons, "Send", { variant = "primary", order = 2, onClick = function() self:send() end })
 
+	self.modeNotices = MODE_NOTICE
+	self:initCommands()
 	self:renderEmpty()
 	self:layoutComposer()
 end
 
 -- Composer grows by one row while files are attached.
 function AI:layoutComposer()
-	local hasChips = #self.attachments &gt; 0 or self.uploading &gt; 0
+	local hasChips = #self.attachments &gt; 0 or self.uploading &gt; 0 or #(self.mentions or {}) &gt; 0
 	local hasImage = false
 	for _, item in ipairs(self.attachments) do if item.kind == "image" then hasImage = true end end
 	local chipsHeight = if hasImage then THUMB + 8 else CHIPS_HEIGHT
@@ -1955,8 +1961,12 @@ function AI:layoutComposer()
 	self.composer.Position = UDim2.new(0, 0, 1, -height)
 	self.chips.Visible = hasChips
 	self.input.Position = UDim2.fromOffset(12, if hasChips then 10 + chipsHeight else 10)
-	self.log.Size = UDim2.new(1, 0, 1, -40 - height - 10)
-	self.jump.Position = UDim2.new(0.5, 0, 1, -height - 18)
+	-- Waiting messages (queue) sit in a strip right above the message box; the /command palette floats above both.
+	local strip = if self.queueStrip and self.queueStrip.Visible then 30 else 0
+	if self.queueStrip then self.queueStrip.Position = UDim2.new(0, 0, 1, -height - strip) end
+	if self.palette then self.palette.Position = UDim2.new(0, 0, 1, -height - strip - 6) end
+	self.log.Size = UDim2.new(1, 0, 1, -40 - height - strip - 10)
+	self.jump.Position = UDim2.new(0.5, 0, 1, -height - strip - 18)
 end
 
 function AI:renderChips()
@@ -1997,6 +2007,7 @@ function AI:renderChips()
 		chip.TextTruncate = Enum.TextTruncate.AtEnd
 		W.new("UISizeConstraint", chip, { MaxSize = Vector2.new(220, 22) })
 	end
+	self:renderMentionChips(500)
 	if self.uploading &gt; 0 then
 		self.uploadLabel = W.text(self.chips, self.uploadText or "Uploading…", { color = C.subtle, textSize = Theme.size.xs, wrap = false,
 			automatic = Enum.AutomaticSize.X, size = UDim2.fromOffset(0, 22), order = 999 })
@@ -2168,7 +2179,7 @@ function AI:richLabel(parent, markdown, opts)
 	return self:selectable(label, Markdown.plain(markdown))
 end
 
-function AI:addUser(text, attachments)
+function AI:addUser(text, attachments, mentions)
 	attachments = attachments or {}
 	local row = W.box(self.log, { LayoutOrder = self:nextOrder() })
 	local bubble = W.new("Frame", row, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Size = UDim2.new(0.85, 0, 0, 0),
@@ -2176,6 +2187,7 @@ function AI:addUser(text, attachments)
 	W.corner(bubble, Theme.radius.lg); W.pad(bubble, 9, 12, 9, 12)
 	W.list(bubble, false, 6)
 	if text ~= "" then self:selectable(W.text(bubble, text, { textSize = Theme.size.md, lineHeight = 1.25, order = 0 }), text) end
+	self:addMentionLine(bubble, mentions, 900)
 	-- Attached files: images get a preview, other files a button that opens them on this PC.
 	for index, item in ipairs(attachments) do
 		if item.kind == "image" then
@@ -2401,7 +2413,8 @@ function AI:renderBlock(current)
 end
 
 -- Under a finished answer: copy the whole answer as plain text (Markdown kept), like ChatGPT/LibreChat.
-function AI:addAnswerActions(current)
+-- `index` is the answer's position in the saved chat (known for loaded chats); live answers branch from the end.
+function AI:addAnswerActions(current, index)
 	if not current or (current.fullText or "") == "" then return end
 	local row = W.box(current.holder, { LayoutOrder = self:nextOrder() })
 	W.list(row, true, 4)
@@ -2423,6 +2436,13 @@ function AI:addAnswerActions(current)
 		self.status.Text = "Whole answer selected. Ctrl+C to copy, click elsewhere to close."
 	end })
 	self:passWheel(copyButton)
+	-- Branch: copy the chat up to this answer into a new chat and continue there (the original stays as it is).
+	local branchButton = W.button(row, "Branch from here", { variant = "ghost", height = 22, textSize = Theme.size.xs, order = 3, onClick = function()
+		if self.running then self.app:notice("Wait for the answer to finish, then branch", "warn"); return end
+		if not self.chatId then return end
+		self.app:action(function() self:branchChat(index) end)
+	end })
+	self:passWheel(branchButton)
 end
 
 -- Tool calls, LibreChat style: one quiet line per group ("Used 3 tools"); click it to see each step.
@@ -2593,56 +2613,99 @@ function AI:setRunning(value)
 		self:clearActivity()
 		self.startedAt = nil
 	end
-	self.status.Text = if value then "Thinking… you can keep browsing; the answer streams in here." else "Enter to send · Shift+Enter for a new line"
+	self.status.Text = if value then "Working… type and send to queue the next message." else "Enter to send · Shift+Enter for a new line · / commands"
+	-- "Send next" on the queue strip only shows while nothing is running.
+	if self.queue and #self.queue &gt; 0 then self:setQueue(self.queue) end
 end
 
-function AI:send()
-	if self.running then self.app:notice("Wait for the answer, or press Stop", "warn"); return end
-	local message = string.gsub(string.gsub(self.input.Text, "^%s+", ""), "%s+$", "")
+-- Undo per answer: remember the scripts now and watch what the answer adds (Plan mode changes nothing).
+-- Direct mode edits right away, so a copy of every script is kept first (skipped when nothing changed).
+function AI:beginAnswer(message)
+	local mode = self.modeSwitch.value
+	if self.undoTracker then self.undoTracker:stop(); self.undoTracker = nil end
+	local tracker = nil
+	if mode ~= "plan" then
+		local okTrack, made = pcall(AnswerUndo.start)
+		if okTrack then tracker = made end
+	end
+	self.undoTracker = tracker
+	self.undoLabel = if message and message ~= "" then string.sub(message, 1, 100) else "AI answer"
+	if mode == "direct" and self.app.pages.Changes then self.app.pages.Changes:autoSnapshot(tracker and tracker.rows) end
+	return tracker
+end
+
+-- Sends the message box (or `override`, e.g. an expanded /prompt). "/name" runs a command, "//text" sends "/text".
+-- While an answer runs the message is queued and sent when the answer is done.
+function AI:send(override)
+	local message = string.gsub(string.gsub(override or self.input.Text, "^%s+", ""), "%s+$", "")
+	if not override then
+		if string.sub(message, 1, 2) == "//" then
+			message = string.sub(message, 2)
+		elseif string.match(message, "^/[%w%-]") then
+			self:runSlash(message)
+			return
+		end
+	end
 	if self.uploading &gt; 0 then self.app:notice("Wait until the files are uploaded", "warn"); return end
-	if message == "" and #self.attachments == 0 then return end
+	if message == "" and #self.attachments == 0 and #self.mentions == 0 then return end
 	if not self.provider then self.app:notice("Choose a provider first", "warn"); self:pickProvider(); return end
 	if not self.model then self.app:notice("Choose a model first", "warn"); self:pickModel(); return end
-	if not self.chatId then self:clearLog() end
-	self.input.Text = ""
+	self:hidePalette()
 	local attachments = self.attachments
 	local ids = {}
 	for _, item in ipairs(attachments) do table.insert(ids, item.id) end
+	local mentions = self.mentions
+	local typed = self.input.Text
+	local function restore()
+		if trim(self.input.Text) == "" then self.input.Text = if override then typed else message end
+		if #attachments &gt; 0 and #self.attachments == 0 then self.attachments = attachments end
+		if #mentions &gt; 0 and #self.mentions == 0 then self.mentions = mentions end
+		self:renderChips()
+	end
+	self.input.Text = ""
 	self.attachments = {}
+	self.mentions = {}
 	self:renderChips()
-	self:addUser(message, attachments)
+	if self.running then
+		if not self.chatId then restore(); self.app:notice("Wait for the answer, or press Stop", "warn"); return end
+		self.app:action(function()
+			local ok, err = pcall(function() self:queueMessage(message, attachments, ids, mentions) end)
+			if not ok then restore(); error(err, 0) end
+		end)
+		return
+	end
+	if not self.chatId then self:clearLog() end
+	local payload, labels = self:mentionPayload(mentions)
+	self:addUser(message, attachments, labels)
 	self:startAssistant()
 	self:showThinking()
 	self.startedAt = os.clock()
 	self:setRunning(true)
 	self.follow = true
-	local mode = self.modeSwitch.value
 	self.app:action(function()
-		-- Undo per answer: remember the scripts now and watch what the answer adds (Plan mode changes nothing).
-		if self.undoTracker then self.undoTracker:stop(); self.undoTracker = nil end
-		local tracker = nil
-		if mode ~= "plan" then
-			local okTrack, made = pcall(AnswerUndo.start)
-			if okTrack then tracker = made end
-		end
-		self.undoTracker = tracker
-		self.undoLabel = if message ~= "" then string.sub(message, 1, 100) else "AI answer"
-		-- Direct mode edits right away: keep a copy of every script first (skipped when nothing changed).
-		if mode == "direct" and self.app.pages.Changes then self.app.pages.Changes:autoSnapshot(tracker and tracker.rows) end
+		local tracker = self:beginAnswer(message)
 		local ok, result = pcall(function()
 			return self.app:request("/ai/send", { chatId = self.chatId, message = message, provider = self.provider, model = self.model,
-				attachments = if #ids &gt; 0 then ids else nil })
+				attachments = if #ids &gt; 0 then ids else nil, mentions = if #payload &gt; 0 then payload else nil })
 		end)
 		if not ok then
 			if tracker then tracker:stop() end
 			if self.undoTracker == tracker then self.undoTracker = nil end
 			self:setRunning(false); self:addNotice(tostring(result), "danger")
-			-- Keep the files so the message can be sent again.
-			if #attachments &gt; 0 and #self.attachments == 0 then self.attachments = attachments; self:renderChips() end
+			-- Keep the files and mentions so the message can be sent again.
+			restore()
 			error(result, 0)
 		end
 		self.chatId = result.chatId; self.runId = result.runId; self.after = 0
 		self.tools = {}
+		-- The chat was answering in another place (it got queued): show it in the queue strip instead.
+		if result.queued then
+			if tracker then tracker:stop() end
+			if self.undoTracker == tracker then self.undoTracker = nil end
+			self:setRunning(false)
+			self.watchChat = true
+			self:refreshQueue()
+		end
 	end)
 end
 
@@ -2654,22 +2717,30 @@ end
 function AI:newChat()
 	if self.running then self.app:notice("Stop the current answer first", "warn"); return end
 	self.chatId = nil; self.runId = nil; self.after = 0
+	self.lastUndo = nil
 	self:renderEmpty()
+	self:setContext(nil)
+	self:setQueue({})
 	self.input:CaptureFocus()
 end
 
 function AI:loadChat(id)
 	local chat = self.app:request("/ai/chat", { id = id })
 	self.chatId = chat.id; self.runId = nil; self.after = 0
+	self.lastUndo = nil
 	if chat.provider then self:setProvider(chat.provider, chat.model, true) end
 	self:clearLog()
-	for _, message in ipairs(chat.messages) do
-		if message.role == "user" then
-			self:addUser(message.content or "", message.attachments); self.current = nil
+	if chat.branchOf then self:addNotice("This chat is a branch: it continues from a copy of an earlier chat.") end
+	for index, message in ipairs(chat.messages) do
+		if message.compact then
+			-- /compact or auto-compact: the summary shows as one card; its "Understood" reply is not shown.
+			if message.role == "user" then self:addCompactCard(nil, message.content); self.current = nil end
+		elseif message.role == "user" then
+			self:addUser(message.content or "", message.attachments, message.mentions); self.current = nil
 		elseif message.role == "assistant" then
 			if message.content ~= "" then self:appendText(message.content); self:renderBlock(self.current) end
 			local holder = self.current and self.current.holder
-			if message.usage then self:addAnswerActions(self.current) end
+			if message.usage then self:addAnswerActions(self.current, index - 1) end
 			if holder and message.mode == "plan" and message.content ~= "" then self:addPlanActions(holder) end
 			if message.undo then self:addUndo(holder or self.log, message.undo, nil, message.undone == true) end
 			if message.usage then self:addUsage(message.usage); self.current = nil end
@@ -2684,6 +2755,8 @@ function AI:loadChat(id)
 		end
 	end
 	self.current = nil
+	self:setContext(chat.context)
+	self:setQueue(chat.queue or {})
 	-- Pick up an answer that is still streaming.
 	self.watchChat = true
 end
@@ -2696,8 +2769,14 @@ end
 
 function AI:onSync(result)
 	if not result or result.chatId ~= self.chatId then return end
+	local loading = self.watchChat
 	self.watchChat = false
+	-- A late reply about a run that already ended (the panel moved on to the next one) is ignored, so its events are
+	-- not drawn twice.
+	if result.runId and result.runId ~= self.runId and self.doneRuns[result.runId] then return end
 	if result.runId ~= self.runId then self.runId = result.runId; self.after = 0 end
+	-- Opening a chat whose last answer already ended: the saved messages are on screen, so skip that run's events.
+	if loading and result.status ~= "running" then self.after = math.max(self.after, tonumber(result.seq) or 0); return end
 	if result.status == "running" and not self.running then self:setRunning(true); self.current = nil end
 	for _, event in ipairs(result.events or {}) do
 		if event.seq &gt; self.after then
@@ -2738,17 +2817,30 @@ function AI:applyEvent(event)
 	elseif event.kind == "status" then
 		if event.state == "waiting" then self:setActivity("waiting", "Waiting for your approval")
 		elseif event.state == "reasoning" then self:setActivity("reasoning", "Planning")
+		elseif event.state == "compacting" then self:setActivity("thinking", "Compacting older messages")
 		elseif self.activityState ~= "tool" then self:setActivity("thinking") end
 	elseif event.kind == "tasks" then
 		self:renderTasks(event.tasks or {})
 	elseif event.kind == "notice" then
 		self:addNotice(event.text)
+	elseif event.kind == "queue" then
+		self:setQueue(event.items or {})
+	elseif event.kind == "compacted" then
+		if self.current and self.current.dirty then self:renderBlock(self.current) end
+		self:addCompactCard(event.count, event.summary)
+		if event.context then self:setContext(event.context) end
+		-- Later text of this answer goes under the summary card.
+		if not self.compacting and self.current then self.current = nil end
 	elseif event.kind == "error" then
 		self:addNotice("Error: " .. tostring(event.text), "danger")
 		self:finishUndo(self.current and self.current.holder)
+		self:afterAnswer(event, self.running)
 	elseif event.kind == "done" and event.cancelled then
 		self:addNotice("Stopped.")
 		self:finishUndo(self.current and self.current.holder)
+		self:afterAnswer(event, self.running)
+	elseif event.kind == "done" and event.compacted then
+		self:afterAnswer(event, self.running)
 	elseif event.kind == "done" then
 		if self.current and self.current.dirty then self:renderBlock(self.current) end
 		if self.current and self.startedAt then self.current.seconds = os.clock() - self.startedAt end
@@ -2757,6 +2849,7 @@ function AI:applyEvent(event)
 		if event.mode == "plan" and self.current and (self.current.fullText or "") ~= "" then self:addPlanActions(self.current.holder) end
 		self:finishUndo(self.current and self.current.holder)
 		self:addUsage(event.usage)
+		self:afterAnswer(event, self.running)
 	end
 end
 
@@ -2862,6 +2955,7 @@ function AI:addUndo(holder, answerId, summary, undone, live)
 	end
 	W.confirmButton(row, "Undo this answer", function() self:undoAnswer(answerId, live, row) end,
 		{ variant = "ghost", height = 22, textSize = Theme.size.xs, order = 1 })
+	self.lastUndo = { answerId = answerId, live = live, row = row } -- /undo takes back the newest one
 	if summary and summary ~= "" then
 		W.text(row, summary, { color = C.subtle, textSize = Theme.size.xs, size = UDim2.fromOffset(0, 22), automatic = Enum.AutomaticSize.X, wrap = false, order = 2 })
 	end
@@ -2896,6 +2990,7 @@ end
 
 function AI:onShow()
 	if self.app.bridge.connected and not self.loaded then self.app:action(function() self:loadProviders() end) end
+	self.commandCache = nil -- prompts may have changed in another place or after a map sync
 	if not self.running then task.defer(function() if self.frame.Visible then self.input:CaptureFocus() end end) end
 end
 function AI:onConnected() self.loaded = false; if self.app.currentTab == "AI" then self:onShow() end end
@@ -2909,6 +3004,7 @@ function AI:loadProviders()
 	self.output = defaults.output or "32k"
 	self:setEffort(defaults.effort or "medium")
 	self.studioMcp = result.studioMcp == true
+	self.autoCompact = defaults.autoCompact ~= false
 	if self.chatId == nil then self:renderEmpty() end
 	if not self.provider and defaults.provider then self:setProvider(defaults.provider, defaults.model, true) end
 	self:paintPicker()
@@ -3042,7 +3138,17 @@ function AI:pickChat()
 			table.insert(items, { id = chat.id, label = chat.title ~= "" and chat.title or "Untitled chat", active = chat.id == self.chatId,
 				detail = string.gsub(string.sub(chat.updatedAt or "", 1, 16), "T", " ") .. " · " .. tostring(chat.model or "") .. (if chat.running then " · answering" else "") })
 		end
-		self:picker("Chat history", items, function(item) self:loadChat(item.id) end, { empty = "No chats yet" })
+		self:picker("Chat history", items, function(item) self:loadChat(item.id) end, { empty = "No chats yet — or search the text of every chat below",
+			placeholder = "Filter by title, or type words and press Search text",
+			footer = function(footer, filter)
+				W.button(footer, "Search text", { variant = "secondary", order = 1, onClick = function()
+					if #trim(filter.Text) &lt; 2 then self.app:notice("Type at least 2 characters to search", "warn"); return end
+					if self.overlay then self.overlay:Destroy(); self.overlay = nil end
+					self.app:action(function() self:searchChats(trim(filter.Text)) end)
+				end })
+				W.text(footer, "/resume, /rename, /branch and /export work on the open chat", { color = C.subtle, textSize = Theme.size.xs, wrap = false,
+					size = UDim2.fromOffset(0, 30), automatic = Enum.AutomaticSize.X, order = 2 })
+			end })
 	end)
 end
 
@@ -3135,8 +3241,8 @@ function AI:addScreenshot(id, opts)
 	return holder
 end
 
--- Fills the message box with a saved prompt. {script} becomes the path of the script open in Studio's editor
--- (or the selected script), so the AI reads just that script instead of searching the place.
+-- Quick prompts: each one is also a /command. {script} becomes the script open in Studio's editor (or the selected
+-- script), {selection} the selected instances and {args} whatever follows the /command.
 local function activeScriptPath()
 	local StudioService = game:GetService("StudioService")
 	local target = StudioService.ActiveScript
@@ -3152,56 +3258,92 @@ local function activeScriptPath()
 end
 function AI:pickPrompt()
 	self.app:action(function()
-		local prompts = self.app:request("/ai/prompts").prompts
+		local list = self:loadCommands(true)
 		local current = activeScriptPath()
 		local items = {}
-		for index, prompt in ipairs(prompts) do
-			table.insert(items, { id = index, label = prompt.label, detail = prompt.text, prompt = prompt })
+		for _, item in ipairs(list) do
+			if item.prompt then
+				table.insert(items, { id = item.name, label = item.prompt.label .. "   /" .. item.name,
+					detail = (if item.prompt.scope == "project" then "This place · " else "") .. item.prompt.text, prompt = item.prompt })
+			end
 		end
 		table.insert(items, { id = "edit", label = "Edit prompts…", dim = true })
 		self:picker(if current then "Prompts for " .. current else "Prompts (open a script to fill {script})", items, function(item)
-			if item.id == "edit" then self:editPrompts(prompts); return end
-			local text = item.prompt.text
-			if string.find(text, "{script}", 1, true) then
-				if not current then self.app:notice("Open or select a script first — {script} is left in the message", "warn") end
-				text = string.gsub(text, "{script}", function() return current or "{script}" end)
+			if item.id == "edit" then self:editPrompts(); return end
+			local selection = {}
+			for index, picked in ipairs(game:GetService("Selection"):Get()) do
+				if index &gt; 10 then break end
+				table.insert(selection, table.concat(Index.path(picked), "/"))
 			end
-			self.input.Text = text
+			local result = self.app:request("/ai/command/expand", { text = "/" .. item.id, script = current or "", selection = table.concat(selection, ", ") })
+			if not current and string.find(item.prompt.text, "{script}", 1, true) then self.app:notice("No script is open, so the prompt asks the AI which one", "warn") end
+			self.input.Text = result.message
 			self.input:CaptureFocus()
-			self.input.CursorPosition = #text + 1
+			self.input.CursorPosition = #result.message + 1
 		end)
 	end)
 end
-function AI:editPrompts(prompts)
+-- Prompts for every place (kept in the bridge) or only for this place (kept in the map, so they follow it).
+-- One per line: "name | prompt" or "name | /command | prompt".
+local function promptLines(prompts)
 	local lines = {}
-	for _, prompt in ipairs(prompts) do table.insert(lines, prompt.label .. " | " .. prompt.text) end
-	if self.overlay then self.overlay:Destroy() end
-	local overlay = W.new("TextButton", self.frame, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45,
-		Text = "", AutoButtonColor = false, ZIndex = 20 })
-	self.overlay = overlay
-	local function close() if overlay.Parent then overlay:Destroy() end; self.overlay = nil end
-	local panel = W.new("Frame", overlay, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 24), Size = UDim2.new(1, -32, 1, -48),
-		BackgroundColor3 = C.surface, BorderSizePixel = 0, Active = true })
-	W.corner(panel, Theme.radius.lg); W.stroke(panel, C.borderStrong); W.pad(panel, 14)
-	W.text(panel, "Edit prompts", { font = Theme.font.semibold, textSize = Theme.size.lg, size = UDim2.new(1, 0, 0, 22), automatic = Enum.AutomaticSize.None })
-	local hint = W.text(panel, "One per line: name | prompt. {script} becomes the script open in Studio.", { color = C.muted, textSize = Theme.size.sm,
-		size = UDim2.new(1, 0, 0, 18), automatic = Enum.AutomaticSize.None })
-	hint.Position = UDim2.fromOffset(0, 26)
-	local box, frame = W.editor(panel, { text = table.concat(lines, "\n"), mono = false })
-	frame.Position = UDim2.fromOffset(0, 52); frame.Size = UDim2.new(1, 0, 1, -94)
-	local row = W.row(panel, 8, 30); row.Position = UDim2.new(0, 0, 1, -30)
-	W.button(row, "Save", { variant = "primary", order = 1, onClick = function()
-		self.app:action(function()
-			local list = {}
-			for _, line in ipairs(string.split(box.Text, "\n")) do
-				local label, text = string.match(line, "^%s*(.-)%s*|%s*(.-)%s*$")
-				if label and label ~= "" and text ~= "" then table.insert(list, { label = label, text = text }) end
-			end
-			self.app:request("/ai/prompts/save", { prompts = list })
-			close(); self.app:notice(string.format("Saved %d prompts", #list), "accent")
+	for _, prompt in ipairs(prompts or {}) do table.insert(lines, prompt.label .. " | /" .. (prompt.command or "") .. " | " .. prompt.text) end
+	return table.concat(lines, "\n")
+end
+local function parsePrompts(text)
+	local list = {}
+	for _, line in ipairs(string.split(text, "\n")) do
+		local label, command, body = string.match(line, "^%s*(.-)%s*|%s*/([%w%-]*)%s*|%s*(.-)%s*$")
+		if not label then
+			label, body = string.match(line, "^%s*(.-)%s*|%s*(.-)%s*$")
+			command = ""
+		end
+		if label and label ~= "" and body and body ~= "" then table.insert(list, { label = label, command = command, text = body }) end
+	end
+	return list
+end
+function AI:editPrompts()
+	self.app:action(function()
+		local data = self.app:request("/ai/prompts")
+		local scope = "global"
+		if self.overlay then self.overlay:Destroy() end
+		local overlay = W.new("TextButton", self.frame, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45,
+			Text = "", AutoButtonColor = false, ZIndex = 20 })
+		self.overlay = overlay
+		local function close() if overlay.Parent then overlay:Destroy() end; self.overlay = nil end
+		local panel = W.new("Frame", overlay, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 24), Size = UDim2.new(1, -32, 1, -48),
+			BackgroundColor3 = C.surface, BorderSizePixel = 0, Active = true })
+		W.corner(panel, Theme.radius.lg); W.stroke(panel, C.borderStrong); W.pad(panel, 14)
+		W.text(panel, "Edit prompts", { font = Theme.font.semibold, textSize = Theme.size.lg, size = UDim2.new(1, -260, 0, 22), automatic = Enum.AutomaticSize.None })
+		local hint = W.text(panel, "One per line: name | /command | prompt (the /command is optional). {script} = the open script, {selection} = the selection, {args} = text after the /command.",
+			{ color = C.muted, textSize = Theme.size.sm, size = UDim2.new(1, 0, 0, 34), automatic = Enum.AutomaticSize.None })
+		hint.Position = UDim2.fromOffset(0, 26)
+		local box, frame = W.editor(panel, { text = promptLines(data.prompts), mono = false })
+		frame.Position = UDim2.fromOffset(0, 66); frame.Size = UDim2.new(1, 0, 1, -108)
+		local switch = W.segmented(panel, { { "global", "All places" }, { "project", "This place" } }, scope, function(value)
+			scope = value
+			box.Text = promptLines(if value == "project" then data.project else data.prompts)
 		end)
-	end })
-	W.button(row, "Cancel", { variant = "ghost", order = 2, onClick = close })
+		switch.instance.AnchorPoint = Vector2.new(1, 0); switch.instance.Position = UDim2.new(1, 0, 0, -2)
+		local row = W.row(panel, 8, 30); row.Position = UDim2.new(0, 0, 1, -30)
+		W.button(row, "Save", { variant = "primary", order = 1, onClick = function()
+			self.app:action(function()
+				local list = parsePrompts(box.Text)
+				local saved
+				if scope == "project" then
+					saved = self.app:request("/ai/prompts/project/save", { prompts = list }).project
+					data.project = saved
+				else
+					saved = self.app:request("/ai/prompts/save", { prompts = list }).prompts
+					data.prompts = saved
+				end
+				self.commandCache = nil
+				box.Text = promptLines(saved)
+				self.app:notice(string.format("Saved %d prompts %s", #saved, if scope == "project" then "for this place (kept in the map too)" else "for every place"), "accent")
+			end)
+		end })
+		W.button(row, "Close", { variant = "ghost", order = 2, onClick = close })
+	end)
 end
 
 function AI:openKeys(focusId)
@@ -3271,6 +3413,8 @@ function AI:openKeys(focusId)
 		end
 	end)
 end
+
+require(script.Parent.AICommands)(AI)
 
 return AI
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="ProNesiaSource_PageAnimator"><Properties><string name="Name">PageAnimator</string><ProtectedString name="Source">-- Launcher editor animasi serta alat Character Inserter dan Welder.
@@ -7477,6 +7621,8 @@ function Terminal:build()
 	self.hint = W.text(keys, "Click to type · Select text to copy", { color = C.subtle, textSize = Theme.size.xs, automatic = Enum.AutomaticSize.X,
 		size = UDim2.fromOffset(0, 26), wrap = false, order = 20 })
 	W.pad(self.hint, 0, 0, 0, 8)
+	-- Chat box: a separate message box with buttons between the terminal and the keys bar (TerminalChat module).
+	self:buildChat(root, keys)
 
 	-- Resize the session shortly after the panel stops changing size.
 	scroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
@@ -7592,7 +7738,10 @@ function Terminal:layout()
 	local inner = self.frame.AbsoluteSize.X - Theme.space.md * 2
 	local wide = inner &gt;= SIDE_MIN
 	if self.side.Visible ~= wide then self.side.Visible = wide end
-	self.screen.Size = UDim2.new(1, if wide then -(SIDE_W + 10) else 0, 1, -82)
+	local chat = if self.chatFrame then self:chatSpace() else 0
+	self.screen.Size = UDim2.new(1, if wide then -(SIDE_W + 10) else 0, 1, -82 - chat)
+	self.side.Size = UDim2.new(0, SIDE_W, 1, -82 - chat)
+	if self.chatFrame then self:placeChat() end
 	for _, item in ipairs(self.cliKeys or {}) do if item.Visible == wide then item.Visible = not wide end end
 end
 
@@ -7821,6 +7970,8 @@ function Terminal:setCompact(compact)
 	self:paintSelectButton()
 end
 function Terminal:attachFile()
+	-- With the chat box open, the paths go into the message box instead of the prompt.
+	if self.chatVisible then return self:attachToChat() end
 	self.app:action(function()
 		if not self.id then error("Start the terminal first", 0) end
 		local files = Attach.pick()
@@ -8283,8 +8434,10 @@ function Terminal:blink()
 	if self.focused then self:updateCursor() end
 end
 
+require(script.Parent.TerminalChat)(Terminal)
+
 return Terminal
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="ProNesiaSource_ProjectSync"><Properties><string name="Name">ProjectSync</string><ProtectedString name="Source">-- Keeps a copy of the project's docs (MD) and flow boards inside the map, in a folder named ProNesiaCLI
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="ProNesiaSource_ProjectSync"><Properties><string name="Name">ProjectSync</string><ProtectedString name="Source">-- Keeps a copy of the project's docs (MD), flow boards and quick prompts (/commands of this place) inside the map, in a folder named ProNesiaCLI
 -- (ServerStorage by default: private, never sent to players; ReplicatedStorage if chosen in Settings), so they follow the map to another PC or Team Create.
 -- When the plugin starts it reads that folder: empty = nothing happens, filled = the docs and boards appear.
 -- Each item is a ModuleScript that only returns a string (nothing requires it); the bridge merges by "newest wins".
@@ -8353,6 +8506,12 @@ function Sync.read()
 		result.pinned = string.split(pinned, "\n")
 		result.pinnedAt = root:GetAttribute("PinnedAt") or ""
 	end
+	-- Quick prompts of this place: a JSON list in a ModuleScript, stamped like the other items (newest wins).
+	local prompts = root:FindFirstChild("Prompts")
+	if prompts and prompts:IsA("ModuleScript") then
+		local json = Sync.unwrap(prompts.Source)
+		if json then result.prompts = json; result.promptsAt = prompts:GetAttribute("Updated") or "" end
+	end
 	return result
 end
 
@@ -8360,7 +8519,8 @@ end
 -- map as edited. Returns how many items changed.
 function Sync.write(data)
 	if RunService:IsRunning() then return 0 end
-	local hasContent = #(data.docs or {}) &gt; 0 or #(data.boards or {}) &gt; 0
+	local hasPrompts = type(data.prompts) == "string" and data.prompts ~= ""
+	local hasContent = #(data.docs or {}) &gt; 0 or #(data.boards or {}) &gt; 0 or hasPrompts
 	local root = findRoot()
 	if not root and not hasContent then return 0 end
 	local changes = 0
@@ -8401,6 +8561,15 @@ function Sync.write(data)
 	local pinned = table.concat(data.pinned or {}, "\n")
 	if root:GetAttribute("Pinned") ~= pinned then root:SetAttribute("Pinned", pinned); changes += 1 end
 	if root:GetAttribute("PinnedAt") ~= (data.pinnedAt or "") then root:SetAttribute("PinnedAt", data.pinnedAt or "") end
+	-- Prompts are written once the place has its own list (an empty list "[]" is kept, so clearing it syncs too).
+	if hasPrompts then
+		local item = root:FindFirstChild("Prompts")
+		if item and not item:IsA("ModuleScript") then item:Destroy(); item = nil end
+		if not item then item = Instance.new("ModuleScript"); item.Name = "Prompts"; item.Parent = root; changes += 1 end
+		local wrapped = wrap(data.prompts)
+		if item.Source ~= wrapped then item.Source = wrapped; changes += 1 end
+		if item:GetAttribute("Updated") ~= (data.promptsAt or "") then item:SetAttribute("Updated", data.promptsAt or "") end
+	end
 	return changes
 end
 
@@ -10190,6 +10359,1251 @@ function AnswerUndo.apply(steps, label)
 end
 
 return AnswerUndo
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="ProNesiaSource_AICommands"><Properties><string name="Name">AICommands</string><ProtectedString name="Source">-- AI tab, part two: /commands with a palette above the message box, @-mentions (scripts, the selection, instances,
+-- docs, skills), the context meter, messages waiting in the queue, and session commands (resume, rename, branch,
+-- export, stats, compact). Added to the AI page as methods; the bridge does the work behind each command.
+local W = require(script.Parent.Widgets)
+local Index = require(script.Parent.ScriptIndex)
+local Theme = W.Theme
+local C = Theme.color
+
+local MAX_MENTIONS = 20
+local SELECTION_LIMIT = 10
+local PALETTE_ROWS = 8
+local PALETTE_ROW = 30
+local STRIP_HEIGHT = 30
+local LEVEL_TONE = { ok = "neutral", high = "warn", full = "danger" }
+local MODE_NAMES = { direct = true, review = true, plan = true }
+local MENTION_KIND = { script = "Script", instance = "Instance", selection = "Selection", doc = "Doc", skill = "Skill" }
+
+local function pathOf(instance) return table.concat(Index.path(instance), "/") end
+local function trim(value) return (string.gsub(string.gsub(value or "", "^%s+", ""), "%s+$", "")) end
+local function short(value, limit)
+	value = string.gsub(value or "", "%s+", " ")
+	if #value &lt;= limit then return value end
+	return string.sub(value, 1, limit - 1) .. "…"
+end
+local function tokens(n)
+	n = tonumber(n) or 0
+	if n &gt;= 1000000 then return string.format("%.1fM", n / 1000000) end
+	if n &gt;= 1000 then return string.format("%.1fk", n / 1000) end
+	return tostring(math.floor(n))
+end
+
+-- A short, readable description of an instance for the AI (what it is, where, its size and what is inside).
+local function describe(value)
+	local kind = typeof(value)
+	if kind == "Vector3" then return string.format("(%.2f, %.2f, %.2f)", value.X, value.Y, value.Z) end
+	if kind == "Color3" then return string.format("RGB(%d, %d, %d)", math.floor(value.R * 255 + 0.5), math.floor(value.G * 255 + 0.5), math.floor(value.B * 255 + 0.5)) end
+	if kind == "EnumItem" then return value.Name end
+	return tostring(value)
+end
+local function instanceInfo(instance)
+	local lines = { "Class: " .. instance.ClassName, "Path: " .. pathOf(instance) }
+	local function add(name)
+		local ok, value = pcall(function() return instance[name] end)
+		if ok and value ~= nil then table.insert(lines, name .. ": " .. describe(value)) end
+	end
+	if instance:IsA("BasePart") then
+		for _, name in ipairs({ "Size", "Position", "Anchored", "CanCollide", "Material", "Color", "Transparency" }) do add(name) end
+	elseif instance:IsA("Model") then
+		local ok, pivot = pcall(function() return instance:GetPivot().Position end)
+		if ok then table.insert(lines, "Pivot: " .. describe(pivot)) end
+		local okSize, size = pcall(function() return instance:GetExtentsSize() end)
+		if okSize then table.insert(lines, "Extents size: " .. describe(size)) end
+		if instance.PrimaryPart then table.insert(lines, "PrimaryPart: " .. instance.PrimaryPart.Name) end
+	elseif instance:IsA("GuiObject") then
+		for _, name in ipairs({ "Size", "Position", "AnchorPoint", "Visible" }) do add(name) end
+	end
+	local attributes = {}
+	for name, value in pairs(instance:GetAttributes()) do
+		if #attributes &gt;= 20 then break end
+		table.insert(attributes, name .. " = " .. describe(value))
+	end
+	if #attributes &gt; 0 then table.sort(attributes); table.insert(lines, "Attributes: " .. table.concat(attributes, "; ")) end
+	local children = instance:GetChildren()
+	if #children &gt; 0 then
+		local names = {}
+		for index, child in ipairs(children) do
+			if index &gt; 40 then table.insert(names, string.format("…and %d more", #children - 40)); break end
+			table.insert(names, child.Name .. " (" .. child.ClassName .. ")")
+		end
+		table.insert(lines, string.format("Children (%d): %s", #children, table.concat(names, ", ")))
+		table.insert(lines, "Descendants: " .. #instance:GetDescendants())
+	end
+	return string.sub(table.concat(lines, "\n"), 1, 6000)
+end
+
+local function selectionPaths(limit)
+	local paths = {}
+	for index, item in ipairs(game:GetService("Selection"):Get()) do
+		if index &gt; limit then break end
+		table.insert(paths, pathOf(item))
+	end
+	return paths
+end
+
+return function(AI)
+	-- Called once at the end of AI:build().
+	function AI:initCommands()
+		self.mentions = {}
+		self.queue = {}
+		self.queuedLocal = {}
+		self.doneRuns = {}
+		self.paletteIndex = 1
+		self.paletteItems = {}
+		-- Palette of /commands, shown above the message box while the box holds just "/name".
+		local palette = W.new("Frame", self.frame, { AnchorPoint = Vector2.new(0, 1), Size = UDim2.new(1, 0, 0, 0), BackgroundColor3 = C.surface,
+			BorderSizePixel = 0, Visible = false, ZIndex = 8, Active = true })
+		W.corner(palette, Theme.radius.lg); W.stroke(palette, C.borderStrong); W.pad(palette, 4)
+		W.list(palette, false, 2)
+		self.palette = palette
+		-- Messages typed while the AI answers wait here, one chip each (× takes one out).
+		local strip = W.new("ScrollingFrame", self.frame, { Size = UDim2.new(1, 0, 0, STRIP_HEIGHT - 4), BackgroundTransparency = 1, BorderSizePixel = 0,
+			ScrollBarThickness = 3, ScrollBarImageColor3 = C.borderStrong, Visible = false, AutomaticCanvasSize = Enum.AutomaticSize.X,
+			CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.X })
+		W.list(strip, true, 6)
+		self.queueStrip = strip
+		-- Context meter: how full the model's context is. Click for Compact, Stats, context size and auto-compact.
+		self.meterButton = W.button(self.barRight, "Context –", { variant = "ghost", order = 0, textSize = Theme.size.xs, onClick = function() self:meterMenu() end })
+		self.input:GetPropertyChangedSignal("Text"):Connect(function() self:onInputChanged() end)
+		self.input.InputBegan:Connect(function(input)
+			if not self.palette.Visible then return end
+			if input.KeyCode == Enum.KeyCode.Down then self:movePalette(1)
+			elseif input.KeyCode == Enum.KeyCode.Up then self:movePalette(-1) end
+		end)
+		self.input.FocusLost:Connect(function()
+			-- A click on a palette row arrives after the box loses focus, so hide a moment later.
+			task.delay(0.25, function() if not self.input:IsFocused() then self:hidePalette() end end)
+		end)
+		self:setContext(nil)
+	end
+
+	-- Typing "/" shows the palette; typing "@" after a space (or at the start) opens the mention picker.
+	function AI:onInputChanged()
+		local value = self.input.Text
+		local before = self.lastInput or ""
+		self.lastInput = value
+		if #value == #before + 1 then
+			local cursor = self.input.CursorPosition
+			local at = if cursor &gt; 1 then cursor - 1 else #value
+			if string.sub(value, at, at) == "@" and (at == 1 or string.find(string.sub(value, at - 1, at - 1), "%s")) then
+				local without = string.sub(value, 1, at - 1) .. string.sub(value, at + 1)
+				self.lastInput = without
+				self.input.Text = without
+				task.defer(function() self:pickMention() end)
+				return
+			end
+		end
+		self:updatePalette()
+	end
+
+	function AI:loadCommands(force)
+		if self.commandCache and not force then return self.commandCache end
+		local result = self.app:request("/ai/commands")
+		local list = {}
+		for _, command in ipairs(result.builtin or {}) do
+			table.insert(list, { name = command.name, hint = command.hint or "", description = command.description or "", builtin = true })
+		end
+		for _, prompt in ipairs(result.prompts or {}) do
+			table.insert(list, { name = prompt.command, hint = if string.find(prompt.text, "{args}", 1, true) then "&lt;text&gt;" else "",
+				description = prompt.label .. (if prompt.scope == "project" then "  ·  this place" else ""), prompt = prompt })
+		end
+		self.commandCache = list
+		return list
+	end
+
+	function AI:paletteMatches(query)
+		local list = self.commandCache or {}
+		local starts, contains = {}, {}
+		query = string.lower(query)
+		for _, item in ipairs(list) do
+			if query == "" or string.sub(item.name, 1, #query) == query then table.insert(starts, item)
+			elseif string.find(item.name, query, 1, true) or string.find(string.lower(item.description), query, 1, true) then table.insert(contains, item) end
+		end
+		for _, item in ipairs(contains) do table.insert(starts, item) end
+		return starts
+	end
+
+	function AI:updatePalette()
+		local query = string.match(self.input.Text, "^/([%w%-]*)$")
+		if not query then self:hidePalette(); return end
+		if not self.commandCache then
+			if self.loadingCommands then return end
+			self.loadingCommands = true
+			task.spawn(function()
+				pcall(function() self:loadCommands() end)
+				self.loadingCommands = false
+				if self.input.Text ~= "" then self:updatePalette() end
+			end)
+			return
+		end
+		local items = self:paletteMatches(query)
+		if #items == 0 then self:hidePalette(); return end
+		if query ~= self.paletteQuery then self.paletteIndex = 1 end
+		self.paletteQuery = query
+		self.paletteItems = items
+		self:renderPalette()
+	end
+
+	function AI:renderPalette()
+		local palette = self.palette
+		for _, child in ipairs(palette:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
+		local items = self.paletteItems
+		self.paletteIndex = math.clamp(self.paletteIndex, 1, #items)
+		-- Show a window of rows around the highlighted one.
+		local first = math.max(1, math.min(self.paletteIndex - PALETTE_ROWS + 1, #items - PALETTE_ROWS + 1))
+		local shown = 0
+		for index = first, math.min(#items, first + PALETTE_ROWS - 1) do
+			local item = items[index]
+			shown += 1
+			local active = index == self.paletteIndex
+			local row = W.new("TextButton", palette, { Size = UDim2.new(1, 0, 0, PALETTE_ROW - 2), BackgroundColor3 = C.raised,
+				BackgroundTransparency = if active then 0 else 1, AutoButtonColor = false, Text = "", LayoutOrder = shown, ZIndex = 9 })
+			W.corner(row, Theme.radius.md); W.pad(row, 0, 10, 0, 10)
+			local name = W.text(row, "/" .. item.name .. (if item.hint ~= "" then " " .. item.hint else ""), { font = Theme.font.mono, textSize = Theme.size.sm,
+				color = if item.builtin then C.text else C.accent, wrap = false, size = UDim2.new(0.4, 0, 1, 0), automatic = Enum.AutomaticSize.None,
+				truncate = Enum.TextTruncate.AtEnd })
+			name.ZIndex = 9
+			local detail = W.text(row, item.description, { color = C.muted, textSize = Theme.size.xs, wrap = false, size = UDim2.new(0.6, -8, 1, 0),
+				automatic = Enum.AutomaticSize.None, truncate = Enum.TextTruncate.AtEnd })
+			detail.Position = UDim2.new(0.4, 8, 0, 0); detail.ZIndex = 9
+			row.MouseEnter:Connect(function() if index ~= self.paletteIndex then W.tween(row, { BackgroundTransparency = 0.4 }) end end)
+			row.MouseLeave:Connect(function() if index ~= self.paletteIndex then W.tween(row, { BackgroundTransparency = 1 }) end end)
+			row.Activated:Connect(function() self:choosePaletteItem(item) end)
+		end
+		local hint = W.text(palette, string.format("↑↓ choose · Enter runs · %d command%s", #items, if #items == 1 then "" else "s"),
+			{ color = C.subtle, textSize = Theme.size.xs, wrap = false, size = UDim2.new(1, 0, 0, 16), automatic = Enum.AutomaticSize.None, order = 999 })
+		hint.ZIndex = 9
+		palette.Size = UDim2.new(1, 0, 0, shown * PALETTE_ROW + 26)
+		palette.Visible = true
+		self:layoutComposer()
+	end
+
+	function AI:hidePalette()
+		if self.palette and self.palette.Visible then self.palette.Visible = false end
+		self.paletteItems = {}
+	end
+
+	function AI:movePalette(step)
+		if #self.paletteItems == 0 then return end
+		self.paletteIndex = ((self.paletteIndex - 1 + step) % #self.paletteItems) + 1
+		self:renderPalette()
+	end
+
+	-- A command that needs text gets "/name " in the box; any other runs at once.
+	function AI:choosePaletteItem(item)
+		self:hidePalette()
+		if item.hint ~= "" and not (item.builtin and item.hint:sub(1, 1) == "[") then
+			self.input.Text = "/" .. item.name .. " "
+			self.input:CaptureFocus()
+			self.input.CursorPosition = #self.input.Text + 1
+			return
+		end
+		self.input.Text = ""
+		self:runSlash("/" .. item.name, "")
+	end
+
+	-- Runs "/name rest". Built-in commands run in the panel or call the bridge; prompts are expanded by the bridge and
+	-- sent as a normal message (with any attached files and @-mentions).
+	function AI:runSlash(raw)
+		local name, args = string.match(raw, "^/([%w%-]+)%s*(.-)%s*$")
+		if not name then self.app:notice("Type a command name after /", "warn"); return end
+		name = string.lower(name)
+		local ok = pcall(function() self:loadCommands() end)
+		local found = nil
+		for _, item in ipairs(if ok then self.commandCache else {}) do if item.name == name then found = item end end
+		-- "/re" + Enter with the palette open runs the highlighted command.
+		if not found and args == "" and self.palette.Visible and self.paletteItems[self.paletteIndex] then
+			self:choosePaletteItem(self.paletteItems[self.paletteIndex])
+			return
+		end
+		self:hidePalette()
+		self.input.Text = ""
+		if found and found.builtin then
+			self.app:action(function() self:runBuiltin(name, args, raw) end)
+			return
+		end
+		self.app:action(function()
+			local okExpand, result = pcall(function()
+				return self.app:request("/ai/command/expand", { text = raw, script = self:activeScript() or "",
+					selection = table.concat(selectionPaths(SELECTION_LIMIT), ", ") })
+			end)
+			if not okExpand then
+				self.input.Text = raw
+				self.input.CursorPosition = #raw + 1
+				error(result, 0)
+			end
+			self:send(result.message)
+		end)
+	end
+
+	function AI:activeScript()
+		local StudioService = game:GetService("StudioService")
+		local target = StudioService.ActiveScript
+		if not target then
+			local picked = game:GetService("Selection"):Get()[1]
+			if picked and picked:IsA("LuaSourceContainer") then target = picked end
+		end
+		return if target then pathOf(target) else nil
+	end
+
+	local function needChat(self)
+		if not self.chatId then error("Send a message first — this chat is not saved yet", 0) end
+	end
+
+	function AI:runBuiltin(name, args, raw)
+		if name == "new" then
+			self:newChat()
+		elseif name == "resume" then
+			if args ~= "" then self:searchChats(args) else self:pickChat() end
+		elseif name == "rename" then
+			needChat(self)
+			if args == "" then self.input.Text = "/rename "; self.input:CaptureFocus(); self.input.CursorPosition = 9; return end
+			local result = self.app:request("/ai/chat/rename", { id = self.chatId, title = args })
+			self.app:notice("Chat renamed to \"" .. result.title .. "\"", "accent")
+		elseif name == "branch" then
+			needChat(self)
+			if self.running then error("Wait for the answer to finish, then branch", 0) end
+			self:branchChat(nil)
+		elseif name == "export" then
+			needChat(self)
+			local result = self.app:request("/ai/chat/export", { id = self.chatId, name = args })
+			self.app:notice("Saved as the doc \"" .. result.name .. "\" (Docs tab)", "accent")
+		elseif name == "model" then
+			if args ~= "" then
+				if not self.provider then self:pickProvider(); return end
+				self:setProvider(self.provider, args)
+				self.app:notice("Model: " .. args, "info")
+			else
+				self:pickModel()
+			end
+		elseif name == "mode" or name == "plan" then
+			local mode = if name == "plan" then "plan" else string.lower(args)
+			if not MODE_NAMES[mode] then error("Use /mode direct, /mode review or /mode plan", 0) end
+			self.app:request("/ai/mode", { mode = mode })
+			self.modeSwitch.set(mode)
+			self.app:notice(self.modeNotices[mode] or mode, "info")
+			if name == "plan" and args ~= "" then self:send(args) end
+		elseif name == "undo" then
+			local last = self.lastUndo
+			if not (last and last.row.Parent) then error("Nothing to undo: no answer in this chat changed the place", 0) end
+			self.lastUndo = nil
+			self:undoAnswer(last.answerId, last.live, last.row)
+		elseif name == "compact" then
+			self:compactChat(args)
+		elseif name == "stats" then
+			needChat(self)
+			self:showStats(self.app:request("/ai/chat/stats", { id = self.chatId }))
+		elseif name == "skills" then
+			self:pickSkill()
+		elseif name == "mcp" then
+			self.app:show("Connectors")
+		elseif name == "memory" then
+			self:pickMemory()
+		elseif name == "prompts" then
+			self:editPrompts()
+		elseif name == "queue" then
+			self:pickQueue()
+		elseif name == "clear" then
+			self.input.Text = ""
+			self.mentions = {}
+			self.attachments = {}
+			self:renderChips()
+		elseif name == "help" then
+			self:showHelp()
+		else
+			error("Unknown command " .. raw, 0)
+		end
+	end
+
+	-- Help card: every command and every prompt with its /name.
+	function AI:showHelp()
+		local list = self:loadCommands(true)
+		local card = W.card(self.log, { order = self:nextOrder(), gap = 4, color = C.surface })
+		self:passWheel(card)
+		W.text(card, "Commands", { font = Theme.font.semibold, textSize = Theme.size.sm, order = 0 })
+		local order = 0
+		local prompts = 0
+		for _, item in ipairs(list) do
+			order += 1
+			if not item.builtin then prompts += 1 end
+			if not item.builtin and prompts == 1 then
+				W.text(card, "Your prompts (edit with /prompts)", { font = Theme.font.semibold, textSize = Theme.size.xs, color = C.muted, order = order })
+				order += 1
+			end
+			local row = W.box(card, { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 18), AutomaticSize = Enum.AutomaticSize.None })
+			W.text(row, "/" .. item.name .. (if item.hint ~= "" then " " .. item.hint else ""), { font = Theme.font.mono, textSize = Theme.size.xs,
+				color = if item.builtin then C.text else C.accent, wrap = false, size = UDim2.new(0.38, 0, 1, 0), automatic = Enum.AutomaticSize.None,
+				truncate = Enum.TextTruncate.AtEnd })
+			local detail = W.text(row, item.description, { color = C.muted, textSize = Theme.size.xs, wrap = false, size = UDim2.new(0.62, -6, 1, 0),
+				automatic = Enum.AutomaticSize.None, truncate = Enum.TextTruncate.AtEnd })
+			detail.Position = UDim2.new(0.38, 6, 0, 0)
+		end
+		W.text(card, "Type @ to add a script, the selection, a doc or a skill as context. Start with // to send a message that begins with /.",
+			{ color = C.subtle, textSize = Theme.size.xs, order = order + 1 })
+	end
+
+	-- @-mentions ----------------------------------------------------------------------------------------------
+
+	function AI:pickMention()
+		self.app:action(function()
+			local items = {}
+			local selected = game:GetService("Selection"):Get()
+			table.insert(items, { kind = "selection", label = "@selection", detail = string.format("Whatever is selected when you send (now %d item%s, up to %d)",
+				#selected, if #selected == 1 then "" else "s", SELECTION_LIMIT) })
+			for index, item in ipairs(selected) do
+				if index &gt; SELECTION_LIMIT then break end
+				local kind = if item:IsA("LuaSourceContainer") then "script" else "instance"
+				table.insert(items, { kind = kind, ref = item, label = pathOf(item), detail = "Selected · " .. item.ClassName })
+			end
+			local okDocs, docs = pcall(function() return self.app:request("/docs/list").docs end)
+			for _, doc in ipairs(if okDocs then docs else {}) do
+				table.insert(items, { kind = "doc", name = doc.name, label = doc.name, detail = "Doc" .. (if doc.pinned then " · always on" else "") })
+			end
+			local okSkills, skills = pcall(function() return self.app:request("/skills/list").skills end)
+			for _, skill in ipairs(if okSkills then skills else {}) do
+				if skill.enabled ~= false then
+					table.insert(items, { kind = "skill", name = skill.id, label = skill.name or skill.id, detail = "Skill · " .. short(skill.description or "", 90) })
+				end
+			end
+			for _, script in ipairs(Index.all()) do
+				table.insert(items, { kind = "script", ref = script, label = pathOf(script), detail = script.ClassName })
+			end
+			self:picker("Add context with @", items, function(item) self:addMention(item) end, {
+				placeholder = "Search scripts, docs, skills… (selected items are at the top)",
+				empty = "Nothing found — press Enter to type it as plain text",
+				-- Enter picks the first match; with no match the typed word goes into the message as "@word".
+				onEnter = function(value)
+					local query = string.lower(value)
+					for _, item in ipairs(items) do
+						if string.find(string.lower(item.label .. " " .. (item.detail or "")), query, 1, true) then self:addMention(item); return end
+					end
+					self.input.Text = self.input.Text .. (if self.input.Text == "" or string.find(self.input.Text, "%s$") then "" else " ") .. "@" .. value
+					self.input:CaptureFocus()
+					self.input.CursorPosition = #self.input.Text + 1
+				end,
+			})
+		end)
+	end
+
+	function AI:addMention(item)
+		local key = item.kind .. ":" .. (if item.ref then item.ref:GetFullName() else item.name or item.label)
+		for _, existing in ipairs(self.mentions) do if existing.key == key then return end end
+		if #self.mentions &gt;= MAX_MENTIONS then self.app:notice(string.format("Up to %d @ mentions per message", MAX_MENTIONS), "warn"); return end
+		table.insert(self.mentions, { key = key, kind = item.kind, ref = item.ref, name = item.name, label = item.label })
+		self:renderChips()
+		self.input:CaptureFocus()
+		self.input.CursorPosition = #self.input.Text + 1
+	end
+
+	-- Mention chips sit in the same row as attached files.
+	function AI:renderMentionChips(order)
+		for index, mention in ipairs(self.mentions) do
+			local chip = W.button(self.chips, "@ " .. short(mention.label, 40) .. "  ×", { variant = "secondary", height = 22, textSize = Theme.size.xs,
+				order = order + index, onClick = function()
+					local at = table.find(self.mentions, mention)
+					if at then table.remove(self.mentions, at) end
+					self:renderChips()
+				end })
+			chip.TextColor3 = C.accent
+			chip.TextTruncate = Enum.TextTruncate.AtEnd
+			W.new("UISizeConstraint", chip, { MaxSize = Vector2.new(260, 22) })
+		end
+	end
+
+	-- What the bridge gets: scripts with their current source, instances with a short description, docs and skills by
+	-- name. @selection becomes the items selected at the moment of sending. Returns the payload and the chip labels.
+	function AI:mentionPayload(list)
+		local payload, labels, missing = {}, {}, {}
+		local function addInstance(instance)
+			if not instance or not instance.Parent then return false end
+			if instance:IsA("LuaSourceContainer") then
+				table.insert(payload, { kind = "script", path = pathOf(instance), source = Index.source(instance) })
+			else
+				table.insert(payload, { kind = "instance", path = pathOf(instance), info = instanceInfo(instance) })
+			end
+			return true
+		end
+		for _, mention in ipairs(list) do
+			if #payload &gt;= MAX_MENTIONS then break end
+			if mention.kind == "selection" then
+				local count = 0
+				for index, item in ipairs(game:GetService("Selection"):Get()) do
+					if index &gt; SELECTION_LIMIT or #payload &gt;= MAX_MENTIONS then break end
+					if addInstance(item) then count += 1 end
+				end
+				table.insert(labels, string.format("selection (%d)", count))
+			elseif mention.kind == "script" or mention.kind == "instance" then
+				if addInstance(mention.ref) then table.insert(labels, mention.label) else table.insert(missing, mention.label) end
+			else
+				table.insert(payload, { kind = mention.kind, name = mention.name })
+				table.insert(labels, mention.label)
+			end
+		end
+		if #missing &gt; 0 then self.app:notice("Left out (deleted since you picked it): " .. table.concat(missing, ", "), "warn") end
+		return payload, labels
+	end
+
+	-- Small "@ …" line under a user message.
+	function AI:addMentionLine(parent, labels, order)
+		if not labels or #labels == 0 then return end
+		local shown = {}
+		for _, label in ipairs(labels) do
+			local clean = string.match(label, "^%a+:(.+)$") or label
+			table.insert(shown, "@" .. short(clean, 48))
+		end
+		W.text(parent, table.concat(shown, "   "), { color = C.accent, textSize = Theme.size.xs, order = order })
+	end
+
+	-- Context meter ---------------------------------------------------------------------------------------------
+
+	function AI:setContext(context)
+		self.contextInfo = context
+		local button = self.meterButton
+		if not button then return end
+		if type(context) ~= "table" or not context.window then
+			button.Text = "Context –"
+			button.TextColor3 = C.subtle
+			return
+		end
+		button.Text = string.format("Context %s%d%%", if context.estimated then "~" else "", context.percent or 0)
+		local fg = Theme.tone(LEVEL_TONE[context.level] or "neutral")
+		button.TextColor3 = if context.level == "ok" then C.muted else fg
+	end
+
+	function AI:refreshContext()
+		if not self.chatId then self:setContext(nil); return end
+		local ok, stats = pcall(function() return self.app:request("/ai/chat/stats", { id = self.chatId }) end)
+		if ok then self:setContext(stats.context) end
+	end
+
+	function AI:meterMenu()
+		self.app:action(function()
+			local context = self.contextInfo
+			local items = {}
+			local used = if context and context.window then string.format("%s of %s tokens (%d%%)%s", tokens(context.used), tokens(context.window),
+				context.percent or 0, if context.estimated then ", estimated" else "") else "No messages yet"
+			table.insert(items, { id = "compact", label = "Compact now", detail = "Summarise older messages to free context · " .. used })
+			table.insert(items, { id = "stats", label = "Show stats", detail = "Tokens used by this chat and how full the context is" })
+			table.insert(items, { id = "size", label = "Set context size for " .. (self.model or "this model"),
+				detail = if context and context.window then "Now " .. tokens(context.window) .. " tokens" else "Used to show how full the context is" })
+			table.insert(items, { id = "auto", label = "Auto-compact: " .. (if self.autoCompact ~= false then "on" else "off"),
+				detail = "When the context is about 80% full, older messages are summarised before the answer" })
+			self:picker("Context", items, function(item)
+				if item.id == "compact" then self:compactChat("")
+				elseif item.id == "stats" then needChat(self); self:showStats(self.app:request("/ai/chat/stats", { id = self.chatId }))
+				elseif item.id == "size" then self:pickContextSize()
+				elseif item.id == "auto" then
+					local result = self.app:request("/ai/autocompact", { enabled = self.autoCompact == false })
+					self.autoCompact = result.autoCompact
+					self.app:notice(if result.autoCompact then "Auto-compact on" else "Auto-compact off: when the context is full, older tool results are shortened instead", "info")
+				end
+			end, { placeholder = "Search…" })
+		end)
+	end
+
+	function AI:pickContextSize()
+		if not (self.provider and self.model) then error("Choose a provider and model first", 0) end
+		local function apply(size)
+			local result = self.app:request("/ai/context/window", { provider = self.provider, model = self.model, size = size })
+			self.app:notice(string.format("Context size for %s: %s tokens%s", self.model, tokens(result.window), if result.estimated then " (estimated)" else ""), "info")
+			self:refreshContext()
+		end
+		local items = { { id = 0, label = "Use the estimate", detail = "Guessed from the model name" } }
+		for _, size in ipairs({ 32768, 128000, 200000, 400000, 1000000 }) do table.insert(items, { id = size, label = tokens(size) .. " tokens" }) end
+		self:picker("Context size for " .. self.model, items, function(item) apply(item.id) end, {
+			placeholder = "Or type a number of tokens and press Enter",
+			onEnter = function(value)
+				local number = tonumber((string.gsub(value, "[%s,%.]", "")))
+				if string.match(string.lower(value), "k%s*$") then number = (tonumber(string.match(value, "[%d%.]+")) or 0) * 1000 end
+				if not number then error("Type a number, like 128000 or 128k", 0) end
+				apply(math.floor(number))
+			end,
+		})
+	end
+
+	function AI:showStats(stats)
+		local card = W.card(self.log, { order = self:nextOrder(), gap = 4, color = C.surface })
+		self:passWheel(card)
+		W.text(card, "Chat stats  ·  " .. (if stats.title and stats.title ~= "" then stats.title else "Untitled chat"), { font = Theme.font.semibold, textSize = Theme.size.sm, order = 0 })
+		local usage = stats.usage or {}
+		local lines = {
+			string.format("%d messages · %d answers · %d tool calls%s", stats.messages or 0, stats.answers or 0, stats.toolCalls or 0,
+				if (stats.archived or 0) &gt; 0 then string.format(" (%d summarised away)", stats.archived) else ""),
+			string.format("Tokens: %s sent (%s from cache) · %s written", tokens(usage.input), tokens(usage.cached), tokens(usage.output)),
+		}
+		if (stats.compactions or 0) &gt; 0 then table.insert(lines, string.format("Compacted %d time%s", stats.compactions, if stats.compactions == 1 then "" else "s")) end
+		local context = stats.context
+		if context and context.window then
+			table.insert(lines, string.format("Context now: %s of %s tokens (%d%%)%s", tokens(context.used), tokens(context.window), context.percent or 0,
+				if context.estimated then ", estimated" else ""))
+			self:setContext(context)
+		end
+		for index, line in ipairs(lines) do W.text(card, line, { color = C.muted, textSize = Theme.size.xs, order = index }) end
+	end
+
+	-- /compact: the bridge summarises older messages with the chat's model; the panel follows it like an answer.
+	function AI:compactChat(instructions)
+		needChat(self)
+		if self.running then error("Wait for the answer to finish, then compact", 0) end
+		local result = self.app:request("/ai/compact", { chatId = self.chatId, provider = self.provider, model = self.model, instructions = instructions or "" })
+		self.runId = result.runId; self.after = 0
+		self.compacting = true
+		self.startedAt = os.clock()
+		self:setRunning(true)
+		self:setActivity("thinking", "Compacting older messages")
+	end
+
+	function AI:addCompactCard(count, summary)
+		local card = W.card(self.log, { order = self:nextOrder(), gap = 4, color = C.surface })
+		self:passWheel(card)
+		W.text(card, if count then string.format("Summarised %d earlier messages to free context", count) else "Earlier messages were summarised",
+			{ font = Theme.font.semibold, textSize = Theme.size.xs, color = C.muted, order = 0 })
+		local body = trim(string.gsub(summary or "", "^Summary of [^\n]*\n+", ""))
+		if body == "" then return end
+		local label
+		W.button(card, "Show summary", { variant = "ghost", height = 22, textSize = Theme.size.xs, order = 1, onClick = function()
+			if label and label.Parent then label:Destroy(); label = nil; return end
+			label = self:richLabel(card, body, { order = 2 })
+		end })
+	end
+
+	-- Sessions ------------------------------------------------------------------------------------------------
+
+	function AI:searchChats(query)
+		local result = self.app:request("/ai/chats", { query = query })
+		local items = {}
+		for _, chat in ipairs(result.chats or {}) do
+			table.insert(items, { id = chat.id, label = (if chat.title ~= "" then chat.title else "Untitled chat") .. string.format("  (%d)", chat.hits or 1),
+				detail = chat.snippet or "", active = chat.id == self.chatId })
+		end
+		self:picker("Chats with \"" .. result.query .. "\"", items, function(item) self:loadChat(item.id) end, { empty = "No chat contains that text" })
+	end
+
+	function AI:branchChat(index)
+		local result = self.app:request("/ai/chat/branch", { id = self.chatId, index = index })
+		self:loadChat(result.chatId)
+		self.app:notice("Continuing in a copy: \"" .. result.title .. "\". The original chat is unchanged.", "accent")
+	end
+
+	-- Skills, memory, queue pickers -----------------------------------------------------------------------------
+
+	function AI:pickSkill()
+		local skills = self.app:request("/skills/list").skills
+		local items = {}
+		for _, skill in ipairs(skills) do
+			if skill.enabled ~= false then
+				table.insert(items, { kind = "skill", name = skill.id, label = skill.name or skill.id, detail = short(skill.description or "", 120) })
+			end
+		end
+		self:picker("Skills (pick one to send it with your message)", items, function(item) self:addMention(item) end, {
+			empty = "No skills are on — open the Skills tab",
+			footer = function(footer)
+				W.button(footer, "Open Skills tab", { variant = "ghost", order = 1, onClick = function()
+					if self.overlay then self.overlay:Destroy(); self.overlay = nil end
+					self.app:show("Skills")
+				end })
+			end,
+		})
+	end
+
+	function AI:pickMemory()
+		local docs = self.app:request("/docs/list").docs
+		local items = {}
+		for _, doc in ipairs(docs) do
+			if doc.pinned then table.insert(items, { kind = "doc", name = doc.name, label = doc.name, detail = "Always on: the AI reads it in every chat" }) end
+		end
+		for _, doc in ipairs(docs) do
+			if not doc.pinned then table.insert(items, { kind = "doc", name = doc.name, label = doc.name, detail = "Not pinned · pick to send it with your message", dim = true }) end
+		end
+		self:picker("Project memory (pinned docs)", items, function(item) self:addMention(item) end, {
+			empty = "No docs yet",
+			footer = function(footer)
+				W.button(footer, "Open Docs tab", { variant = "ghost", order = 1, onClick = function()
+					if self.overlay then self.overlay:Destroy(); self.overlay = nil end
+					self.app:show("Docs")
+				end })
+			end,
+		})
+	end
+
+	function AI:pickQueue()
+		if #self.queue == 0 then self.app:notice("No messages are waiting", "info"); return end
+		local items = {}
+		for index, item in ipairs(self.queue) do
+			table.insert(items, { id = item.id, label = string.format("%d. %s", index, short(item.message, 80)), detail = "Pick to take it out of the queue" })
+		end
+		self:picker("Waiting messages", items, function(item) self:removeQueued(item.id) end, {
+			footer = function(footer)
+				W.button(footer, "Clear all", { variant = "danger", order = 1, onClick = function()
+					if self.overlay then self.overlay:Destroy(); self.overlay = nil end
+					self.app:action(function()
+						local result = self.app:request("/ai/queue/remove", { chatId = self.chatId })
+						self:setQueue(result.queue or {})
+					end)
+				end })
+			end,
+		})
+	end
+
+	-- Queue -----------------------------------------------------------------------------------------------------
+
+	function AI:setQueue(items)
+		self.queue = items or {}
+		local strip = self.queueStrip
+		for _, child in ipairs(strip:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
+		strip.Visible = #self.queue &gt; 0
+		if #self.queue &gt; 0 then
+			W.text(strip, string.format("Waiting (%d):", #self.queue), { color = C.muted, textSize = Theme.size.xs, wrap = false,
+				size = UDim2.fromOffset(0, 24), automatic = Enum.AutomaticSize.X, order = 0 })
+			for index, item in ipairs(self.queue) do
+				local chip = W.button(strip, short(item.message, 40) .. "  ×", { variant = "secondary", height = 24, textSize = Theme.size.xs, order = index,
+					onClick = function() self:removeQueued(item.id) end })
+				chip.TextTruncate = Enum.TextTruncate.AtEnd
+				W.new("UISizeConstraint", chip, { MaxSize = Vector2.new(240, 24) })
+			end
+			if not self.running then
+				W.button(strip, "Send next", { variant = "primary", height = 24, textSize = Theme.size.xs, order = 999, onClick = function()
+					self:sendQueued(self.queue[1] and self.queue[1].id)
+				end })
+			end
+		end
+		self:layoutComposer()
+	end
+
+	function AI:refreshQueue()
+		if not self.chatId then self:setQueue({}); return end
+		local ok, result = pcall(function() return self.app:request("/ai/queue", { chatId = self.chatId }) end)
+		if ok then self:setQueue(result.queue) end
+	end
+
+	function AI:removeQueued(queueId)
+		self.app:action(function()
+			local result = self.app:request("/ai/queue/remove", { chatId = self.chatId, queueId = queueId })
+			self.queuedLocal[queueId] = nil
+			self:setQueue(result.queue or {})
+			for _, removed in ipairs(result.removed or {}) do
+				if trim(self.input.Text) == "" then self.input.Text = removed.message end
+			end
+		end)
+	end
+
+	-- Sends while an answer runs: the bridge keeps the message and the panel sends it when the answer is done.
+	function AI:queueMessage(message, attachments, ids, mentions)
+		local payload, labels = self:mentionPayload(mentions)
+		local result = self.app:request("/ai/send", { chatId = self.chatId, message = message, provider = self.provider, model = self.model,
+			attachments = if #ids &gt; 0 then ids else nil, mentions = if #payload &gt; 0 then payload else nil })
+		if result.queued then
+			self.queuedLocal[result.queueId] = { attachments = attachments, labels = labels }
+			self:refreshQueue()
+			self.app:notice(string.format("Queued (%d waiting): it is sent when this answer is done", result.position or 1), "info")
+		end
+		return result
+	end
+
+	-- Starts the next waiting message (after an answer ended, or with Send next).
+	function AI:sendQueued(queueId)
+		if self.running or not self.chatId then return end
+		self.app:action(function()
+			local tracker = self:beginAnswer(nil)
+			local ok, result = pcall(function() return self.app:request("/ai/queue/send", { chatId = self.chatId, queueId = queueId }) end)
+			if not ok then
+				if tracker then tracker:stop() end
+				if self.undoTracker == tracker then self.undoTracker = nil end
+				self:refreshQueue()
+				error(result, 0)
+			end
+			local saved = self.queuedLocal[result.queueId] or {}
+			self.queuedLocal[result.queueId] = nil
+			self.undoLabel = if result.message ~= "" then string.sub(result.message, 1, 100) else "AI answer"
+			self:addUser(result.message or "", saved.attachments, saved.labels)
+			self:startAssistant()
+			self.runId = result.runId; self.after = 0
+			self.tools = {}
+			self.startedAt = os.clock()
+			self:setRunning(true)
+			self.follow = true
+			self:setQueue(result.queue or {})
+		end)
+	end
+
+	-- After done/error: update the meter, hand back stopped messages, and start the next waiting one.
+	function AI:afterAnswer(event, wasLive)
+		if self.runId then self.doneRuns[self.runId] = true end
+		if event.context then self:setContext(event.context) end
+		if self.compacting then
+			self.compacting = false
+			-- The compact run has no answer of its own: drop the empty answer header it showed while working.
+			local current = self.current
+			if current and (current.fullText or "") == "" and current.holder.Parent then current.holder:Destroy(); self.current = nil end
+		end
+		if event.dropped and #event.dropped &gt; 0 then
+			local texts = {}
+			for _, item in ipairs(event.dropped) do
+				table.insert(texts, item.message)
+				self.queuedLocal[item.id] = nil
+			end
+			local current = trim(self.input.Text)
+			self.input.Text = table.concat(texts, "\n\n") .. (if current ~= "" then "\n\n" .. current else "")
+			self:setQueue({})
+			self.app:notice(string.format("%d waiting message%s not sent; %s back in the message box", #texts, if #texts == 1 then " was" else "s were",
+				if #texts == 1 then "it is" else "they are"), "warn")
+		elseif event.next then
+			if event.queue then self:setQueue(event.queue) end
+			if wasLive then task.defer(function() self:sendQueued(event.next.queueId) end) end
+		end
+	end
+end
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="ProNesiaSource_TerminalChat"><Properties><string name="Name">TerminalChat</string><ProtectedString name="Source">-- Terminal chat box: a separate message box under the terminal, like a chat app, with buttons for what the AI CLIs
+-- (Claude Code, Codex, Gemini, Devin) need most. The whole message is pasted at once (bracketed paste) and Enter
+-- follows, so multi-line text is one message instead of one per line. Typing straight into the terminal still works.
+local W = require(script.Parent.Widgets)
+local Attach = require(script.Parent.Attach)
+local Index = require(script.Parent.ScriptIndex)
+local Theme = W.Theme
+local C = Theme.color
+
+local CHAT_HEIGHT = 92 -- message box + button row
+local POPUP_ROWS = 9
+local KEY_ESCAPE, KEY_INTERRUPT, KEY_SHIFT_TAB = "\027", "\003", "\027[Z"
+local SETTING = "ProNesiaTerminalChat"
+
+local function trim(value) return (string.gsub(string.gsub(value or "", "^%s+", ""), "%s+$", "")) end
+local function short(value, limit)
+	value = string.gsub(value or "", "%s+", " ")
+	if #value &lt;= limit then return value end
+	return string.sub(value, 1, limit - 1) .. "…"
+end
+local function activeScript()
+	local target = game:GetService("StudioService").ActiveScript
+	if not target then
+		local picked = game:GetService("Selection"):Get()[1]
+		if picked and picked:IsA("LuaSourceContainer") then target = picked end
+	end
+	return if target then table.concat(Index.path(target), "/") else nil
+end
+
+return function(Terminal)
+	Terminal.CHAT_HEIGHT = CHAT_HEIGHT
+
+	-- Built under the terminal screen, above the keys bar. `keys` is the keys bar (for the show/hide button).
+	function Terminal:buildChat(root, keys)
+		local ok, saved = pcall(function() return self.app.bridge.owner:GetSetting(SETTING) end)
+		self.chatVisible = not (ok and saved == false)
+		self.chatHistory = nil
+		self.historyIndex = 0
+		local box = W.new("Frame", root, { Size = UDim2.new(1, 0, 0, CHAT_HEIGHT), BackgroundColor3 = C.surface, BorderSizePixel = 0 })
+		W.corner(box, Theme.radius.lg)
+		self.chatStroke = W.stroke(box, C.border)
+		self.chatFrame = box
+		local input = W.new("TextBox", box, { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 44), BackgroundTransparency = 1,
+			ClearTextOnFocus = false, MultiLine = true, TextWrapped = true, Text = "", ClipsDescendants = true,
+			PlaceholderText = "Message the CLI…  Enter sends · Shift+Enter new line · / for its commands · ↑ for earlier messages",
+			PlaceholderColor3 = C.subtle, TextColor3 = C.text, FontFace = Theme.font.regular, TextSize = Theme.size.md,
+			TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
+		self.chatInput = input
+		input.Focused:Connect(function() W.tween(self.chatStroke, { Color = C.accent }) end)
+		input.FocusLost:Connect(function()
+			W.tween(self.chatStroke, { Color = C.border })
+			task.delay(0.25, function() if not input:IsFocused() and self.popupLive then self:closePopup() end end)
+		end)
+		-- Enter sends; Shift+Enter and pasted text keep their newlines (same trick as the AI tab).
+		local previous = ""
+		input:GetPropertyChangedSignal("Text"):Connect(function()
+			local value = input.Text
+			local grewByNewline = #value == #previous + 1 and string.find(value, "\n", 1, true)
+				and select(2, string.gsub(value, "\n", "")) == select(2, string.gsub(previous, "\n", "")) + 1
+			if grewByNewline and not self.chatShift then
+				input.Text = previous
+				task.defer(function() self:submitChat() end)
+				return
+			end
+			previous = value
+			if string.match(value, "^/%S*$") then self:openCommandPopup(true)
+			elseif self.popupLive then self:closePopup() end
+		end)
+		input.InputBegan:Connect(function(key)
+			if key.KeyCode == Enum.KeyCode.LeftShift or key.KeyCode == Enum.KeyCode.RightShift then self.chatShift = true end
+			-- ↑/↓ walk through earlier messages while the box holds one line.
+			if (key.KeyCode == Enum.KeyCode.Up or key.KeyCode == Enum.KeyCode.Down) and not string.find(input.Text, "\n", 1, true) then
+				self:stepHistory(if key.KeyCode == Enum.KeyCode.Up then 1 else -1)
+			end
+		end)
+		input.InputEnded:Connect(function(key)
+			if key.KeyCode == Enum.KeyCode.LeftShift or key.KeyCode == Enum.KeyCode.RightShift then self.chatShift = false end
+		end)
+
+		local row = W.new("ScrollingFrame", box, { Position = UDim2.new(0, 8, 1, -34), Size = UDim2.new(1, -16, 0, 30), BackgroundTransparency = 1,
+			BorderSizePixel = 0, ScrollBarThickness = 0, ScrollingDirection = Enum.ScrollingDirection.X, AutomaticCanvasSize = Enum.AutomaticSize.X,
+			CanvasSize = UDim2.new(0, 0, 1, 0) })
+		W.list(row, true, 4)
+		local function button(title, order, variant, help, onClick)
+			local made = W.button(row, title, { variant = variant, height = 26, textSize = Theme.size.xs, order = order, onClick = onClick })
+			self:helpFor(made, help)
+			return made
+		end
+		button("Send", 1, "primary", "Send the message (Enter)", function() self:submitChat() end)
+		button("Stop", 2, "secondary", "Esc: stop the CLI's current answer", function() self:chatKey(KEY_ESCAPE) end)
+		button("Ctrl+C", 3, "ghost", "Interrupt the running program", function() self:chatKey(KEY_INTERRUPT) end)
+		button("Mode", 4, "ghost", "Shift+Tab: switch the CLI's mode (e.g. plan / auto-accept in Claude Code)", function() self:chatKey(KEY_SHIFT_TAB) end)
+		W.new("Frame", row, { Size = UDim2.fromOffset(1, 16), BackgroundColor3 = C.borderStrong, BorderSizePixel = 0, LayoutOrder = 5 })
+		button("/ Commands", 6, "secondary", "The commands of the CLI on screen (editable list)", function() self:openCommandPopup(false) end)
+		button("Prompts", 7, "ghost", "Your AI quick prompts, filled in for the open script", function() self:openPromptPopup() end)
+		button("Script", 8, "ghost", "Insert the path of the script open in Studio", function() self:insertScript() end)
+		button("Attach", 9, "ghost", "Upload an image or file to this PC and insert its path", function() self:attachFile() end)
+		button("History", 10, "ghost", "Messages you sent before in this place", function() self:openHistoryPopup() end)
+		button("Clear", 11, "ghost", "Empty the message box", function() input.Text = ""; input:CaptureFocus() end)
+		self.cliLabel = W.text(row, "", { color = C.subtle, textSize = Theme.size.xs, wrap = false, automatic = Enum.AutomaticSize.X,
+			size = UDim2.fromOffset(0, 26), order = 20 })
+		W.pad(self.cliLabel, 0, 0, 0, 8)
+
+		-- Popup list above the message box (commands, prompts, history).
+		local popup = W.new("Frame", root, { AnchorPoint = Vector2.new(0, 1), Size = UDim2.new(1, 0, 0, 0), BackgroundColor3 = C.raised,
+			BorderSizePixel = 0, Visible = false, ZIndex = 40, Active = true })
+		W.corner(popup, Theme.radius.lg); W.stroke(popup, C.borderStrong); W.pad(popup, 6)
+		self.popup = popup
+
+		self.chatToggle = W.button(keys, "Chat box", { variant = "ghost", height = 26, textSize = Theme.size.xs, order = 19, onClick = function()
+			self:setChatVisible(not self.chatVisible)
+		end })
+		self:helpFor(self.chatToggle, "Show or hide the message box under the terminal")
+		self:setChatVisible(self.chatVisible, true)
+	end
+
+	function Terminal:setChatVisible(visible, quiet)
+		self.chatVisible = visible
+		self.chatFrame.Visible = visible
+		self.chatToggle.Text = if visible then "Hide chat box" else "Chat box"
+		if not visible then self:closePopup() end
+		if not quiet then pcall(function() self.app.bridge.owner:SetSetting(SETTING, visible) end) end
+		self:layout()
+		if visible and not quiet then self.chatInput:CaptureFocus() end
+	end
+
+	-- Height the chat box takes from the terminal screen (0 when hidden).
+	function Terminal:chatSpace() return if self.chatVisible then CHAT_HEIGHT + 6 else 0 end
+
+	function Terminal:placeChat()
+		if not self.chatFrame then return end
+		self.chatFrame.Position = UDim2.new(0, 0, 1, -32 - CHAT_HEIGHT - 4)
+		self.popup.Position = UDim2.new(0, 0, 1, -32 - (if self.chatVisible then CHAT_HEIGHT + 10 else 6))
+	end
+
+	function Terminal:requireSession()
+		if self.id and self.running ~= false then return true end
+		if not self.app.bridge.connected then self.app:notice("Not connected to the bridge yet — see Settings", "warn"); return false end
+		self.app:notice("Starting the terminal first…", "info")
+		self.app:action(function() self:open() end)
+		return false
+	end
+
+	function Terminal:submitChat()
+		-- Enter on a half-typed "/co" picks the first matching command (like the CLIs' own completion).
+		local spec = self.popupSpec
+		if self.popupLive and spec and self.popupItems and #self.popupItems &gt; 0 then
+			local typed = trim(self.chatInput.Text)
+			local exact = false
+			for _, item in ipairs(self.popupItems) do if item.label == typed then exact = true end end
+			if not exact then
+				local first = self.popupItems[1]
+				self:closePopup()
+				spec.onPick(first)
+				return
+			end
+		end
+		self:closePopup()
+		local value = trim(self.chatInput.Text)
+		if value == "" then return end
+		if not self:requireSession() then return end
+		local sent = self.chatInput.Text
+		self.chatInput.Text = ""
+		self.historyIndex = 0
+		self.app:action(function()
+			local ok, err = pcall(function() self.app:request("/terminal/submit", { id = self.id, input = value }) end)
+			if not ok then
+				if trim(self.chatInput.Text) == "" then self.chatInput.Text = sent end
+				error(err, 0)
+			end
+			self.chatHistory = nil -- reloaded on the next ↑
+			self.forceFollow = true
+			self:scrollToBottom()
+		end)
+		self.chatInput:CaptureFocus()
+	end
+
+	function Terminal:chatKey(key)
+		if not self:requireSession() then return end
+		self:send(key)
+		self.chatInput:CaptureFocus()
+	end
+
+	function Terminal:insertChat(value)
+		local current = self.chatInput.Text
+		local joiner = if current == "" or string.find(current, "%s$") then "" else " "
+		self.chatInput.Text = current .. joiner .. value
+		self.chatInput:CaptureFocus()
+		self.chatInput.CursorPosition = #self.chatInput.Text + 1
+	end
+
+	function Terminal:insertScript()
+		local path = activeScript()
+		if not path then self.app:notice("Open or select a script in Studio first", "warn"); return end
+		self:insertChat("the script " .. path .. " (in Roblox Studio)")
+	end
+
+	function Terminal:stepHistory(direction)
+		self.app:action(function()
+			if not self.chatHistory then self.chatHistory = self.app:request("/terminal/history").history or {} end
+			local list = self.chatHistory
+			if #list == 0 then return end
+			-- Index 1 = newest. Walking down past 1 empties the box again.
+			if self.historyIndex == 0 and direction &lt; 0 then return end
+			if self.historyIndex == 0 then self.draftBeforeHistory = self.chatInput.Text end
+			self.historyIndex = math.clamp(self.historyIndex + direction, 0, #list)
+			local value = if self.historyIndex == 0 then (self.draftBeforeHistory or "") else list[#list - self.historyIndex + 1]
+			self.chatInput.Text = value
+			self.chatInput.CursorPosition = #value + 1
+		end)
+	end
+
+	-- Popup -----------------------------------------------------------------------------------------------------
+
+	function Terminal:closePopup()
+		if self.popup then self.popup.Visible = false end
+		self.popupLive = false
+		self.popupSpec = nil
+	end
+
+	-- spec: { title, items = { { label, detail } }, onPick(item), live = filter by the message box, footer = { { title, fn, variant } } }
+	function Terminal:showPopup(spec)
+		self.popupSpec = spec
+		self.popupLive = spec.live == true
+		local popup = self.popup
+		for _, child in ipairs(popup:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
+		local title = W.text(popup, spec.title, { font = Theme.font.semibold, textSize = Theme.size.xs, color = C.muted, wrap = false,
+			size = UDim2.new(1, -24, 0, 18), automatic = Enum.AutomaticSize.None, truncate = Enum.TextTruncate.AtEnd })
+		title.ZIndex = 41
+		local close = W.button(popup, "×", { variant = "ghost", height = 18, width = 18, textSize = Theme.size.sm, onClick = function() self:closePopup() end })
+		close.AnchorPoint = Vector2.new(1, 0); close.Position = UDim2.new(1, 0, 0, 0); close.ZIndex = 42
+		self.popupList = W.new("ScrollingFrame", popup, { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, 0, 0, 0), BackgroundTransparency = 1,
+			BorderSizePixel = 0, ScrollBarThickness = 4, ScrollBarImageColor3 = C.borderStrong, AutomaticCanvasSize = Enum.AutomaticSize.Y,
+			CanvasSize = UDim2.new(), ZIndex = 41 })
+		W.list(self.popupList, false, 2)
+		self.popupEmpty = W.text(popup, spec.empty or "Nothing here", { color = C.subtle, textSize = Theme.size.xs, size = UDim2.new(1, 0, 0, 22),
+			automatic = Enum.AutomaticSize.None })
+		self.popupEmpty.ZIndex = 41
+		-- Long lists get a filter box; "/" lists are filtered by the message box itself.
+		self.popupFilter = nil
+		if not spec.live and #spec.items &gt; 6 then
+			local filter = W.input(popup, { placeholder = "Filter…", height = 26 })
+			filter.ZIndex = 41
+			filter:GetPropertyChangedSignal("Text"):Connect(function() self:renderPopup() end)
+			self.popupFilter = filter
+		end
+		self.popupFooter = nil
+		if spec.footer then
+			local footer = W.box(popup, { Size = UDim2.new(1, 0, 0, 26), AutomaticSize = Enum.AutomaticSize.None })
+			W.list(footer, true, 6)
+			for index, action in ipairs(spec.footer) do
+				local made = W.button(footer, action[1], { variant = action[3] or "ghost", height = 24, textSize = Theme.size.xs, order = index, onClick = function()
+					self:closePopup()
+					self.app:action(action[2])
+				end })
+				made.ZIndex = 42
+			end
+			self.popupFooter = footer
+		end
+		self:renderPopup()
+	end
+
+	-- Redraws the rows for the current filter and sizes the popup to them.
+	function Terminal:renderPopup()
+		local spec = self.popupSpec
+		if not spec or not self.popupList then return end
+		local query
+		if spec.live then query = string.lower(string.match(self.chatInput.Text, "^(/%S*)") or "")
+		else query = string.lower(if self.popupFilter then trim(self.popupFilter.Text) else "") end
+		local items = {}
+		for _, item in ipairs(spec.items) do
+			local keep
+			if query == "" then keep = true
+			elseif spec.live then keep = string.sub(string.lower(item.label), 1, #query) == query
+			else keep = string.find(string.lower(item.label .. " " .. (item.detail or "")), query, 1, true) ~= nil end
+			if keep then table.insert(items, item) end
+		end
+		self.popupItems = items
+		local list = self.popupList
+		for _, child in ipairs(list:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
+		for index, item in ipairs(items) do
+			if index &gt; 200 then break end
+			local row = W.new("TextButton", list, { Size = UDim2.new(1, -4, 0, 28), BackgroundColor3 = C.hover, BackgroundTransparency = 1,
+				AutoButtonColor = false, Text = "", LayoutOrder = index, ZIndex = 41 })
+			W.corner(row, Theme.radius.md); W.pad(row, 0, 8, 0, 8)
+			local name = W.text(row, item.label, { font = if item.mono then Theme.font.mono else Theme.font.medium, textSize = Theme.size.sm, wrap = false,
+				size = UDim2.new(if item.detail then 0.42 else 1, 0, 1, 0), automatic = Enum.AutomaticSize.None, truncate = Enum.TextTruncate.AtEnd })
+			name.ZIndex = 41
+			if item.detail then
+				local detail = W.text(row, item.detail, { color = C.muted, textSize = Theme.size.xs, wrap = false, size = UDim2.new(0.58, -6, 1, 0),
+					automatic = Enum.AutomaticSize.None, truncate = Enum.TextTruncate.AtEnd })
+				detail.Position = UDim2.new(0.42, 6, 0, 0); detail.ZIndex = 41
+			end
+			row.MouseEnter:Connect(function() W.tween(row, { BackgroundTransparency = 0.2 }) end)
+			row.MouseLeave:Connect(function() W.tween(row, { BackgroundTransparency = 1 }) end)
+			row.Activated:Connect(function()
+				self:closePopup()
+				self.app:action(function() spec.onPick(item) end)
+			end)
+		end
+		local height = 22
+		local shown = math.min(#items, POPUP_ROWS)
+		list.Size = UDim2.new(1, 0, 0, shown * 30)
+		height += shown * 30
+		self.popupEmpty.Visible = #items == 0
+		if #items == 0 then self.popupEmpty.Position = UDim2.fromOffset(0, height); height += 22 end
+		if self.popupFilter then
+			self.popupFilter.Position = UDim2.fromOffset(0, height + 4); self.popupFilter.Size = UDim2.new(1, 0, 0, 26)
+			height += 30
+		end
+		if self.popupFooter then self.popupFooter.Position = UDim2.fromOffset(0, height + 4); height += 30 end
+		self.popup.Size = UDim2.new(1, 0, 0, height + 12)
+		self:placeChat()
+		self.popup.Visible = true
+	end
+
+	-- "/" commands of the CLI on screen. Typing "/" shows them filtered by what follows; a pick fills the box.
+	function Terminal:openCommandPopup(live)
+		if live and self.popupLive and self.popupSpec then self:renderPopup(); return end
+		if live and self.loadingCommands then return end
+		self.loadingCommands = true
+		self.app:action(function()
+			local ok, result = pcall(function() return self.app:request("/terminal/commands", { id = self.id }) end)
+			self.loadingCommands = false
+			if not ok then error(result, 0) end
+			self.cliCommands = result
+			local cli = result.cli or "shell"
+			local label = (result.labels or {})[cli] or cli
+			self.cliLabel.Text = if cli == "shell" then "No AI CLI on screen" else "On screen: " .. label
+			local items = {}
+			for _, row in ipairs((result.commands or {})[cli] or {}) do
+				table.insert(items, { label = row.command, detail = row.description, mono = true, command = row.command })
+			end
+			if live and not string.match(self.chatInput.Text, "^/%S*$") then return end
+			self:showPopup({ title = "Commands · " .. label, items = items, live = live,
+				empty = if cli == "shell" then "Start an AI CLI first (▶ claude, codex, gemini or devin), or add commands with Edit list" else "No matching command",
+				onPick = function(item) self.chatInput.Text = ""; self:insertChat(item.command .. " ") end,
+				footer = {
+					{ "Edit list for " .. label, function() self:editCliCommands(cli, label) end },
+					{ "Edit another CLI", function() self:pickCliToEdit() end },
+				} })
+		end)
+	end
+
+	function Terminal:pickCliToEdit()
+		local result = self.cliCommands or self.app:request("/terminal/commands", { id = self.id })
+		local items = {}
+		for _, cli in ipairs({ "claude", "codex", "gemini", "devin", "shell" }) do
+			table.insert(items, { label = (result.labels or {})[cli] or cli, detail = string.format("%d commands", #((result.commands or {})[cli] or {})), cli = cli })
+		end
+		self:showPopup({ title = "Edit the / commands of…", items = items, onPick = function(item) self:editCliCommands(item.cli, item.label) end })
+	end
+
+	-- Editor overlay: one command per line, "/command | what it does". Empty = back to the defaults.
+	function Terminal:editCliCommands(cli, label)
+		local result = self.app:request("/terminal/commands", { id = self.id })
+		local lines = {}
+		for _, row in ipairs((result.commands or {})[cli] or {}) do table.insert(lines, row.command .. " | " .. row.description) end
+		if self.overlay then self.overlay:Destroy() end
+		local overlay = W.new("TextButton", self.frame, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45,
+			Text = "", AutoButtonColor = false, ZIndex = 70 })
+		self.overlay = overlay
+		local function close() if overlay.Parent then overlay:Destroy() end; self.overlay = nil end
+		local panel = W.new("Frame", overlay, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 24), Size = UDim2.new(1, -32, 1, -48),
+			BackgroundColor3 = C.surface, BorderSizePixel = 0, Active = true, ZIndex = 71 })
+		W.corner(panel, Theme.radius.lg); W.stroke(panel, C.borderStrong); W.pad(panel, 14)
+		W.text(panel, "/ commands for " .. label, { font = Theme.font.semibold, textSize = Theme.size.lg, size = UDim2.new(1, 0, 0, 22),
+			automatic = Enum.AutomaticSize.None }).ZIndex = 72
+		local hint = W.text(panel, "One per line: /command | what it does. CLIs add commands often, so add new ones here. Save an empty list to go back to the defaults.",
+			{ color = C.muted, textSize = Theme.size.sm, size = UDim2.new(1, 0, 0, 34), automatic = Enum.AutomaticSize.None })
+		hint.Position = UDim2.fromOffset(0, 26); hint.ZIndex = 72
+		local box, frame = W.editor(panel, { text = table.concat(lines, "\n") })
+		frame.Position = UDim2.fromOffset(0, 66); frame.Size = UDim2.new(1, 0, 1, -108); frame.ZIndex = 72; box.ZIndex = 73
+		local row = W.row(panel, 8, 30); row.Position = UDim2.new(0, 0, 1, -30)
+		local save = W.button(row, "Save", { variant = "primary", order = 1, onClick = function()
+			self.app:action(function()
+				local list = {}
+				for _, line in ipairs(string.split(box.Text, "\n")) do
+					local command, description = string.match(line, "^%s*(/[^|]-)%s*|%s*(.-)%s*$")
+					if not command then command = string.match(line, "^%s*(/%S+.-)%s*$"); description = "" end
+					if command then table.insert(list, { command = command, description = description }) end
+				end
+				local saved = self.app:request("/terminal/commands/save", { cli = cli, commands = list })
+				close()
+				self.app:notice(string.format("%s: %d commands%s", label, #saved.commands, if #list == 0 then " (defaults)" else ""), "accent")
+			end)
+		end })
+		save.ZIndex = 72
+		W.button(row, "Cancel", { variant = "ghost", order = 2, onClick = close }).ZIndex = 72
+	end
+
+	-- AI quick prompts ({script}, {selection} filled in) go into the box to edit before sending.
+	function Terminal:openPromptPopup()
+		self.app:action(function()
+			local result = self.app:request("/ai/commands")
+			local items = {}
+			for _, prompt in ipairs(result.prompts or {}) do
+				table.insert(items, { label = prompt.label, detail = (if prompt.scope == "project" then "This place · " else "") .. prompt.text, command = prompt.command })
+			end
+			self:showPopup({ title = "Quick prompts (edit them in the AI tab with /prompts)", items = items, empty = "No prompts yet",
+				onPick = function(item)
+					local selection = {}
+					for index, picked in ipairs(game:GetService("Selection"):Get()) do
+						if index &gt; 10 then break end
+						table.insert(selection, table.concat(Index.path(picked), "/"))
+					end
+					local expanded = self.app:request("/ai/command/expand", { text = "/" .. item.command, script = activeScript() or "",
+						selection = table.concat(selection, ", ") })
+					self.chatInput.Text = ""
+					self:insertChat(expanded.message)
+				end })
+		end)
+	end
+
+	function Terminal:openHistoryPopup()
+		self.app:action(function()
+			local list = self.app:request("/terminal/history").history or {}
+			self.chatHistory = list
+			local items = {}
+			for index = #list, 1, -1 do table.insert(items, { label = short(list[index], 140), value = list[index] }) end
+			self:showPopup({ title = "Sent before in this place (newest first)", items = items, empty = "Nothing sent from the chat box yet",
+				onPick = function(item) self.chatInput.Text = ""; self:insertChat(item.value) end,
+				footer = { { "Clear history", function()
+					self.app:request("/terminal/history/clear")
+					self.chatHistory = {}
+					self.app:notice("Chat box history cleared", "info")
+				end, "danger" } } })
+		end)
+	end
+
+	-- Attach: with the chat box open the paths go into the box; otherwise they are typed at the prompt as before.
+	function Terminal:attachToChat()
+		self.app:action(function()
+			local files = Attach.pick()
+			local paths = {}
+			for index, file in ipairs(files) do
+				if index &gt; 10 then break end
+				self.info.Text = "Uploading " .. file.Name .. "…"
+				local result = Attach.upload(self.app, file, function(fraction)
+					self.info.Text = string.format("Uploading %s… %d%%", file.Name, math.floor(fraction * 100))
+				end)
+				table.insert(paths, '"' .. result.file .. '"')
+			end
+			if #paths == 0 then return end
+			self.info.Text = "Attached " .. #paths .. " file" .. (if #paths == 1 then "" else "s")
+			self:insertChat(table.concat(paths, " ") .. " ")
+		end)
+	end
+end
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="ProNesiaSource_Widgets"><Properties><string name="Name">Widgets</string><ProtectedString name="Source">-- Small UI kit: every page builds from these components so spacing, color and interaction stay consistent.
 local TweenService = game:GetService("TweenService")
 local Theme = require(script.Parent.Theme)
