@@ -1,5 +1,6 @@
 import fs from 'node:fs';
-import { check, text, MAIN_DOC } from './store.mjs';
+import path from 'node:path';
+import { check, text, atomic, MAIN_DOC } from './store.mjs';
 import { validateFlow } from './flow.mjs';
 import { normalizePrompts } from './commands.mjs';
 // The user's always-on documents (pinned in the Docs tab) plus the list of all documents.
@@ -16,7 +17,52 @@ export function projectMemory(app, project) {
     const cut = content.length > room ? content.slice(0, room) + `\n…(truncated — read_doc("${doc.name}") for the rest)` : content;
     pinned.push({ name: doc.name, content: cut }); total += cut.length;
   }
-  return { docs, pinned };
+  return { docs, pinned, global: globalRules(app), repo: repoRules(app, project) };
+}
+
+// The user's global rules: apply to every place on this PC (global-rules.md in the data folder). A place's own rules win on conflict.
+export const RULES_LIMIT = 20000;
+export function globalRules(app) {
+  try { return fs.readFileSync(path.join(app.store.root, 'global-rules.md'), 'utf8').replace(/^\uFEFF/, '').trim().slice(0, RULES_LIMIT); }
+  catch { return ''; }
+}
+export function saveGlobalRules(app, value) {
+  const content = text(String(value ?? ''), RULES_LIMIT).replace(/\r\n/g, '\n').trim();
+  const file = path.join(app.store.root, 'global-rules.md');
+  if (content) atomic(file, content + '\n'); else fs.rmSync(file, { force: true });
+  return content;
+}
+// The Rojo project folder of this place (this PC only, never synced to the map). Its AGENTS.md (or CLAUDE.md) is given to the AI too.
+const REPO_FILES = ['AGENTS.md', 'CLAUDE.md'];
+export function rojoFolder(app, project) {
+  const folder = app.store.state(project).rojoFolder;
+  return typeof folder === 'string' ? folder : '';
+}
+export function repoRules(app, project) {
+  const folder = rojoFolder(app, project); if (!folder) return null;
+  for (const name of REPO_FILES) {
+    const file = path.join(folder, name);
+    try {
+      if (!fs.statSync(file).isFile()) continue;
+      const raw = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+      const content = raw.length > PINNED_LIMIT ? raw.slice(0, PINNED_LIMIT) + `\n…(truncated, ${raw.length} characters in ${name})` : raw;
+      return { folder, file: name, size: raw.length, content };
+    } catch { /* file not there */ }
+  }
+  return { folder, file: '', size: 0, content: '' };
+}
+export function setRojoFolder(app, project, value) {
+  let folder = text(String(value ?? ''), 1000).trim().replace(/^"|"$/g, '');
+  if (folder) {
+    check(path.isAbsolute(folder), 'Rojo folder must be a full path, for example C:\\Users\\me\\my-game');
+    folder = path.resolve(folder);
+    check(fs.existsSync(folder) && fs.statSync(folder).isDirectory(), `Folder not found: ${folder}`);
+    // ProNesiaCLI writes its own AGENTS.md into the place folders it manages: reading that back would loop.
+    const root = app.store.root; const inside = path.relative(root, folder);
+    check(inside.startsWith('..') || path.isAbsolute(inside), 'Pick the folder of your Rojo project, not a ProNesiaCLI data folder');
+  }
+  app.store.update(project, s => { if (folder) s.rojoFolder = folder; else delete s.rojoFolder; });
+  return folder;
 }
 
 // Sync with the copy the plugin keeps in the map (ServerStorage.ProNesiaCLI; ProNesiaProject is the legacy name), so docs and flow boards follow the

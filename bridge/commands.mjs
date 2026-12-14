@@ -14,6 +14,8 @@ export const BUILTIN_COMMANDS = [
   { name: 'mode', hint: 'direct|review|plan', description: 'Switch between Direct, Review and Plan', where: 'panel' },
   { name: 'plan', hint: '[request]', description: 'Switch to Plan mode (and send the request, if given)', where: 'panel' },
   { name: 'undo', hint: '', description: 'Undo the last AI answer in Studio', where: 'panel' },
+  { name: 'init', hint: '[focus]', description: 'Inspect this place and write its rules into document.md', where: 'bridge' },
+  { name: 'rules', hint: '', description: 'Edit your global rules and this place\'s Rojo folder', where: 'panel' },
   { name: 'compact', hint: '[what to keep]', description: 'Summarise older messages to free up context', where: 'bridge' },
   { name: 'stats', hint: '', description: 'Token totals and context use of this chat', where: 'bridge' },
   { name: 'skills', hint: '', description: 'Pick a skill to mention, or open the Skills tab', where: 'panel' },
@@ -24,7 +26,7 @@ export const BUILTIN_COMMANDS = [
   { name: 'clear', hint: '', description: 'Clear the message box', where: 'panel' },
   { name: 'help', hint: '', description: 'List every command', where: 'panel' },
 ];
-const RESERVED = new Set([...BUILTIN_COMMANDS.map(c => c.name), 'init']);
+const RESERVED = new Set(BUILTIN_COMMANDS.map(c => c.name));
 export const MAX_PROMPTS = 40;
 export const PLACEHOLDERS = ['{args}', '{selection}', '{script}'];
 
@@ -88,3 +90,23 @@ export function expandCommand(commands, input, context = {}) {
   }
   return { command: found.command, label: found.label, scope: found.scope, message: expandPrompt(found.text, { ...context, args: parsed.args }) };
 }
+
+// /init: the AI inspects the place and writes (or refreshes) the project rules in document.md, which is pinned by default and so
+// always given to the AI and the CLIs. The repo's AGENTS.md (Rojo folder) is mentioned so the two do not contradict each other.
+export function initPrompt({ focus = '', mode = 'review', repo = null, hasDocument = false } = {}) {
+  const extra = String(focus || '').trim().slice(0, 2000);
+  return [
+    '/init: inspect this place and write its project rules.',
+    '',
+    '1. Inspect, read-only: project_tree for the top services, then the folders that hold game code (ServerScriptService, ReplicatedStorage, StarterPlayer, StarterGui, ServerStorage, Workspace models). Search the scripts (search_scripts, or roblox_script_grep / roblox_search_game_tree when those are offered) for RemoteEvent, DataStore, require and ModuleScript patterns. Read the 3-6 main scripts (read_script or roblox_script_read; entry points, shared modules) only as far as needed to see the style.',
+    '2. Work out: the systems and where each lives, the client/server split and how they talk (remotes), data/saving, naming (PascalCase/camelCase, file and folder names), code style (type annotations, --!strict, module pattern, indentation, comments language), and any rule the code clearly follows.',
+    `3. Write document.md with these sections, short and specific to this place (no generic advice): "# <place name>" then "## Architecture" (systems → path), "## Rules" (things every change must follow), "## Conventions" (naming and code style with a tiny example), "## Decisions" (keep any existing decisions). ${hasDocument ? 'document.md already has content: read_doc("document.md") first, keep what is still true and every user-written rule, and keep the "Recent applied changes" block exactly as it is.' : ''}`,
+    repo?.content ? `4. The Rojo project's ${repo.file} is already given to you; do not copy it, only add what is specific to the place, and note any conflict for the user.` : '4. If the place is managed with Rojo, mention in the answer that the user can set the Rojo folder with /rules so its AGENTS.md is read too.',
+    mode === 'plan'
+      ? '5. Plan mode is on: do not write anything. Show the full proposed document.md in the plan; the user switches to Direct or Review to save it.'
+      : `5. Save it with propose_change kind "update_document" (docName "document.md", expectedSource = the current content). ${mode === 'direct' ? 'In Direct mode it is saved immediately.' : 'In Review mode the user approves it in the Changes tab.'}`,
+    '6. Answer in 2-4 lines: what you found (systems count, style) and that the rules are in document.md (pinned, always followed).',
+    extra ? `\nFocus from the user: ${extra}` : '',
+  ].join('\n').trim();
+}
+

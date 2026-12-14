@@ -13,7 +13,13 @@ const help = `ProNesiaCLI ${version}
   pronesia start          start the bridge now (no reinstall needed; also repairs autostart)
   pronesia stop
   pronesia uninstall
+  pronesia ask "<task>" [--place <name>] [--json] [--allow <tool,...>] [--allow-writes]
+               [--mode direct|review|plan] [--provider <id>] [--model <name>]
+  pronesia places         list the places connected in Roblox Studio
   pronesia --version
+
+ask uses the built-in AI agent of the AI tab, without the panel. Studio must be open with the place connected.
+Tools that change the place are refused unless allowed with --allow run_luau,propose_change or --allow-writes.
 
 Windows 10 (1809+) / Windows 11. Node.js 22+.
 AI: 0 skip, 1 Claude, 2 Codex, 3 Gemini, 4 all three npm CLIs.
@@ -25,6 +31,9 @@ if (['help', '--help', '-h'].includes(command)) {
   console.log(help);
 } else if (['--version', '-v'].includes(command)) {
   console.log(version);
+} else if (command === 'ask' || command === 'places') {
+  const { runAsk, runPlaces } = await import('./ask.mjs');
+  process.exitCode = await (command === 'ask' ? runAsk(args) : runPlaces(args));
 } else {
   const scripts = { install: 'Install-ProNesiaCLI.ps1', start: 'Start-Bridge.ps1', stop: 'Stop-Bridge.ps1', uninstall: 'Uninstall-ProNesiaCLI.ps1' };
   if (!Object.hasOwn(scripts, command)) fail(`Unknown command: ${command}\n${help}`);
