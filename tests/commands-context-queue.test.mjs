@@ -282,7 +282,7 @@ test('chat markdown and search skip tool output and summaries', () => {
   assert.deepEqual(branchMessages(chat.messages, 2).length, 6);
 });
 
-test('messages typed while the AI answers wait in a queue and are sent after the answer', async t => {
+test('messages typed while the AI answers wait in a queue; the panel sends the next one after the answer', async t => {
   let release; const gate = new Promise(resolve => { release = resolve; });
   const seen = [];
   const bridge = bridgeWith(tempRoot(t, 'queue'), [
@@ -300,13 +300,20 @@ test('messages typed while the AI answers wait in a queue and are sent after the
   const finished = runOf(bridge, first.runId).events.find(e => e.kind === 'done');
   assert.equal(finished.next.message, 'Dua');
   assert.equal(finished.next.queueId, queued.queueId);
-  // The panel following the first run still receives its done event before switching to the next run.
+  assert.equal(finished.next.runId, undefined, 'nothing starts before the panel asks');
+  assert.deepEqual(bridge.ai.queueView(project, first.chatId).map(q => q.message), ['Dua']);
+  assert.deepEqual(bridge.ai.view(bridge.ai.load(project, first.chatId), project).queue.map(q => q.message), ['Dua']);
+  assert.throws(() => bridge.ai.sendQueued(project, 'studio', { chatId: first.chatId, queueId: 'tidak-ada' }), /no longer in the queue/);
+  const started = bridge.ai.sendQueued(project, 'studio', { chatId: first.chatId, queueId: finished.next.queueId });
+  assert.equal(started.message, 'Dua');
+  assert.deepEqual(started.queue, []);
+  // The panel following the first run still receives its events before switching to the next run.
   const tail = bridge.ai.events(project, { chatId: first.chatId, runId: first.runId, after: 0 });
   assert.equal(tail.runId, first.runId);
   assert.ok(tail.events.some(e => e.kind === 'done' && e.next));
   const switched = bridge.ai.events(project, { chatId: first.chatId, runId: first.runId, after: tail.seq });
-  assert.equal(switched.runId, finished.next.runId);
-  await done(bridge, finished.next.runId);
+  assert.equal(switched.runId, started.runId);
+  await done(bridge, started.runId);
   assert.equal(seen[1].messages.filter(m => m.role === 'user').at(-1).content, 'Dua');
   assert.deepEqual(bridge.ai.queueView(project, first.chatId), []);
 });

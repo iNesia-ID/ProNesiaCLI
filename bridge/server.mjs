@@ -558,6 +558,7 @@ export class App {
     if (route === '/ai/chat/stats') return this.ai.stats(project, body.id);
     if (route === '/ai/compact') return this.ai.compact(project, session, { chatId: body.chatId, provider: body.provider, model: body.model, instructions: body.instructions });
     if (route === '/ai/queue') return { queue: this.ai.queueView(project, text(body.chatId, 100)) };
+    if (route === '/ai/queue/send') return this.ai.sendQueued(project, session, { chatId: text(body.chatId, 100), queueId: body.queueId });
     if (route === '/ai/queue/remove') return this.ai.unqueue(project, text(body.chatId, 100), body.queueId);
     if (route === '/ai/chat/delete') return this.ai.remove(project, body.id);
     if (route === '/ai/send') return this.ai.send(project, session, body);

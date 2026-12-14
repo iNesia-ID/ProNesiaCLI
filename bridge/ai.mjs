@@ -330,26 +330,32 @@ export class AI {
     const run = this.latestRun(project, chatId); if (run && removed.length) this.emit(run, { kind: 'queue', items: this.queueView(project, chatId) });
     return { queue: this.queueView(project, chatId), removed: removed.map(item => ({ id: item.id, message: item.message })) };
   }
-  takeQueued(run) {
-    const key = this.queueKey(run.project, run.chatId); const list = this.queues.get(key) || [];
-    const next = list.shift(); if (!list.length) this.queues.delete(key);
-    return next || null;
-  }
-  // An answer ended. Completed: the next queued message starts at once. Stopped or failed: the queue is handed back to
-  // the panel (dropped) so the text is not lost and nothing runs after a Stop.
-  afterRun(run, chat) {
+  // An answer ended. Completed: the done event names the next queued message; the panel sends it with /ai/queue/send once
+  // it has set up its undo tracking, so every answer keeps its own undo record. Stopped or failed: the queue is handed back
+  // to the panel (dropped) so the text is not lost and nothing runs after a Stop.
+  afterRun(run) {
     if (run.status !== 'completed') {
       const dropped = this.unqueue(run.project, run.chatId).removed;
       return dropped.length ? { dropped } : {};
     }
-    const queued = this.takeQueued(run); if (!queued) return {};
+    const list = this.queues.get(this.queueKey(run.project, run.chatId)) || [];
+    if (!list.length) return {};
+    return { next: { queueId: list[0].id, message: list[0].message }, queue: this.queueView(run.project, run.chatId) };
+  }
+  // Sends one waiting message (the first one when queueId is empty) as a normal answer.
+  sendQueued(project, session, { chatId, queueId }) {
+    const chat = this.load(project, chatId); check(!this.running(chat.id), 'An answer is still running — the message stays in the queue');
+    const key = this.queueKey(project, chat.id); const list = this.queues.get(key) || [];
+    const index = typeof queueId === 'string' && queueId ? list.findIndex(item => item.id === queueId) : 0;
+    check(index >= 0 && list[index], 'That message is no longer in the queue');
+    const [queued] = list.splice(index, 1); if (!list.length) this.queues.delete(key);
+    const { id: sentId, at, ...body } = queued;
     try {
-      const { id: queueId, at, ...body } = queued;
-      const started = this.send(run.project, run.session, { ...body, chatId: chat.id });
-      return { next: { runId: started.runId, queueId, message: queued.message }, queue: this.queueView(run.project, run.chatId) };
+      const started = this.send(project, session, { ...body, chatId: chat.id });
+      return { ...started, queueId: sentId, message: queued.message, queue: this.queueView(project, chat.id) };
     } catch (error) {
-      this.emit(run, { kind: 'notice', text: `The waiting message could not be sent: ${error.message}` });
-      return { dropped: [{ id: queued.id, message: queued.message }] };
+      list.splice(index, 0, queued); this.queues.set(key, list);
+      throw error;
     }
   }
 
@@ -369,11 +375,11 @@ export class AI {
         const result = await this.summarize(run, chat, provider, this.config().providers[provider.id] || {}, useModel, cut, instructions);
         run.status = 'completed';
         this.emit(run, { kind: 'compacted', count: result.count, summary: result.summary, context: this.context(chat) });
-        this.emit(run, { kind: 'done', compacted: true, context: this.context(chat), ...this.afterRun(run, chat) });
+        this.emit(run, { kind: 'done', compacted: true, context: this.context(chat), ...this.afterRun(run) });
       } catch (error) {
         const aborted = error.name === 'AbortError' || run.abort.signal.aborted;
         run.status = aborted ? 'cancelled' : 'failed';
-        const tail = this.afterRun(run, chat);
+        const tail = this.afterRun(run);
         this.emit(run, aborted ? { kind: 'done', cancelled: true, compacted: false, ...tail } : { kind: 'error', text: `Compact failed: ${error.message}`, ...tail });
       }
     })();
@@ -567,13 +573,13 @@ export class AI {
       // Token use of the whole answer (all tool steps), kept on the last reply so reopened chats show it too.
       const last = chat.messages.findLast(m => m.role === 'assistant');
       if (last) { if (usage) last.usage = usage; last.mode = mode; this.store(run.project, chat); }
-      this.emit(run, { kind: 'done', usage, mode, context: this.context(chat, provider.id, model), ...this.afterRun(run, chat) });
+      this.emit(run, { kind: 'done', usage, mode, context: this.context(chat, provider.id, model), ...this.afterRun(run) });
     } catch (error) {
       if (run.approval) { run.approval.cleanup?.(); run.approval = null; }
       const aborted = error.name === 'AbortError' || run.abort.signal.aborted;
       run.status = aborted ? 'cancelled' : 'failed';
       this.store(run.project, chat);
-      const tail = this.afterRun(run, chat);
+      const tail = this.afterRun(run);
       this.emit(run, aborted ? { kind: 'done', cancelled: true, ...tail } : { kind: 'error', text: error.message, ...tail });
     }
   }
