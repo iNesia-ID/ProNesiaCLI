@@ -21,7 +21,8 @@ import { Snapshots } from './snapshots.mjs';
 import { Screens } from './screens.mjs';
 import { Attachments } from './attachments.mjs';
 import { McpHub, PRESETS as MCP_PRESETS } from './mcphub.mjs';
-import { syncMemory } from './memory.mjs';
+import { syncMemory, globalRules, saveGlobalRules, repoRules, rojoFolder, setRojoFolder, RULES_LIMIT } from './memory.mjs';
+import { Hooks, HOOK_EVENTS, MAX_HOOKS, hookNotes } from './hooks.mjs';
 import { AGENT_WORKFLOW, agentMemory } from './agent-context.mjs';
 import { TOOLS, callTool } from './tools.mjs';
 import { Terminals, refreshContext, writeNativeSkills } from './terminal.mjs';
@@ -41,6 +42,7 @@ export class App {
     this.store = new Store(root); this.skills = new Skills(this.store); this.snapshots = new Snapshots(this.store); this.screens = new Screens(this.store); this.attachments = new Attachments(this.store, this.screens); this.mcp = new McpHub(this, options.mcp || {});
     this.plugins = new Plugins(this);
     this.permissions = new Permissions(this.store);
+    this.hooks = new Hooks(this, options.hooks || {});
     this.proposalsLoaded = new Set(); // projects whose saved proposals were read from disk after a bridge start
     this.sessions = new Map(); this.runs = new Map(); this.tokens = new Map();
     this.commands = new Map(); this.proposals = new Map();
@@ -350,6 +352,62 @@ export class App {
     }
     return { id: key, status: p.status };
   }
+  // Places whose Studio window is connected now (pronesia ask / pronesia places).
+  places() {
+    const now = Date.now();
+    return [...this.sessions].filter(([, s]) => now - s.seen < LEASE_MS).map(([project, s]) => ({ project, name: s.label || project }));
+  }
+  findPlace(wanted) {
+    const places = this.places();
+    const list = places.map(p => `"${p.name}"`).join(', ');
+    check(places.length, 'No place is connected. Open the place in Roblox Studio with the ProNesiaCLI plugin connected, then try again.');
+    const name = String(wanted ?? '').trim().toLowerCase();
+    if (!name) { check(places.length === 1, `More than one place is connected (${list}). Pick one with --place <name>.`); return places[0]; }
+    const exact = places.filter(p => p.name.toLowerCase() === name || p.project.toLowerCase() === name || p.project.toLowerCase() === `place_${name}`);
+    const found = exact.length ? exact : places.filter(p => p.name.toLowerCase().includes(name));
+    check(found.length === 1, found.length ? `"${wanted}" matches more than one place (${found.map(p => `"${p.name}"`).join(', ')}). Use the full name.` : `No connected place is named "${wanted}". Connected: ${list}.`);
+    return found[0];
+  }
+  // The built-in agent without the panel. Tools that change the place are refused unless allowed by name or with allowWrites;
+  // a place's Deny rules and its hooks still apply. The answer is a normal chat in the AI tab ("[ask] …").
+  ask(body) {
+    const place = this.findPlace(body.place);
+    const message = text(body.message, 60000).trim(); check(message, 'Give the question or task, for example: pronesia ask "list the RemoteEvents"');
+    const defaults = this.ai.config().defaults || {};
+    const provider = String(body.provider || defaults.provider || ''); const model = String(body.model || defaults.model || '');
+    check(provider && model, 'No AI provider/model chosen yet. Pick one in the AI tab of the plugin, or pass --provider and --model.');
+    check(body.mode === undefined || body.mode === null || body.mode === '' || ['direct', 'review', 'plan'].includes(body.mode), 'Mode must be direct, review or plan');
+    const allow = Array.isArray(body.allow) ? body.allow : [];
+    check(allow.length <= 50 && allow.every(n => typeof n === 'string' && /^[\w.-]{1,80}$/.test(n)), 'allow must be a list of tool names');
+    const session = this.sessions.get(place.project).id;
+    const started = this.ai.send(place.project, session, { message, provider, model }, {
+      headless: { allow: new Set(allow), allowWrites: body.allowWrites === true }, forceMode: body.mode || undefined, titlePrefix: '[ask] ' });
+    return { ...started, project: place.project, place: place.name, provider, model, mode: body.mode || this.ai.mode() };
+  }
+  askRun(runId) {
+    const run = typeof runId === 'string' ? this.ai.runs.get(runId) : null;
+    check(run?.headless, 'This ask is not running here any more (the bridge may have restarted).');
+    return run;
+  }
+  // Long poll: waits up to `wait` ms (max 25 s) for new events of one ask.
+  async askPoll(body) {
+    const run = this.askRun(body.runId); const after = Number(body.after) || 0;
+    const deadline = Date.now() + Math.min(Math.max(Number(body.wait) || 0, 0), 25000);
+    while (run.seq <= after && run.status === 'running' && Date.now() < deadline) {
+      await new Promise(resolve => {
+        const done = () => { clearTimeout(timer); this.changes.off('change', done); resolve(); };
+        const timer = setTimeout(done, deadline - Date.now()); timer.unref?.();
+        this.changes.on('change', done);
+      });
+    }
+    return { runId: run.id, chatId: run.chatId, project: run.project, status: run.status, seq: run.seq, events: run.events.filter(e => e.seq > after) };
+  }
+  // Global rules (all places) and this place's Rojo folder, for /rules and the Settings page.
+  rulesView(project) {
+    const repo = repoRules(this, project);
+    return { global: globalRules(this), limit: RULES_LIMIT, file: path.join(this.store.root, 'global-rules.md'), rojoFolder: rojoFolder(this, project),
+      agents: repo ? { found: Boolean(repo.file), file: repo.file, size: repo.size } : null };
+  }
   // Tool yang diberi gerbang izin dan aturan place-nya, untuk layar Izin tool di tab AI.
   async permissionView(project) {
     const { tools } = await this.ai.toolset('direct');
@@ -368,20 +426,37 @@ export class App {
         // CLI luar tidak punya kartu persetujuan: aturan Tolak (Deny) di Izin tool tetap berlaku, Tanya diperlakukan Izinkan.
         if (typeof name === 'string' && gated(name) && this.permissions?.rules(run.project)[name] === 'deny')
           return { isError: true, content: [{ type: 'text', text: `${name} is blocked by this place's tool permissions (Deny) in ProNesiaCLI. Do not retry it.` }] };
+        // Hooks of this place apply to the external CLIs too: before_tool can block, after_change output goes back to the CLI.
+        const args = body.params?.arguments && typeof body.params.arguments === 'object' ? body.params.arguments : {};
+        const mcpTool = typeof name === 'string' && name.startsWith('mcp_') ? (await this.mcp.tools()).find(t => t.name === name) : null;
+        const changing = typeof name === 'string' && gated(name, mcpTool || {});
+        const noHooks = { blocked: false, notes: [] };
+        const before = this.hooks ? await this.hooks.run(run.project, 'before_tool', { session: run.session, tool: name, args, changing }) : noHooks;
+        if (before.blocked) return { isError: true, content: [{ type: 'text', text: `Blocked by a hook of this place: ${before.reason}. Do not retry the same call.` }] };
+        const notes = [...before.notes];
+        // propose_change from a CLI only stages a proposal for the Changes tab, so it is not a change yet.
+        const afterChange = async () => {
+          if (this.hooks && changing && name !== 'propose_change') notes.push(...(await this.hooks.run(run.project, 'after_change', { session: run.session, tool: name, args, changing: true })).notes);
+          return notes.length ? `\n\nHooks of this place:\n${hookNotes(notes)}` : '';
+        };
         if (typeof name === 'string' && name.startsWith('mcp_')) {
-          const tool = (await this.mcp.tools()).find(t => t.name === name);
-          check(tool, 'MCP tool unavailable or connector disabled');
-          const result = await this.mcp.call(tool.server, tool.original, body.params?.arguments);
-          return { content: [{ type: 'text', text: result.text }, ...(result.images || []).map(image => ({ type: 'image', ...image }))] };
+          check(mcpTool, 'MCP tool unavailable or connector disabled');
+          const result = await this.mcp.call(mcpTool.server, mcpTool.original, body.params?.arguments);
+          return { content: [{ type: 'text', text: result.text + await afterChange() }, ...(result.images || []).map(image => ({ type: 'image', ...image }))] };
         }
         const result = await this.commandOwner.run(run.id, () => callTool(this, run, name, body.params?.arguments));
-        return { content: [{ type: 'text', text: typeof result === 'string' ? result : JSON.stringify(result) }] };
+        return { content: [{ type: 'text', text: (typeof result === 'string' ? result : JSON.stringify(result)) + await afterChange() }] };
       } catch (error) { return { isError: true, content: [{ type: 'text', text: error.message }] }; }
     }
     const expected = Buffer.from(this.store.token); const supplied = Buffer.from(token);
     if (expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) {
       const error = new Error('Invalid connection token'); error.status = 401; throw error;
     }
+    // pronesia ask (Windows terminal): no Studio session in the body; the place is picked by its name.
+    if (url.pathname === '/places') return { places: this.places() };
+    if (url.pathname === '/ai/ask') return this.ask(body);
+    if (url.pathname === '/ai/ask/poll') return this.askPoll(body);
+    if (url.pathname === '/ai/ask/cancel') { const run = this.askRun(body.runId); if (run.status === 'running') run.abort.abort(); return { cancelled: true }; }
     const { project, session } = body;
     const route = url.pathname;
     if (route === '/connect') return this.connect(project, session, body.label);
@@ -565,6 +640,15 @@ export class App {
     if (route === '/ai/cancel') return this.ai.cancel(project, body.chatId);
     if (route === '/ai/events') return this.ai.events(project, body);
     if (route === '/ai/approve') return this.ai.approve(project, body);
+    if (route === '/ai/rules') return this.rulesView(project);
+    if (route === '/ai/rules/save') {
+      if (body.global !== undefined) { saveGlobalRules(this, body.global); refreshContext(this); }
+      if (body.rojoFolder !== undefined) { setRojoFolder(this, project, body.rojoFolder); refreshContext(this, project); }
+      return this.rulesView(project);
+    }
+    if (route === '/hooks/list') return { hooks: this.hooks.list(project), events: HOOK_EVENTS, max: MAX_HOOKS, cwd: this.hooks.cwd(project) };
+    if (route === '/hooks/save') return { ...this.hooks.save(project, body.hooks), cwd: this.hooks.cwd(project) };
+    if (route === '/hooks/test') { this.session(project, session); return this.hooks.test(project, session, body.hook); }
     if (route === '/ai/permissions') return this.permissionView(project);
     if (route === '/ai/permissions/save') { this.permissions.save(project, body.rules); return this.permissionView(project); }
     if (route === '/ai/chat/permissions/revoke') return this.ai.revokeChatPermission(project, body.chatId, body.name);

@@ -82,6 +82,8 @@ export function contextText(studioMcp, studioId, skills = [], autoTest = false, 
   if (memory.docs?.length) {
     lines.push('', '## Project documents (Docs tab)', ...memory.docs.map(d => `- ${d.name}${d.pinned ? ' (always-on rules, included below)' : ''}`));
   }
+  if (memory.global) lines.push('', '## Your global rules (all places; this place\'s rules below win when they conflict)', memory.global);
+  if (memory.repo?.content) lines.push('', `## ${memory.repo.file} from the Rojo project (${memory.repo.folder})`, memory.repo.content);
   for (const doc of memory.pinned || []) {
     lines.push('', `## Rules from ${doc.name} (always follow)`, doc.content);
   }
@@ -358,7 +360,8 @@ export class Terminals {
   closeSession(project, session) { for (const t of this.items.values()) if (t.project === project && (!session || t.session === session) && t.status !== 'closed') this.close(t); }
 }
 
-// Rewrites the CLI instruction files of a project after skills are switched on/off.
+// Rewrites the CLI instruction files of a project after skills, docs or rules change.
 export function refreshContext(app, project) {
-  for (const [cwd, args] of contextArgs) if (args.project === project) writeContext(cwd, args.studioMcp, args.studioId, app, project);
+  // Without a project (for example the global rules changed): rewrite the context files of every terminal.
+  for (const [cwd, args] of contextArgs) if (project === undefined ? args.project : args.project === project) writeContext(cwd, args.studioMcp, args.studioId, app, args.project);
 }

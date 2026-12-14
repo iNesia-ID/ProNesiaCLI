@@ -6988,7 +6988,7 @@ function Logs:askAI(entry)
 end
 
 return Logs
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="ProNesiaSource_PageSettings"><Properties><string name="Name">PageSettings</string><ProtectedString name="Source">-- Settings page: bridge connection, optional CLI paths and live diagnostics.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="ProNesiaSource_PageSettings"><Properties><string name="Name">PageSettings</string><ProtectedString name="Source">-- Settings page: bridge connection, optional CLI paths, AI tool permissions, AI rules, hooks and live diagnostics.
 local W = require(script.Parent.Widgets)
 local Theme = W.Theme
 local C = Theme.color
@@ -7053,7 +7053,10 @@ function Settings:build()
 		self.app:notice("Tool permissions reset to the mode defaults", "accent")
 	end) end, { variant = "ghost", order = 2 })
 
-	local memory = W.card(page, { order = 4, gap = 8 })
+	self:buildRules(page, 4)
+	self:buildHooks(page, 5)
+
+	local memory = W.card(page, { order = 6, gap = 8 })
 	W.text(memory, "Keep docs and flow inside the map", { font = Theme.font.semibold })
 	W.text(memory, "Docs (MD) and flow boards are copied into a ProNesiaCLI folder in the map. When the plugin starts it checks that folder: empty means nothing to do, filled means the docs and boards appear here. Save or publish the map to keep the copy.",
 		{ color = C.muted, textSize = Theme.size.sm, order = 1 })
@@ -7072,7 +7075,7 @@ function Settings:build()
 	end, { order = 1 })
 	W.button(memoryRow, "Sync now", { variant = "ghost", order = 2, onClick = function() self.app:scheduleMemorySync(0); self.app:notice("Syncing docs and flow with the map…", "info") end })
 
-	local diag = W.card(page, { order = 5, gap = 6 })
+	local diag = W.card(page, { order = 7, gap = 6 })
 	W.text(diag, "Diagnostics", { font = Theme.font.semibold })
 	self.diagText = W.text(diag, "", { color = C.muted, textSize = Theme.size.sm, font = Theme.font.mono, order = 1 })
 end
@@ -7082,6 +7085,8 @@ function Settings:onConnected()
 	self.projectBox.Text = self.app.bridge.project
 	self.app:action(function() self:loadCLIs() end)
 	self.app:action(function() self:loadPermissions() end)
+	self.app:action(function() self:loadRules() end)
+	self.app:action(function() self:loadHooks() end)
 end
 
 local LEVEL_OPTIONS = { { "default", "Default" }, { "allow", "Allow" }, { "ask", "Ask" }, { "deny", "Deny" } }
@@ -7115,6 +7120,222 @@ function Settings:renderPermissions(result)
 			self.permRules = {}
 			for name, level in pairs(saved.rules or {}) do self.permRules[name] = level end
 		end, { order = 1 })
+	end
+end
+
+-- AI rules: the user's global rules (every place on this PC) and this place's Rojo folder, whose AGENTS.md the AI reads too.
+function Settings:buildRules(page, order)
+	local card = W.card(page, { order = order, gap = 8 })
+	self.rulesCard = card
+	W.text(card, "AI rules", { font = Theme.font.semibold })
+	W.text(card, "Global rules apply to the AI tab and the terminal CLIs in every place on this PC. This place's pinned docs (Docs tab, document.md) come after them and win when they conflict. Type /init in the AI tab to let the AI inspect this place and write its rules.",
+		{ color = C.muted, textSize = Theme.size.sm, order = 1 })
+	W.label(card, "Global rules (all places)").LayoutOrder = 2
+	self.globalRules = W.editor(card, { height = 130, mono = false, order = 3,
+		placeholder = "For example:\n- Reply in Indonesian.\n- Use --!strict, task.wait and task.spawn; never wait() or spawn().\n- Keep RemoteEvents in ReplicatedStorage.Remotes." })
+	self.rojoBox = W.field(card, "Rojo project folder (this place, this PC only)", { mono = true, order = 4, placeholder = "C:\\Users\\you\\Documents\\my-game (blank = none)" })
+	self.rulesStatus = W.text(card, "", { color = C.subtle, textSize = Theme.size.xs, order = 5 })
+	local row = W.row(card, 6, 28); row.LayoutOrder = 6
+	W.button(row, "Save rules", { variant = "secondary", order = 1, onClick = function() self.app:action(function()
+		local result = self.app:request("/ai/rules/save", { global = self.globalRules.Text, rojoFolder = self.rojoBox.Text })
+		self:renderRules(result)
+		self.app:notice("Rules saved. The AI uses them from the next message; open terminals get them in their context file.", "accent")
+	end) end })
+	W.button(row, "Reload", { variant = "ghost", order = 2, onClick = function() self.app:action(function() self:loadRules() end) end })
+end
+function Settings:loadRules() self:renderRules(self.app:request("/ai/rules")) end
+function Settings:renderRules(result)
+	self.globalRules.Text = result.global or ""
+	self.rojoBox.Text = result.rojoFolder or ""
+	local agents = result.agents
+	local lines = { string.format("Global rules: %d of %d characters, saved in %s", #(result.global or ""), result.limit or 20000, result.file or "global-rules.md") }
+	if agents == nil then
+		table.insert(lines, "No Rojo folder: set one if this place is built from a Rojo project, so its AGENTS.md is read too.")
+	elseif agents.found then
+		table.insert(lines, string.format("%s found in the Rojo folder (%s): given to the AI with the rules.", agents.file, W.formatBytes(agents.size or 0)))
+	else
+		table.insert(lines, "No AGENTS.md (or CLAUDE.md) in the Rojo folder yet.")
+	end
+	self.rulesStatus.Text = table.concat(lines, "\n")
+end
+-- /rules in the AI tab opens this page at the rules card.
+function Settings:focusRules()
+	self.app:action(function() self:loadRules() end)
+	task.defer(function()
+		local page = self.frame
+		local y = self.rulesCard.AbsolutePosition.Y - page.AbsolutePosition.Y + page.CanvasPosition.Y - 8
+		page.CanvasPosition = Vector2.new(0, math.max(0, y))
+		self.globalRules:CaptureFocus()
+	end)
+end
+
+-- Hooks: "when X, run Y" for this place. Kept on this PC by the bridge, never copied into the map.
+local HOOK_EVENTS = { { "before_tool", "Before a tool" }, { "after_change", "After a change" }, { "answer_done", "Answer done" } }
+local HOOK_ACTIONS = { { "luau", "Luau in Studio" }, { "command", "PC command" } }
+local EVENT_LABEL = { before_tool = "Before a tool", after_change = "After a change", answer_done = "Answer done" }
+local HOOK_EXAMPLES = {
+	before_tool = {
+		luau = { tools = "run_luau, roblox_execute_luau, propose_change, roblox_multi_edit", code = "-- Block changes to ServerStorage. hook.path is the target (if the tool names one), hook.args the tool's arguments.\nlocal code = tostring(hook.args.code or hook.args.source or \"\")\nif string.find(hook.path, \"^ServerStorage\") or string.find(code, \"ServerStorage\", 1, true) then\n\treturn false, \"ServerStorage is protected in this place: change it by hand.\"\nend" },
+		command = { tools = "", command = "node C:\\hooks\\guard.mjs" },
+	},
+	after_change = {
+		luau = { tools = "", code = "-- After the AI changed the place: list scripts that still use the old wait().\nlocal found = {}\nfor _, root in ipairs({ game:GetService(\"ServerScriptService\"), game:GetService(\"ReplicatedStorage\"), game:GetService(\"StarterPlayer\") }) do\n\tfor _, item in ipairs(root:GetDescendants()) do\n\t\tif item:IsA(\"LuaSourceContainer\") and string.find(item.Source, \"%f[%w_.:]wait%(\") then table.insert(found, item:GetFullName()) end\n\tend\nend\nif #found &gt; 0 then print(\"Use task.wait instead of wait() in: \" .. table.concat(found, \", \", 1, math.min(#found, 10))) end" },
+		command = { tools = "", command = "selene src" },
+	},
+	answer_done = {
+		luau = { tools = "", code = "-- When an answer is done: count unanchored parts in Workspace.\nlocal loose = 0\nfor _, item in ipairs(workspace:GetDescendants()) do\n\tif item:IsA(\"BasePart\") and not item.Anchored then loose += 1 end\nend\nif loose &gt; 0 then print(loose .. \" unanchored parts in Workspace\") end" },
+		command = { tools = "", command = "stylua --check src" },
+	},
+}
+
+function Settings:buildHooks(page, order)
+	self.hooks = {}
+	local card = W.card(page, { order = order, gap = 8 })
+	W.text(card, "Hooks (this place, this PC only)", { font = Theme.font.semibold })
+	W.text(card, "Run a check automatically: before a tool runs, after the AI changed the place, or when an answer is done. They work for the AI tab, pronesia ask and the terminal CLIs. Luau runs in Studio with a table named hook (event, tool, path, args); return false, \"reason\" in a Before-a-tool hook blocks the tool. A PC command gets the same data as JSON on stdin and PRONESIA_HOOK_* variables; exit code 2 blocks, with its error text as the reason. Its output goes back to the AI.",
+		{ color = C.muted, textSize = Theme.size.sm, order = 1 })
+	W.text(card, "Hooks are saved on this PC only and never copied into the map, so a map from someone else cannot run commands here. A PC command runs with your user rights: only add commands you trust.",
+		{ color = C.warn, textSize = Theme.size.xs, order = 2 })
+	self.hookCwd = W.text(card, "", { color = C.subtle, textSize = Theme.size.xs, font = Theme.font.mono, order = 3 })
+	self.hookList = W.box(card, { LayoutOrder = 4 }); W.list(self.hookList, false, 4)
+	local row = W.row(card, 6, 28); row.LayoutOrder = 5
+	W.button(row, "Add hook", { variant = "secondary", order = 1, onClick = function() self:editHook(nil) end })
+	W.button(row, "Reload", { variant = "ghost", order = 2, onClick = function() self.app:action(function() self:loadHooks() end) end })
+
+	-- One form, reused for adding and editing.
+	local form = W.box(card, { LayoutOrder = 6, Visible = false }); W.list(form, false, 8)
+	self.hookForm = form
+	W.divider(form, 0)
+	self.hookFormTitle = W.text(form, "New hook", { font = Theme.font.semibold, textSize = Theme.size.sm, order = 1 })
+	self.hookName = W.field(form, "Name", { order = 2, placeholder = "Protect ServerStorage" })
+	W.label(form, "When").LayoutOrder = 3
+	local eventRow = W.row(form, 6, 28); eventRow.LayoutOrder = 4
+	self.hookEvent = W.segmented(eventRow, HOOK_EVENTS, "before_tool", function() self:paintHookForm() end, { order = 1 })
+	W.label(form, "Run").LayoutOrder = 5
+	local actionRow = W.row(form, 6, 28); actionRow.LayoutOrder = 6
+	self.hookAction = W.segmented(actionRow, HOOK_ACTIONS, "luau", function() self:paintHookForm() end, { order = 1 })
+	W.button(actionRow, "Insert example", { variant = "ghost", order = 2, onClick = function() self:insertHookExample() end })
+	self.hookTools, self.hookToolsHolder = W.field(form, "Tools (blank = tools that change the place, * = every tool)", { mono = true, order = 7,
+		placeholder = "run_luau, propose_change, roblox_*" })
+	self.hookCode, self.hookCodeScroller = W.editor(form, { height = 160, order = 8,
+		placeholder = "-- Luau. hook.event, hook.tool, hook.path, hook.args\n-- return false, \"reason\" blocks the tool (Before a tool only)" })
+	self.hookCommand, self.hookCommandHolder = W.field(form, "Command (runs in the Rojo folder when set, else in this place's data folder)", { mono = true, order = 9,
+		placeholder = "selene src" })
+	self.hookTimeout = W.field(form, "Timeout in seconds (1-120; Luau hooks also stop after the 30 s Studio limit)", { mono = true, order = 10, text = "30" })
+	self.hookResult = W.text(form, "", { color = C.muted, textSize = Theme.size.xs, font = Theme.font.mono, order = 11 })
+	local formRow = W.row(form, 6, 28); formRow.LayoutOrder = 12
+	W.button(formRow, "Save hook", { variant = "primary", order = 1, onClick = function() self.app:action(function() self:saveHookForm() end) end })
+	W.button(formRow, "Test", { variant = "secondary", order = 2, onClick = function() self.app:action(function() self:testHook(self:hookFromForm()) end) end })
+	W.button(formRow, "Cancel", { variant = "ghost", order = 3, onClick = function() form.Visible = false; self.editingHook = nil end })
+end
+
+function Settings:paintHookForm()
+	local luau = self.hookAction.value == "luau"
+	self.hookCodeScroller.Visible = luau
+	self.hookCommandHolder.Visible = not luau
+	-- "Answer done" has no tool, so the tool filter does not apply.
+	self.hookToolsHolder.Visible = self.hookEvent.value ~= "answer_done"
+end
+
+function Settings:insertHookExample()
+	local example = HOOK_EXAMPLES[self.hookEvent.value][self.hookAction.value]
+	self.hookTools.Text = example.tools
+	if self.hookAction.value == "luau" then self.hookCode.Text = example.code else self.hookCommand.Text = example.command end
+	if self.hookName.Text == "" then self.hookName.Text = EVENT_LABEL[self.hookEvent.value] .. " check" end
+end
+
+function Settings:editHook(hook)
+	self.editingHook = hook
+	self.hookFormTitle.Text = if hook then "Edit hook" else "New hook"
+	self.hookName.Text = if hook then hook.name else ""
+	self.hookEvent.set(if hook then hook.event else "before_tool")
+	self.hookAction.set(if hook then hook.action else "luau")
+	self.hookTools.Text = if hook then hook.tools or "" else ""
+	self.hookCode.Text = if hook then hook.code or "" else ""
+	self.hookCommand.Text = if hook then hook.command or "" else ""
+	self.hookTimeout.Text = tostring(if hook then hook.timeout else 30)
+	self.hookResult.Text = ""
+	self:paintHookForm()
+	self.hookForm.Visible = true
+	self.hookName:CaptureFocus()
+end
+
+function Settings:hookFromForm()
+	local action = self.hookAction.value
+	return {
+		id = if self.editingHook then self.editingHook.id else nil,
+		name = self.hookName.Text, event = self.hookEvent.value, action = action, tools = self.hookTools.Text,
+		code = if action == "luau" then self.hookCode.Text else nil,
+		command = if action == "command" then self.hookCommand.Text else nil,
+		timeout = tonumber(self.hookTimeout.Text) or 30,
+		enabled = if self.editingHook then self.editingHook.enabled ~= false else true,
+	}
+end
+
+function Settings:saveHookForm()
+	local hook = self:hookFromForm()
+	local list = {}
+	local replaced = false
+	for _, existing in ipairs(self.hooks) do
+		if hook.id and existing.id == hook.id then table.insert(list, hook); replaced = true else table.insert(list, existing) end
+	end
+	if not replaced then table.insert(list, hook) end
+	self:saveHooks(list)
+	self.hookForm.Visible = false
+	self.editingHook = nil
+	self.app:notice("Hook saved: " .. (if hook.name ~= "" then hook.name else "new hook"), "accent")
+end
+
+function Settings:saveHooks(list)
+	local result = self.app:request("/hooks/save", { hooks = list })
+	self:renderHooks(result)
+end
+
+function Settings:testHook(hook)
+	self.hookResult.Text = "Testing…"
+	local ok, result = pcall(function() return self.app:request("/hooks/test", { hook = hook }) end)
+	if not ok then self.hookResult.Text = "Test failed: " .. string.gsub(tostring(result), "^[%w_%.%-]+:%d+: ", ""); return end
+	local head = if result.blocks then "Would block " .. result.tool .. ": " .. result.reason
+		elseif result.ok then string.format("OK in %d ms (sample tool %s)", result.ms or 0, result.tool or "?")
+		else "Failed (this never stops the AI, it only shows as a warning)"
+	self.hookResult.Text = head .. (if result.output and result.output ~= "" then "\n" .. string.sub(result.output, 1, 1200) else "\n(no output)")
+	self.hookResult.TextColor3 = if result.ok then C.muted else C.warn
+end
+
+function Settings:loadHooks() self:renderHooks(self.app:request("/hooks/list")) end
+function Settings:renderHooks(result)
+	self.hooks = result.hooks or {}
+	self.hookCwd.Text = "PC commands run in: " .. (result.cwd or "—")
+	for _, child in ipairs(self.hookList:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
+	if #self.hooks == 0 then
+		W.text(self.hookList, "No hooks yet.", { color = C.subtle, textSize = Theme.size.sm })
+		return
+	end
+	for index, hook in ipairs(self.hooks) do
+		local row = W.box(self.hookList, { Size = UDim2.new(1, 0, 0, 30), AutomaticSize = Enum.AutomaticSize.None, LayoutOrder = index })
+		local what = (EVENT_LABEL[hook.event] or hook.event) .. " · " .. (if hook.action == "luau" then "Luau" else "PC: " .. (hook.command or ""))
+			.. (if hook.event ~= "answer_done" then " · " .. (if hook.tools ~= "" then hook.tools else "tools that change the place") else "")
+		local label = W.text(row, hook.name .. "   " .. what, { textSize = Theme.size.xs, color = if hook.enabled then C.text else C.subtle, wrap = false,
+			truncate = Enum.TextTruncate.AtEnd, size = UDim2.new(1, -290, 1, 0), automatic = Enum.AutomaticSize.None })
+
+		local holder = W.box(row, { Position = UDim2.new(1, -284, 0, 0), Size = UDim2.new(0, 284, 1, 0), AutomaticSize = Enum.AutomaticSize.None })
+		W.list(holder, true, 4, Enum.HorizontalAlignment.Right)
+		W.segmented(holder, { { true, "On" }, { false, "Off" } }, hook.enabled ~= false, function(value)
+			local list = table.clone(self.hooks)
+			list[index] = table.clone(hook); list[index].enabled = value
+			local ok, err = pcall(function() self:saveHooks(list) end)
+			if not ok then self.app:notice("Could not save the hook: " .. tostring(err), "danger"); error(err, 0) end
+		end, { order = 1 })
+		W.button(holder, "Edit", { variant = "ghost", order = 2, height = 26, onClick = function() self:editHook(hook) end })
+		W.button(holder, "Test", { variant = "ghost", order = 3, height = 26, onClick = function()
+			self:editHook(hook); self:testHook(hook)
+		end })
+		W.confirmButton(holder, "Delete", function() self.app:action(function()
+			local list = {}
+			for _, other in ipairs(self.hooks) do if other.id ~= hook.id then table.insert(list, other) end end
+			self:saveHooks(list)
+			if self.editingHook and self.editingHook.id == hook.id then self.hookForm.Visible = false; self.editingHook = nil end
+		end) end, { order = 4, height = 26 })
 	end
 end
 
@@ -10712,6 +10933,13 @@ return function(AI)
 			self:renderChips()
 		elseif name == "help" then
 			self:showHelp()
+		elseif name == "init" then
+			-- The bridge writes the /init prompt (it knows the mode, the Rojo folder and whether document.md exists).
+			local result = self.app:request("/ai/command/expand", { text = raw, script = self:activeScript() or "" })
+			self:send(result.message)
+		elseif name == "rules" then
+			self.app:show("Settings")
+			self.app.pages.Settings:focusRules()
 		else
 			error("Unknown command " .. raw, 0)
 		end

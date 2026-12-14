@@ -14,11 +14,20 @@ import { TOOLS, callTool, SAVE_SKILL_RULE, cleanTasks } from './tools.mjs';
 import { shortDescription } from './skills.mjs';
 import { RobloxMCP, SCRIPT_READ_RANGE_RULE } from './robloxmcp.mjs';
 import { BUILD_RULES, withBuildKit } from './buildkit.mjs';
-import { projectMemory } from './memory.mjs';
+import { projectMemory, repoRules } from './memory.mjs';
+// Rule order: global (all places) → AGENTS.md of the Rojo repo → documents pinned in this place (strongest).
+export function memoryRules(memory) {
+  return [
+    memory.global ? `User's global rules (all places; a place's own rules win when they conflict):\n${memory.global}` : '',
+    memory.repo?.content ? `${memory.repo.file} from this place's Rojo project (${memory.repo.folder}); follow it for code style and structure:\n${memory.repo.content}` : '',
+    ...(memory.pinned || []).map(doc => `Project rules from ${doc.name} (always follow):\n${doc.content}`),
+  ].filter(Boolean);
+}
 import { AGENT_WORKFLOW, agentMemory } from './agent-context.mjs';
-import { MODES, preview, planAllowed } from './permissions.mjs';
+import { MODES, preview, planAllowed, gated } from './permissions.mjs';
+import { hookNotes } from './hooks.mjs';
 import { changeDiff, statLabel } from './diff.mjs';
-import { normalizePrompts, mergeCommands, expandCommand, BUILTIN_COMMANDS } from './commands.mjs';
+import { normalizePrompts, mergeCommands, expandCommand, parseSlash, initPrompt, BUILTIN_COMMANDS } from './commands.mjs';
 import { contextWindow, contextStatus, measureContext, AUTO_COMPACT_AT, turnCut, COMPACT_SYSTEM, compactRequest, applySummary, shortenCurrent,
   chatStats, branchMessages, chatMarkdown, exportName, searchChat, composeMentions, MAX_MENTIONS } from './context.mjs';
 
@@ -85,6 +94,12 @@ export class AI {
   commands(project) { return { builtin: BUILTIN_COMMANDS, prompts: mergeCommands(this.prompts(), this.projectPrompts(project)) }; }
   expand(project, { text: input, script, selection }) {
     text(input, 60000);
+    const slash = parseSlash(input);
+    if (slash?.name === 'init') {
+      const content = this.app.store.document(project);
+      const fresh = /^# ProNesiaCLI Project\s+## Architecture\s+Describe the systems/.test(content) && content.length < 600;
+      return { command: 'init', label: 'Init', scope: 'builtin', message: initPrompt({ focus: slash.args, mode: this.mode(), repo: repoRules(this.app, project), hasDocument: !fresh }) };
+    }
     return expandCommand(mergeCommands(this.prompts(), this.projectPrompts(project)), input,
       { script: typeof script === 'string' ? script.slice(0, 500) : '', selection: typeof selection === 'string' ? selection.slice(0, 4000) : '' });
   }
@@ -259,7 +274,8 @@ export class AI {
   }
 
   // Agent run
-  send(project, session, { chatId, message, provider: providerId, model, attachments = [], mentions = [] }) {
+  // options (pronesia ask only): headless { allow:Set, allowWrites }, forceMode, titlePrefix.
+  send(project, session, { chatId, message, provider: providerId, model, attachments = [], mentions = [] }, options = {}) {
     if (message == null) message = '';
     text(message, 60000);
     check(Array.isArray(attachments), 'Invalid attachments');
@@ -279,7 +295,7 @@ export class AI {
     const mention = composeMentions(mentions, { readDoc: name => this.app.store.readDoc(project, name), readSkill: name => this.app.skills.read(project, name) });
     if (!chat) {
       const title = message.trim() || composed?.attachments.map(a => a.name).join(', ') || mention.names.join(', ') || 'New chat';
-      chat = { id: id(), title: title.replace(/\s+/g, ' ').slice(0, 60), createdAt: new Date().toISOString(), messages: [] };
+      chat = { id: id(), title: `${options.titlePrefix || ''}${title.replace(/\s+/g, ' ')}`.slice(0, 60), createdAt: new Date().toISOString(), messages: [] };
     }
     chat.provider = providerId; chat.model = model;
     closeToolCalls(chat.messages);
@@ -301,7 +317,8 @@ export class AI {
       : mention.block ? { role: 'user', content: (message.trim() || 'Use the context below.') + mention.block, display: message, ...mentioned }
       : { role: 'user', content: message });
     this.store(project, chat);
-    const run = { id: id(), chatId: chat.id, project, session, status: 'running', events: [], seq: 0, abort: new AbortController() };
+    const run = { id: id(), chatId: chat.id, project, session, status: 'running', events: [], seq: 0, abort: new AbortController(),
+      ...(options.headless ? { headless: options.headless } : {}), ...(MODES.includes(options.forceMode) ? { forceMode: options.forceMode } : {}) };
     this.runs.set(run.id, run);
     for (const [key, old] of this.runs) if (this.runs.size > 50 && old.status !== 'running') this.runs.delete(key);
     void this.loop(run, chat, provider, model);
@@ -455,7 +472,7 @@ export class AI {
       'Diagrams: when the user asks for a flow, flowchart, alur, diagram, game loop, player journey, UI flow or state machine, call draw_flow — it draws on the Flow tab. Think it through like a professional game designer (clear start/end, decisions with Yes/No links, loops, lanes for Player/Client/Server, data tables). Do not write the diagram as text.',
       'Answer in the language the user writes in. Reply style (default): work silently, then report only the result in 1-3 short lines — what was made or changed and where (e.g. "Done: Model \'Jembatan\' in Workspace, 40 studs, wood planks."). No greeting, no restating the request, no plan, no step-by-step narration, no explanation of how it works, no code listing, no tips or follow-up offers. If something failed, say what failed and the one next step. Exception: a build from a reference image starts with the short analysis and the task list. Explain, teach or show code only when the user asks (e.g. "jelaskan", "kenapa", "bagaimana", "tunjukkan kodenya") or when the question itself is asking for an explanation.',
       `Project documents: ${docs.join(', ')} (read with read_doc when the task touches their topic).`,
-      ...projectMemory(this.app, project).pinned.map(doc => `Project rules from ${doc.name} (always follow):\n${doc.content}`),
+      ...memoryRules(projectMemory(this.app, project)),
       GUI_RULE,
       'Animation (walk, run, idle, attack, dance, emote, door/rig motions): read_skill("roblox-animation") once, anim_rig to get the joint names, then anim_build with real keyframes — it saves like the Animation Editor and opens in the Animate tab, where the user can play, tweak and publish.',
       mcpServers.length ? `Connected MCP servers: ${mcpServers.join(', ')} — their tools are named mcp_<server>_<tool>. Use them when the task involves that service.${mcpServers.some(s => s.startsWith('figma')) ? ' ' + FIGMA_RULE : ''}` : '',
@@ -470,7 +487,7 @@ export class AI {
   async loop(run, chat, provider, model) {
     const config = this.config().providers[provider.id] || {};
     const toolRun = { id: run.id, project: run.project, session: run.session, status: 'running' };
-    const mode = this.mode(); run.mode = mode;
+    const mode = run.forceMode || this.mode(); run.mode = mode;
     // Think and Max output are read again before every step: a change in the panel applies to the very next
     // request, even in the middle of an answer and in an existing chat.
     let noticed = '';
@@ -524,10 +541,18 @@ export class AI {
         if (!turn.toolCalls.length) break;
         for (const call of turn.toolCalls) {
           if (run.abort.signal.aborted) throw Object.assign(new Error('Stopped'), { name: 'AbortError' });
-          let content; let failed = false; let images = null; let approval = null;
+          let content; let failed = false; let images = null; let approval = null; let hookNote = '';
           try {
             // Izin per tool: Plan hanya membaca, aturan place/chat bisa mengizinkan, menanyakan atau menolak.
-            const level = this.app.permissions.level(run.project, mode, call.name, metaOf(call.name), chat);
+            let level = this.app.permissions.level(run.project, mode, call.name, metaOf(call.name), chat);
+            // pronesia ask (no panel, nobody to approve): tools that change the place are refused unless the command
+            // allowed them with --allow <tool> or --allow-writes. A place's Deny rule and Plan mode still win.
+            if (run.headless && level !== 'deny' && gated(call.name, metaOf(call.name)))
+              level = run.headless.allowWrites || run.headless.allow.has(call.name) ? 'allow' : 'headless';
+            if (level === 'headless') {
+              this.emit(run, { kind: 'tool', id: call.id, name: call.name, args: call.args, status: 'running' });
+              throw new Error(`${call.name} changes the place and this answer runs without the panel (pronesia ask), so it is not allowed unless the command was started with --allow ${call.name} or --allow-writes. Do not retry it; do what you can read-only and say which flag would allow it.`);
+            }
             if (level === 'deny') {
               this.emit(run, { kind: 'tool', id: call.id, name: call.name, args: call.args, status: 'running' });
               throw new Error(mode === 'plan'
@@ -544,6 +569,10 @@ export class AI {
             this.emit(run, { kind: 'tool', id: call.id, name: call.name, args: call.args, status: 'running' });
             if (call.args?._cutOff) throw new Error('Your tool call was cut off at the output limit, so it did not run. Split the work: build the main structure in one call, then add details in further calls on the same model (local m = Build.get("Name")).');
             if (call.args?._invalidJson) throw new Error('Tool arguments were not valid JSON');
+            const changing = gated(call.name, metaOf(call.name));
+            const before = await this.app.hooks.run(run.project, 'before_tool', { session: run.session, tool: call.name, args: call.args || {}, changing });
+            if (before.notes.length) hookNote = hookNotes(before.notes);
+            if (before.blocked) throw new Error(`Blocked by a hook of this place: ${before.reason}. Do not retry the same call; change the approach or tell the user.`);
             const result = await this.runTool(toolRun, mode, call.name, call.args || {});
             // Image results ({ text, images:[saved screenshots] }) only; any other object is sent as JSON.
             if (result && typeof result.text === 'string' && Array.isArray(result.images) && result.images.every(i => i?.id)) {
@@ -556,6 +585,15 @@ export class AI {
           // GUI documents must arrive whole to be edited; everything else is capped.
           const limit = ['ui_pull', 'ui_examples'].includes(call.name) ? 160000 : MAX_TOOL_RESULT;
           if (content.length > limit) content = content.slice(0, limit) + '\n…(truncated)';
+          // after_change hooks: only when the place really changed (a Review-mode proposal waits in the Changes tab).
+          if (!failed && gated(call.name, metaOf(call.name)) && !(call.name === 'propose_change' && mode !== 'direct')) {
+            const after = await this.app.hooks.run(run.project, 'after_change', { session: run.session, tool: call.name, args: call.args || {}, changing: true });
+            if (after.notes.length) hookNote = [hookNote, hookNotes(after.notes)].filter(Boolean).join('\n');
+          }
+          if (hookNote) {
+            content += `\n\nHooks of this place:\n${hookNote}`;
+            this.emit(run, { kind: 'notice', text: `Hook: ${hookNote.slice(0, 400)}` });
+          }
           const diff = !failed && call.name === 'propose_change' ? diffStats(call.args) : null;
           const summary = summarize(call, content, failed, mode, diff);
           // Task checklist: shown (and updated in place) in the chat; kept on the tool message for reopened chats.
@@ -569,6 +607,12 @@ export class AI {
         this.store(run.project, chat);
         if (step === this.maxSteps - 1) this.emit(run, { kind: 'notice', text: `Stopped after ${this.maxSteps} tool steps. Send "continue" to keep going.` });
       }
+      // answer_done hooks: their output is shown as a note under the answer; they never change it.
+      const answer = chat.messages.findLast(m => m.role === 'assistant')?.content || '';
+      try {
+        const done = await this.app.hooks.run(run.project, 'answer_done', { session: run.session, answer, chatId: chat.id, changing: false });
+        if (done.notes.length) this.emit(run, { kind: 'notice', text: `Hook: ${hookNotes(done.notes).slice(0, 1500)}` });
+      } catch { /* a hook never fails the answer */ }
       run.status = 'completed';
       // Token use of the whole answer (all tool steps), kept on the last reply so reopened chats show it too.
       const last = chat.messages.findLast(m => m.role === 'assistant');
