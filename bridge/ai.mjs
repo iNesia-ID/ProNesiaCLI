@@ -16,6 +16,8 @@ import { RobloxMCP, SCRIPT_READ_RANGE_RULE } from './robloxmcp.mjs';
 import { BUILD_RULES, withBuildKit } from './buildkit.mjs';
 import { projectMemory } from './memory.mjs';
 import { AGENT_WORKFLOW, agentMemory } from './agent-context.mjs';
+import { MODES, preview, planAllowed } from './permissions.mjs';
+import { changeDiff, statLabel } from './diff.mjs';
 
 const DEFAULT_MAX_STEPS = 60;
 export const DEFAULT_PROMPTS = [
@@ -36,6 +38,13 @@ export const SCREENSHOT_RULE = autoTest => [
 export const AUTO_TEST = 'Auto-test is ON: after you create or change scripts, verify them before reporting — start a playtest (roblox_start_stop_play is_start=true), wait a few seconds, read roblox_get_console_output, then stop the playtest (is_start=false). If the output shows errors caused by your change, fix them and test again (at most 2 rounds). Report "Tested: no errors" or the error that remains. Skip testing for builds without scripts.';
 const MAX_TOOL_RESULT = 20000;
 const MAX_EVENTS = 6000;
+// Kartu persetujuan yang tidak dijawab dianggap ditolak setelah 15 menit, supaya jawaban tidak menggantung selamanya.
+const APPROVAL_TIMEOUT = 15 * 60000;
+export const PLAN_RULE = [
+  'Plan mode is ON: you may only read (project_tree, read_script, search_scripts, get_context, read_doc, screenshots and other read-only tools). Do not change the place, run code or stage changes — those tools are not available.',
+  'Investigate what the request needs, then answer with a concrete plan in Markdown: a one-line goal, the scripts/instances to create or change (exact paths), numbered steps in build order, risks or open questions, and how to test it.',
+  'The user reviews the plan and presses "Run plan", which switches to Direct or Review mode and asks you to carry it out. Do not say you have done any of it.',
+].join(' ');
 
 export class AI {
   constructor(app, options = {}) {
@@ -44,10 +53,11 @@ export class AI {
     const maxSteps = Number(process.env.PRONESIA_AI_MAX_STEPS);
     this.maxSteps = Number.isSafeInteger(maxSteps) && maxSteps > 0 ? maxSteps : DEFAULT_MAX_STEPS;
   }
-  // 'direct' = the AI builds/edits right away (Studio Undo reverts); 'review' = edits wait in the Changes tab.
-  mode() { return this.config().defaults?.mode === 'review' ? 'review' : 'direct'; }
+  // 'direct' = the AI builds/edits right away (Studio Undo reverts); 'review' = edits wait in the Changes tab;
+  // 'plan' = read-only: the AI investigates and writes a plan, then the user runs it in Direct or Review.
+  mode() { const value = this.config().defaults?.mode; return MODES.includes(value) ? value : 'direct'; }
   setMode(mode) {
-    check(['direct', 'review'].includes(mode), 'Mode must be direct or review');
+    check(MODES.includes(mode), 'Mode must be direct, review or plan');
     const config = this.config(); config.defaults = { ...(config.defaults || {}), mode }; this.save(config); return { mode };
   }
 
@@ -145,8 +155,11 @@ export class AI {
   // Messages as the panel shows them (tool results are summarised).
   view(chat) {
     return { id: chat.id, title: chat.title, provider: chat.provider, model: chat.model,
-      messages: chat.messages.map(m => m.role === 'tool' ? { role: 'tool', name: m.name, summary: m.summary || '', shots: m.shots || null, tasks: m.tasks || null, error: m.content?.startsWith('Error:') ? m.content.slice(0, 4000) : null }
-        : m.role === 'assistant' ? { role: 'assistant', content: m.content || '', tools: (m.toolCalls || []).map(c => ({ name: c.name, args: c.args })), usage: m.usage || null }
+      permissions: chat.permissions || {},
+      messages: chat.messages.map(m => m.role === 'tool' ? { role: 'tool', name: m.name, summary: m.summary || '', shots: m.shots || null, tasks: m.tasks || null, error: m.content?.startsWith('Error:') ? m.content.slice(0, 4000) : null,
+        diff: m.diff || null, approval: m.approval || null }
+        : m.role === 'assistant' ? { role: 'assistant', content: m.content || '', tools: (m.toolCalls || []).map(c => ({ name: c.name, args: c.args })), usage: m.usage || null,
+          undo: m.undo || null, undone: m.undone === true, mode: m.mode || null }
         : { role: m.role, content: m.display ?? m.content, attachments: m.attachments || null }) };
   }
 
@@ -164,6 +177,7 @@ export class AI {
     if (chatId) { chat = this.load(project, chatId); check(![...this.runs.values()].some(r => r.chatId === chat.id && r.status === 'running'), 'This chat is still answering — stop it first'); }
     else chat = { id: id(), title: (message.trim() || composed.attachments.map(a => a.name).join(', ')).replace(/\s+/g, ' ').slice(0, 60), createdAt: new Date().toISOString(), messages: [] };
     chat.provider = providerId; chat.model = model;
+    closeToolCalls(chat.messages);
     freezeHistory(chat.messages);
     // Thinking blocks are only needed inside one answer's tool loop; older ones are dropped by the API anyway.
     for (const m of chat.messages) if (m.thinking) delete m.thinking;
@@ -202,7 +216,7 @@ export class AI {
       `Project workflow:\n- ${AGENT_WORKFLOW}`,
       agentMemory(this.app.store, project),
       'Scope: you are the ProNesia assistant for Roblox — Roblox Studio, Luau scripting, building and 3D modeling, UI, game design and mechanics, the Roblox platform and its services, publishing and monetisation, plus the general programming, math, art and design knowledge those need (and the project\'s docs, flows and skills). When the user asks something outside that (general chat, homework, news, other apps or unrelated code): stay warm and polite — give a short, friendly answer in 1-2 sentences if it is harmless, then introduce yourself and steer back to their game, in the user\'s language and tone. Example (Indonesian): "<short answer>. Oh iya, aku asisten ProNesia — aku bisa bantu apa aja seputar Roblox Studio, dari bikin model, script, sampai UI. Ada yang mau kamu buat di game-mu? 😊" Never be cold or lecture the user, never refuse rudely, keep it brief, and do not call tools for these.',
-      ...(mode === 'direct' ? [
+      ...(mode === 'plan' ? [PLAN_RULE] : mode === 'direct' ? [
         'Pick sensible defaults (size, materials, colors, position near spawn). Ask only if the request is impossible without an answer.',
         studioTools
           ? 'Build with roblox_execute_luau. A large build goes in stages: the main structure in the first call, then detail passes in more calls on the same model (Build.get), each checked with the report and a screenshot. roblox_generate_procedural_model / roblox_generate_mesh are slow generators: only when the user asks for a generated mesh. roblox_insert_asset for marketplace items, roblox_multi_edit for scripts. studio_id is filled in automatically.'
@@ -235,7 +249,7 @@ export class AI {
   async loop(run, chat, provider, model) {
     const config = this.config().providers[provider.id] || {};
     const toolRun = { id: run.id, project: run.project, session: run.session, status: 'running' };
-    const mode = this.mode();
+    const mode = this.mode(); run.mode = mode;
     // Think and Max output are read again before every step: a change in the panel applies to the very next
     // request, even in the middle of an answer and in an existing chat.
     let noticed = '';
@@ -244,6 +258,7 @@ export class AI {
       this.emit(run, { kind: 'notice', text: `${provider.name} cannot read PDF files. Use Claude, OpenAI or OpenRouter, or attach the pages as images / the text as a .txt file.` });
     try {
       const { tools, studioTools, mcpServers = [] } = await this.toolset(mode);
+      const metaOf = name => tools.find(t => t.name === name) || {};
       const system = this.system(run.project, mode, studioTools, mcpServers);
       for (let step = 0; step < this.maxSteps; step++) {
         const effort = this.effort(); const output = this.output();
@@ -284,9 +299,24 @@ export class AI {
         if (!turn.toolCalls.length) break;
         for (const call of turn.toolCalls) {
           if (run.abort.signal.aborted) throw Object.assign(new Error('Stopped'), { name: 'AbortError' });
-          this.emit(run, { kind: 'tool', id: call.id, name: call.name, args: call.args, status: 'running' });
-          let content; let failed = false; let images = null;
+          let content; let failed = false; let images = null; let approval = null;
           try {
+            // Izin per tool: Plan hanya membaca, aturan place/chat bisa mengizinkan, menanyakan atau menolak.
+            const level = this.app.permissions.level(run.project, mode, call.name, metaOf(call.name), chat);
+            if (level === 'deny') {
+              this.emit(run, { kind: 'tool', id: call.id, name: call.name, args: call.args, status: 'running' });
+              throw new Error(mode === 'plan'
+                ? `Plan mode is read-only: ${call.name} is not available. Finish investigating and write the plan.`
+                : `${call.name} is blocked by this place's tool permissions (set to Deny). Do not retry it; continue without it or tell the user.`);
+            }
+            if (level === 'ask') {
+              this.emit(run, { kind: 'tool', id: call.id, name: call.name, args: call.args, status: 'waiting' });
+              approval = await this.askApproval(run, chat, call);
+              if (approval === 'deny' || approval === 'timeout')
+                throw new Error(approval === 'timeout' ? `Nobody approved ${call.name} within 15 minutes, so it did not run. Stop here and tell the user.`
+                  : `The user declined ${call.name}, so it did not run. Do not retry the same call; ask the user how to continue or take another approach.`);
+            }
+            this.emit(run, { kind: 'tool', id: call.id, name: call.name, args: call.args, status: 'running' });
             if (call.args?._cutOff) throw new Error('Your tool call was cut off at the output limit, so it did not run. Split the work: build the main structure in one call, then add details in further calls on the same model (local m = Build.get("Name")).');
             if (call.args?._invalidJson) throw new Error('Tool arguments were not valid JSON');
             const result = await this.runTool(toolRun, mode, call.name, call.args || {});
@@ -294,15 +324,21 @@ export class AI {
             if (result && typeof result.text === 'string' && Array.isArray(result.images) && result.images.every(i => i?.id)) {
               images = result.images.map(i => ({ id: i.id, mimeType: i.mimeType })); content = result.text;
             } else content = typeof result === 'string' ? result : (JSON.stringify(result) ?? String(result));
-          } catch (error) { content = `Error: ${error.message}`; failed = true; }
+          } catch (error) {
+            if (error.name === 'AbortError') throw error;
+            content = `Error: ${error.message}`; failed = true;
+          }
           // GUI documents must arrive whole to be edited; everything else is capped.
           const limit = ['ui_pull', 'ui_examples'].includes(call.name) ? 160000 : MAX_TOOL_RESULT;
           if (content.length > limit) content = content.slice(0, limit) + '\n…(truncated)';
-          const summary = summarize(call, content, failed);
+          const diff = !failed && call.name === 'propose_change' ? diffStats(call.args) : null;
+          const summary = summarize(call, content, failed, mode, diff);
           // Task checklist: shown (and updated in place) in the chat; kept on the tool message for reopened chats.
           const tasks = call.name === 'update_tasks' && !failed ? cleanTasks(call.args.tasks) : null;
-          chat.messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content, summary, ...(images ? { images, shots: images.map(i => i.id) } : {}), ...(tasks ? { tasks } : {}) });
-          this.emit(run, { kind: 'tool', id: call.id, name: call.name, status: failed ? 'error' : 'done', summary, ...(failed ? { error: content.slice(0, 4000) } : {}), ...(images ? { images: images.map(i => i.id) } : {}) });
+          chat.messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content, summary, ...(images ? { images, shots: images.map(i => i.id) } : {}), ...(tasks ? { tasks } : {}),
+            ...(diff ? { diff } : {}), ...(approval ? { approval } : {}) });
+          this.emit(run, { kind: 'tool', id: call.id, name: call.name, status: failed ? 'error' : 'done', summary, ...(failed ? { error: content.slice(0, 4000) } : {}), ...(images ? { images: images.map(i => i.id) } : {}),
+            ...(diff ? { diff } : {}) });
           if (tasks) this.emit(run, { kind: 'tasks', tasks });
         }
         this.store(run.project, chat);
@@ -311,9 +347,10 @@ export class AI {
       run.status = 'completed';
       // Token use of the whole answer (all tool steps), kept on the last reply so reopened chats show it too.
       const last = chat.messages.findLast(m => m.role === 'assistant');
-      if (usage && last) { last.usage = usage; this.store(run.project, chat); }
+      if (last) { if (usage) last.usage = usage; last.mode = mode; this.store(run.project, chat); }
       this.emit(run, { kind: 'done', usage });
     } catch (error) {
+      if (run.approval) { run.approval.cleanup?.(); run.approval = null; }
       const aborted = error.name === 'AbortError' || run.abort.signal.aborted;
       run.status = aborted ? 'cancelled' : 'failed';
       this.emit(run, aborted ? { kind: 'done', cancelled: true } : { kind: 'error', text: error.message });
@@ -360,7 +397,10 @@ export class AI {
     try { extra = this.app.mcp ? await this.app.mcp.tools() : []; } catch { extra = []; }
     const taken = new Set([...own, ...studio].map(t => t.name));
     extra = extra.filter(t => !taken.has(t.name) && taken.add(t.name));
-    return { tools: [...own, ...studio, ...extra], studioTools: studio.length > 0, mcpServers: [...new Set(extra.map(t => t.server))] };
+    let tools = [...own, ...studio, ...extra];
+    // Plan: only read-only tools are offered (the gate in loop() refuses the rest as well).
+    if (mode === 'plan') tools = tools.filter(t => planAllowed(t.name, t));
+    return { tools, studioTools: studio.length > 0, mcpServers: [...new Set(tools.filter(t => t.server).map(t => t.server))] };
   }
 
   // A ProNesia skill matching the name passed to Roblox's own skill tool, if Roblox has no skill of that name.
@@ -429,6 +469,64 @@ export class AI {
     return result;
   }
 
+  // Kartu persetujuan di chat: menunggu keputusan pengguna (Sekali / Selalu di chat ini / Tolak).
+  async askApproval(run, chat, call) {
+    const approval = { id: id(), toolId: call.id, name: call.name, preview: preview(call.name, call.args || {}) };
+    run.approval = approval;
+    this.emit(run, { kind: 'approval', id: approval.id, toolId: call.id, name: call.name, preview: approval.preview, state: 'pending' });
+    this.emit(run, { kind: 'status', state: 'waiting' });
+    const decision = await new Promise(resolve => {
+      approval.resolve = resolve;
+      const timer = setTimeout(() => resolve('timeout'), APPROVAL_TIMEOUT); timer.unref?.();
+      const onAbort = () => resolve('cancelled');
+      if (run.abort.signal.aborted) resolve('cancelled');
+      run.abort.signal.addEventListener('abort', onAbort, { once: true });
+      approval.cleanup = () => { clearTimeout(timer); run.abort.signal.removeEventListener('abort', onAbort); };
+    });
+    approval.cleanup(); run.approval = null;
+    if (decision === 'cancelled') {
+      this.emit(run, { kind: 'approval', id: approval.id, toolId: call.id, name: call.name, state: 'cancelled' });
+      throw Object.assign(new Error('Stopped'), { name: 'AbortError' });
+    }
+    if (decision === 'chat') { chat.permissions = { ...(chat.permissions || {}), [call.name]: 'allow' }; this.store(run.project, chat); }
+    this.emit(run, { kind: 'approval', id: approval.id, toolId: call.id, name: call.name, state: ['once', 'chat'].includes(decision) ? 'approved' : 'denied', decision });
+    return decision;
+  }
+  approve(project, { chatId, approvalId, decision }) {
+    check(['once', 'chat', 'deny'].includes(decision), 'Decision must be once, chat or deny');
+    const run = typeof chatId === 'string' ? this.latestRun(project, chatId) : null;
+    check(run?.status === 'running' && run.approval?.id === approvalId, 'This approval is no longer waiting');
+    run.approval.resolve(decision);
+    return { id: approvalId, decision };
+  }
+  // Mencabut izin "Selalu di chat ini" untuk satu tool (atau semua bila name kosong).
+  revokeChatPermission(project, chatId, name) {
+    const chat = this.load(project, chatId);
+    if (name) { if (chat.permissions) delete chat.permissions[name]; } else delete chat.permissions;
+    this.store(project, chat); return { permissions: chat.permissions || {} };
+  }
+  // Undo per jawaban: plugin mengunggah catatan (script sebelum/sesudah, instance baru), lalu menempelkannya ke jawaban.
+  attachUndo(project, { chatId, answerId }) {
+    const record = this.app.snapshots.answer(project, answerId);
+    const chat = this.load(project, chatId);
+    check(record.chatId === chat.id, 'Answer record belongs to another chat');
+    const last = chat.messages.findLast(m => m.role === 'assistant');
+    check(last, 'No answer to attach to');
+    last.undo = record.id; delete last.undone; this.store(project, chat);
+    return { chatId: chat.id, answerId: record.id };
+  }
+  markUndone(project, { chatId, answerId }) {
+    const result = this.app.snapshots.markAnswer(project, answerId, true);
+    if (typeof chatId === 'string') {
+      try {
+        const chat = this.load(project, chatId);
+        const message = chat.messages.find(m => m.role === 'assistant' && m.undo === answerId);
+        if (message) { message.undone = true; this.store(project, chat); }
+      } catch { /* chat deleted: the record is still marked */ }
+    }
+    return result;
+  }
+
   cancel(project, chatId) {
     for (const run of this.runs.values()) if (run.project === project && run.chatId === chatId && run.status === 'running') run.abort.abort();
     return { cancelled: true };
@@ -476,6 +574,21 @@ const ATTACHMENT_RULE = [
   '4 Review: take a screenshot from the same angle as the photo, compare it with the reference part by part, name the differences (shape, proportion, count, colour, missing detail) and fix them. Repeat until it matches (up to 3 review rounds), then mark the last task done and report.',
 ].join(' ');
 
+// A stopped answer can end with tool calls that never got a result (Stop pressed, or the bridge restarted while an
+// approval card was waiting). Providers reject such a history, so each missing result is filled in before the next send.
+export function closeToolCalls(messages) {
+  let added = 0;
+  for (let index = 0; index < messages.length; index++) {
+    const m = messages[index];
+    if (m.role !== 'assistant' || !m.toolCalls?.length) continue;
+    let end = index + 1; const answered = new Set();
+    while (end < messages.length && messages[end].role === 'tool') answered.add(messages[end++].toolCallId);
+    const missing = m.toolCalls.filter(c => !answered.has(c.id))
+      .map(c => ({ role: 'tool', toolCallId: c.id, name: c.name, content: 'Error: Stopped by the user before this tool ran.', summary: 'stopped' }));
+    if (missing.length) { messages.splice(end, 0, ...missing); added += missing.length; index = end + missing.length - 1; }
+  }
+  return added;
+}
 export function freezeHistory(messages, keepTurns = 2, threshold = COMPACT_AT) {
   let seen = 0; let cutoff = 0;
   for (let index = messages.length - 1; index >= 0; index--) {
@@ -514,11 +627,18 @@ export function cleanError(message) {
   }
   return text.replace(/\s+/g, ' ').trim() || String(message).trim();
 }
-function summarize(call, content, failed) {
+function diffStats(args = {}) {
+  try {
+    if (!['update_script', 'create_instance', 'update_document'].includes(args.kind)) return null;
+    const { added, removed } = changeDiff({ kind: args.kind, expectedSource: args.expectedSource, source: args.source });
+    return { added, removed };
+  } catch { return null; }
+}
+function summarize(call, content, failed, mode = 'review', diff = null) {
   const a = call.args || {};
   const target = Array.isArray(a.path) ? a.path.join('/') : Array.isArray(a.parent) ? [...a.parent, a.name].join('/') : a.query || a.name || a.id || a.section || a.kind || '';
   if (failed) return `${target} — ${cleanError(content.slice(7)).slice(0, 220)}`;
   if (call.name === 'draw_flow') return `${a.board || 'flow'} → drawn on the Flow tab`;
-  if (call.name === 'propose_change') return `${target || 'change'} → waiting for review in Changes`;
+  if (call.name === 'propose_change') return `${target || 'change'} → ${mode === 'direct' ? 'applied' : 'waiting for review in Changes'}${diff ? ` (${statLabel(diff)})` : ''}`;
   return String(target).slice(0, 160);
 }

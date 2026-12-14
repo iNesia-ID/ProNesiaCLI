@@ -27,6 +27,8 @@ import { TOOLS, callTool } from './tools.mjs';
 import { Terminals, refreshContext, writeNativeSkills } from './terminal.mjs';
 import { AI } from './ai.mjs';
 import { Plugins } from './plugins.mjs';
+import { Permissions, gated } from './permissions.mjs';
+import { changeDiff } from './diff.mjs';
 
 // A Studio window counts as connected while it has synced within this window.
 export const LEASE_MS = 45000;
@@ -38,6 +40,8 @@ export class App {
   constructor(root, options = {}) {
     this.store = new Store(root); this.skills = new Skills(this.store); this.snapshots = new Snapshots(this.store); this.screens = new Screens(this.store); this.attachments = new Attachments(this.store, this.screens); this.mcp = new McpHub(this, options.mcp || {});
     this.plugins = new Plugins(this);
+    this.permissions = new Permissions(this.store);
+    this.proposalsLoaded = new Set(); // projects whose saved proposals were read from disk after a bridge start
     this.sessions = new Map(); this.runs = new Map(); this.tokens = new Map();
     this.commands = new Map(); this.proposals = new Map();
     this.commandOwner = new AsyncLocalStorage(); // id of the CLI run whose MCP call queued a Studio command
@@ -61,9 +65,39 @@ export class App {
       this.terminals.closeSession(project, previous.id);
       for (const run of this.runs.values()) if (run.project === project && run.status === 'running') this.cancel(run.id);
       for (const p of this.proposals.values()) if (p.project === project && p.status === 'pending') p.status = 'expired';
+      this.saveProposals(project);
     }
+    this.loadProposals(project, session);
     this.sessions.set(project, { id: session, seen: Date.now(), label: text(label || project, 300), polling: 0 });
     return this.connected(project);
+  }
+  // Usulan perubahan disimpan di proposals.json per place, jadi tab Changes tetap berisi setelah bridge dimulai ulang.
+  // Usulan yang masih pending kembali hanya untuk jendela Studio yang sama (id sesi plugin tidak berubah selama plugin
+  // tetap terbuka); dari sesi lain usulan itu kedaluwarsa, sama seperti saat jendela lain mengambil alih place.
+  proposalsFile(project) { return path.join(this.store.project(project), 'proposals.json'); }
+  loadProposals(project, session) {
+    if (this.proposalsLoaded.has(project)) return;
+    this.proposalsLoaded.add(project);
+    let saved = [];
+    try { saved = JSON.parse(fs.readFileSync(this.proposalsFile(project), 'utf8')).proposals || []; } catch { return; }
+    let changed = false;
+    for (const p of saved) {
+      if (!p || typeof p.id !== 'string' || this.proposals.has(p.id)) continue;
+      p.project = project;
+      if (p.status === 'applying') { p.status = 'unknown'; p.result = 'The bridge restarted while this change was being applied. Check the script in Studio.'; changed = true; }
+      if (p.status === 'pending' && p.session !== session) { p.status = 'expired'; changed = true; }
+      this.proposals.set(p.id, p);
+    }
+    if (changed) this.saveProposals(project);
+  }
+  saveProposals(project) {
+    const rows = [...this.proposals.values()].filter(p => p.project === project);
+    // Semua yang pending ditambah 100 keputusan terakhir; sisanya hanya ada di jurnal dan folder backups.
+    const pending = rows.filter(p => ['pending', 'applying'].includes(p.status));
+    const decided = rows.filter(p => !['pending', 'applying'].includes(p.status)).slice(-100);
+    for (const p of rows) if (!pending.includes(p) && !decided.includes(p)) this.proposals.delete(p.id);
+    try { atomic(this.proposalsFile(project), JSON.stringify({ proposals: [...decided, ...pending] })); }
+    catch { /* best effort: proposals still work in memory */ }
   }
   connected(project) {
     this.store.document(project);
@@ -263,7 +297,7 @@ export class App {
     if (run.status !== 'running') return;
     run.status = 'cancelled';
     for (const [token, owner] of this.tokens) if (owner === run) this.tokens.delete(token);
-    for (const p of this.proposals.values()) if (p.run === key && p.status === 'pending') p.status = 'rejected';
+    for (const p of this.proposals.values()) if (p.run === key && p.status === 'pending') { p.status = 'rejected'; this.saveProposals(p.project); }
     // Only commands this run queued; the AI chat tab and custom plugins share the project and keep theirs.
     for (const [commandId, c] of this.commands) if (c.owner === key && c.name !== 'apply_change') {
       clearTimeout(c.timer); this.commands.delete(commandId); c.reject(new Error('Task cancelled'));
@@ -282,7 +316,7 @@ export class App {
     check(p?.project === project && p.session === session && p.status === 'pending', 'Proposal is not pending in this session');
     check(['apply', 'reject'].includes(decision), 'Invalid decision');
     if (decision === 'reject') {
-      p.status = 'rejected'; this.store.journal(project, { kind: 'change', proposalId: key, summary: p.reason, status: p.status }); this.wake(true);
+      p.status = 'rejected'; this.saveProposals(project); this.store.journal(project, { kind: 'change', proposalId: key, summary: p.reason, status: p.status }); this.wake(true);
     } else {
       // Durable review record includes original/proposed source for recovery.
       atomic(path.join(this.store.project(project), 'backups', `${key}.json`), JSON.stringify(p, null, 2));
@@ -299,21 +333,28 @@ export class App {
             p.status = 'applied'; p.result = 'Saved locally. Backup is in the project backups folder.';
           } catch (error) { p.status = 'failed'; p.result = error.message; }
         }
+        this.saveProposals(project);
         this.store.journal(project, { kind: 'change', proposalId: key, summary: p.reason, status: p.status, path: p.path });
         this.wake(true); return { id: key, status: p.status };
       }
-      p.status = 'applying'; this.wake(true);
+      p.status = 'applying'; this.saveProposals(project); this.wake(true);
       void this.command(project, session, 'apply_change', p, key).then(result => {
-        p.status = 'applied'; p.result = result;
+        p.status = 'applied'; p.result = result; this.saveProposals(project);
         this.store.journal(project, { kind: 'change', proposalId: key, summary: p.reason, status: 'applied', path: p.path || [...p.parent, p.name] });
         this.wake(true);
       }).catch(error => {
-        p.status = error.message.includes('timed out') ? 'unknown' : 'failed'; p.result = error.message;
+        p.status = error.message.includes('timed out') ? 'unknown' : 'failed'; p.result = error.message; this.saveProposals(project);
         this.store.journal(project, { kind: 'change', proposalId: key, summary: p.reason, status: p.status, error: error.message });
         this.wake(true);
       });
     }
     return { id: key, status: p.status };
+  }
+  // Tool yang diberi gerbang izin dan aturan place-nya, untuk layar Izin tool di tab AI.
+  async permissionView(project) {
+    const { tools } = await this.ai.toolset('direct');
+    const names = tools.filter(t => gated(t.name, t)).map(t => ({ name: t.name, server: t.server || null }));
+    return { rules: this.permissions.rules(project), tools: names, mode: this.ai.mode() };
   }
   async route(req, body, url) {
     const token = (req.headers.authorization || '').replace(/^Bearer /, '');
@@ -324,6 +365,9 @@ export class App {
       check(body.method === 'tools/call', 'Unknown MCP method');
       try {
         const name = body.params?.name;
+        // CLI luar tidak punya kartu persetujuan: aturan Tolak (Deny) di Izin tool tetap berlaku, Tanya diperlakukan Izinkan.
+        if (typeof name === 'string' && gated(name) && this.permissions?.rules(run.project)[name] === 'deny')
+          return { isError: true, content: [{ type: 'text', text: `${name} is blocked by this place's tool permissions (Deny) in ProNesiaCLI. Do not retry it.` }] };
         if (typeof name === 'string' && name.startsWith('mcp_')) {
           const tool = (await this.mcp.tools()).find(t => t.name === name);
           check(tool, 'MCP tool unavailable or connector disabled');
@@ -402,10 +446,14 @@ export class App {
     }
     if (route === '/run/cancel') { check(this.runs.get(body.id)?.project === project, 'Run not found'); this.cancel(body.id); return { cancelled: true }; }
     if (route === '/changes') return { proposals: [...this.proposals.values()].filter(p => p.project === project && p.session === session).map(p => {
-      const { source, expectedSource, ...summary } = p; return summary;
+      const { source, expectedSource, stats: cached, ...summary } = p;
+      // Ringkasan +baris -baris untuk daftar; dihitung sekali per usulan.
+      if (!cached && p.kind) { try { const d = changeDiff(p); p.stats = { added: d.added, removed: d.removed }; } catch { p.stats = null; } }
+      return { ...summary, stats: p.stats || null };
     }), history: this.store.history(project) };
     if (route === '/changes/detail') {
-      const p = this.proposals.get(body.id); check(p?.project === project && p.session === session, 'Proposal not found'); return p;
+      const p = this.proposals.get(body.id); check(p?.project === project && p.session === session, 'Proposal not found');
+      return { ...p, diff: changeDiff(p) };
     }
     if (route === '/changes/decide') return this.decide(project, session, body.id, body.decision);
     if (route === '/flow/boards') return { boards: listBoards(this.store, project), templates: TEMPLATES.map(t => ({ id: t.id, name: t.name })) };
@@ -498,6 +546,22 @@ export class App {
     if (route === '/ai/send') return this.ai.send(project, session, body);
     if (route === '/ai/cancel') return this.ai.cancel(project, body.chatId);
     if (route === '/ai/events') return this.ai.events(project, body);
+    if (route === '/ai/approve') return this.ai.approve(project, body);
+    if (route === '/ai/permissions') return this.permissionView(project);
+    if (route === '/ai/permissions/save') { this.permissions.save(project, body.rules); return this.permissionView(project); }
+    if (route === '/ai/chat/permissions/revoke') return this.ai.revokeChatPermission(project, body.chatId, body.name);
+    if (route === '/ai/undo/chunk') return this.snapshots.chunk(project, body);
+    if (route === '/ai/undo/commit') {
+      const { answer } = this.snapshots.commitAnswer(project, body);
+      this.ai.attachUndo(project, { chatId: body.chatId, answerId: answer.id });
+      return { answer };
+    }
+    if (route === '/ai/undo/get') return this.snapshots.getAnswer(project, body);
+    if (route === '/ai/undo/done') {
+      const result = this.ai.markUndone(project, body);
+      this.store.journal(project, { kind: 'undo', summary: `Undid an AI answer (${body.answerId})` });
+      return result;
+    }
     if (route === '/skills/preview') return this.skills.preview(project, body.source, body.existingId);
     if (route === '/skills/install') return this.skills.install(project, body.previewId);
     if (route === '/skills/toggle') { this.skills.toggle(project, safeId(body.id), body.enabled); refreshContext(this, project); return { saved: true }; }

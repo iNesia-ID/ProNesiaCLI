@@ -236,7 +236,7 @@ export async function callTool(app, run, name, args = {}) {
     const validated = validateChange(args);
     const change = { ...validated, project, session: run.session, run: run.id };
     check([...app.proposals.values()].filter(p => p.project === project && p.status === 'pending').length < 100, 'Too many pending changes');
-    app.proposals.set(change.id, change);
+    app.proposals.set(change.id, change); app.saveProposals?.(project);
     app.store.journal(project, { kind: 'proposal', proposalId: change.id, summary: change.reason, status: 'pending' });
     app.wake(true);
     return { id: change.id, status: 'pending', message: 'User must apply this change in the Changes tab. Continue other analysis; do not poll repeatedly or claim it is applied.' };
