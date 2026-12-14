@@ -2472,8 +2472,19 @@ local FRIENDLY = {
 	screen_capture = { "Taking a screenshot", "Took a screenshot" },
 	save_checkpoint = { "Saving progress", "Saved progress" },
 	change_status = { "Checking a change", "Checked a change" },
+	delegate = { "Asking a sub-agent", "Asked a sub-agent" },
+	search_roblox_docs = { "Searching Roblox docs", "Searched Roblox docs" },
+	read_roblox_doc = { "Reading Roblox docs", "Read Roblox docs" },
 }
+-- A sub-agent's tool arrives as "Explorer › roblox_script_read": keep the agent's name in front.
+local AGENT_MARK = " › "
 local function friendly(name, running)
+	local at = string.find(name, AGENT_MARK, 1, true)
+	if at then
+		local inner = string.sub(name, at + #AGENT_MARK)
+		local text = friendly(inner, running)
+		return string.sub(name, 1, at - 1) .. ": " .. string.lower(string.sub(text, 1, 1)) .. string.sub(text, 2)
+	end
 	local pair = FRIENDLY[name]
 	if pair then return if running then pair[1] else pair[2] end
 	local words = string.gsub(name, "_", " ")
@@ -2805,7 +2816,8 @@ function AI:applyEvent(event)
 				self.tools[event.id](event.status, detail)
 			else
 				if self.current and self.current.dirty then self:renderBlock(self.current) end
-				self.tools[event.id] = self:addTool(event.name, event.status, detail)
+				local shown = if type(event.agent) == "string" and event.agent ~= "" then event.agent .. AGENT_MARK .. tostring(event.name) else event.name
+				self.tools[event.id] = self:addTool(shown, event.status, detail)
 			end
 		elseif self.tools[event.id] then
 			self.tools[event.id](event.status, event.summary, event.error)
@@ -2868,8 +2880,9 @@ function AI:showApproval(event)
 	current.block = nil; current.blockText = ""; current.group = nil
 	local card = W.card(current.holder, { order = self:nextOrder(), gap = 6, color = C.surface })
 	self:passWheel(card)
-	W.text(card, "Allow this step?  " .. friendly(event.name, true), { font = Theme.font.semibold, textSize = Theme.size.sm, order = 1 })
-	W.text(card, "The AI wants to use " .. tostring(event.name) .. ". Nothing runs until you choose. Defaults per tool are in Settings.",
+	local agent = if type(event.agent) == "string" and event.agent ~= "" then event.agent else nil
+	W.text(card, "Allow this step?  " .. friendly(if agent then agent .. AGENT_MARK .. tostring(event.name) else event.name, true), { font = Theme.font.semibold, textSize = Theme.size.sm, order = 1 })
+	W.text(card, (if agent then "The " .. agent .. " sub-agent wants to use " else "The AI wants to use ") .. tostring(event.name) .. ". Nothing runs until you choose. Defaults per tool are in Settings.",
 		{ color = C.muted, textSize = Theme.size.xs, order = 2 })
 	local preview = event.preview
 	if type(preview) == "table" and type(preview.text) == "string" and preview.text ~= "" then
@@ -7055,8 +7068,9 @@ function Settings:build()
 
 	self:buildRules(page, 4)
 	self:buildHooks(page, 5)
+	self:buildAgents(page, 6)
 
-	local memory = W.card(page, { order = 6, gap = 8 })
+	local memory = W.card(page, { order = 7, gap = 8 })
 	W.text(memory, "Keep docs and flow inside the map", { font = Theme.font.semibold })
 	W.text(memory, "Docs (MD) and flow boards are copied into a ProNesiaCLI folder in the map. When the plugin starts it checks that folder: empty means nothing to do, filled means the docs and boards appear here. Save or publish the map to keep the copy.",
 		{ color = C.muted, textSize = Theme.size.sm, order = 1 })
@@ -7075,7 +7089,7 @@ function Settings:build()
 	end, { order = 1 })
 	W.button(memoryRow, "Sync now", { variant = "ghost", order = 2, onClick = function() self.app:scheduleMemorySync(0); self.app:notice("Syncing docs and flow with the map…", "info") end })
 
-	local diag = W.card(page, { order = 7, gap = 6 })
+	local diag = W.card(page, { order = 8, gap = 6 })
 	W.text(diag, "Diagnostics", { font = Theme.font.semibold })
 	self.diagText = W.text(diag, "", { color = C.muted, textSize = Theme.size.sm, font = Theme.font.mono, order = 1 })
 end
@@ -7087,6 +7101,7 @@ function Settings:onConnected()
 	self.app:action(function() self:loadPermissions() end)
 	self.app:action(function() self:loadRules() end)
 	self.app:action(function() self:loadHooks() end)
+	self.app:action(function() self:loadAgents() end)
 end
 
 local LEVEL_OPTIONS = { { "default", "Default" }, { "allow", "Allow" }, { "ask", "Ask" }, { "deny", "Deny" } }
@@ -7337,6 +7352,114 @@ function Settings:renderHooks(result)
 			if self.editingHook and self.editingHook.id == hook.id then self.hookForm.Visible = false; self.editingHook = nil end
 		end) end, { order = 4, height = 26 })
 	end
+end
+
+-- Sub-agents: helpers the AI tab can hand one task to (delegate tool). Built-in ones ship with the bridge; the user's own
+-- are Markdown files in the bridge data folder (agents\*.md), shared by every place on this PC.
+function Settings:buildAgents(page, order)
+	local card = W.card(page, { order = order, gap = 8 })
+	self.agentsCard = card
+	W.text(card, "Sub-agents", { font = Theme.font.semibold })
+	W.text(card, "The AI can hand one self-contained task to a sub-agent: reading a large place, a review, or a long build. A sub-agent works in its own context and sends back a short report, so the chat stays small. Its steps show in the chat with its name, and it follows the same mode, tool permissions and hooks as the AI.",
+		{ color = C.muted, textSize = Theme.size.sm, order = 1 })
+	self.agentFolder = W.text(card, "", { color = C.subtle, textSize = Theme.size.xs, font = Theme.font.mono, order = 2 })
+	self.agentList = W.box(card, { LayoutOrder = 3 }); W.list(self.agentList, false, 4)
+	local row = W.row(card, 6, 28); row.LayoutOrder = 4
+	W.button(row, "New sub-agent", { variant = "secondary", order = 1, onClick = function() self:editAgent(nil, self.agentTemplate or "") end })
+	W.button(row, "Reload", { variant = "ghost", order = 2, onClick = function() self.app:action(function() self:loadAgents() end) end })
+
+	local form = W.box(card, { LayoutOrder = 5, Visible = false }); W.list(form, false, 8)
+	self.agentForm = form
+	self.agentFormTitle = W.text(form, "New sub-agent", { font = Theme.font.semibold, textSize = Theme.size.sm, order = 1 })
+	W.text(form, "Front matter: name, description (when the AI should use it), access (read or write), tools (comma list, * = all, roblox_* patterns), skills (up to 6 skill ids it reads first), steps (1-60). Under it: the instructions.",
+		{ color = C.muted, textSize = Theme.size.xs, order = 2 })
+	self.agentEditor, self.agentEditorScroller = W.editor(form, { height = 240, mono = true, order = 3 })
+	self.agentResult = W.text(form, "", { color = C.warn, textSize = Theme.size.xs, order = 4 })
+	local formRow = W.row(form, 6, 28); formRow.LayoutOrder = 5
+	self.agentSave = W.button(formRow, "Save sub-agent", { variant = "primary", order = 1, onClick = function() self.app:action(function() self:saveAgentForm() end) end })
+	self.agentCopy = W.button(formRow, "Copy as new", { variant = "secondary", order = 2, onClick = function()
+		self.editingAgent = nil
+		self.agentFormTitle.Text = "New sub-agent (copy)"
+		self.agentEditor.TextEditable = true
+		self.agentSave.Visible = true; self.agentCopy.Visible = false
+		self.agentEditor.Text = string.gsub(self.agentEditor.Text, "\nname:%s*([^\n]*)", function(name) return "\nname: " .. name .. " (copy)" end, 1)
+	end })
+	W.button(formRow, "Close", { variant = "ghost", order = 3, onClick = function() form.Visible = false; self.editingAgent = nil end })
+end
+
+function Settings:loadAgents() self:renderAgents(self.app:request("/agents/list")) end
+function Settings:renderAgents(result)
+	self.agents = result.agents or {}
+	self.agentTemplate = result.template
+	self.agentFolder.Text = "Your sub-agents (all places on this PC): " .. (result.folder or "—")
+	for _, child in ipairs(self.agentList:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
+	if #self.agents == 0 then
+		W.text(self.agentList, "No sub-agents.", { color = C.subtle, textSize = Theme.size.sm })
+		return
+	end
+	for index, agent in ipairs(self.agents) do
+		local row = W.box(self.agentList, { Size = UDim2.new(1, 0, 0, 30), AutomaticSize = Enum.AutomaticSize.None, LayoutOrder = index })
+		local access = if agent.broken then "broken" elseif agent.access == "write" then "can change the place" else "read-only"
+		W.text(row, string.format("%s   %s · %s · %s", agent.name, access, if agent.source == "built-in" then "built-in" else "yours", agent.description or ""),
+			{ textSize = Theme.size.xs, color = if agent.broken then C.warn elseif agent.enabled then C.text else C.subtle, wrap = false,
+				truncate = Enum.TextTruncate.AtEnd, size = UDim2.new(1, -250, 1, 0), automatic = Enum.AutomaticSize.None })
+		local holder = W.box(row, { Position = UDim2.new(1, -244, 0, 0), Size = UDim2.new(0, 244, 1, 0), AutomaticSize = Enum.AutomaticSize.None })
+		W.list(holder, true, 4, Enum.HorizontalAlignment.Right)
+		if not agent.broken then
+			W.segmented(holder, { { true, "On" }, { false, "Off" } }, agent.enabled ~= false, function(value)
+				local ok, saved = pcall(function() return self.app:request("/agents/toggle", { id = agent.id, enabled = value }) end)
+				if not ok then self.app:notice("Could not switch the sub-agent: " .. tostring(saved), "danger"); error(saved, 0) end
+				self.agents = saved.agents or self.agents
+			end, { order = 1 })
+		end
+		W.button(holder, if agent.source == "built-in" then "View" else "Edit", { variant = "ghost", order = 2, height = 26, onClick = function()
+			self.app:action(function()
+				local file = self.app:request("/agents/read", { id = agent.id })
+				self:editAgent(agent, file.content, file.editable)
+			end)
+		end })
+		if agent.source ~= "built-in" then
+			W.confirmButton(holder, "Delete", function() self.app:action(function()
+				self:renderAgents(self.app:request("/agents/remove", { id = agent.id }))
+				if self.editingAgent and self.editingAgent.id == agent.id then self.agentForm.Visible = false; self.editingAgent = nil end
+				self.app:notice("Sub-agent deleted: " .. agent.name, "accent")
+			end) end, { order = 3, height = 26 })
+		end
+	end
+end
+
+-- Opens the editor: a new sub-agent (agent = nil), one of the user's own, or a built-in one read-only ("Copy as new").
+function Settings:editAgent(agent, content, editable)
+	local own = agent == nil or editable == true
+	self.editingAgent = if agent and own then agent else nil
+	self.agentFormTitle.Text = if agent == nil then "New sub-agent" elseif own then "Edit " .. agent.name else agent.name .. " (built-in, read-only)"
+	self.agentEditor.Text = content or ""
+	self.agentEditor.TextEditable = own
+	self.agentSave.Visible = own
+	self.agentCopy.Visible = not own
+	self.agentResult.Text = ""
+	self.agentForm.Visible = true
+end
+
+function Settings:saveAgentForm()
+	local body = { content = self.agentEditor.Text }
+	if self.editingAgent then body.id = self.editingAgent.id end
+	local ok, result = pcall(function() return self.app:request("/agents/save", body) end)
+	if not ok then self.agentResult.Text = string.gsub(tostring(result), "^[%w_%.%-]+:%d+: ", ""); return end
+	self:renderAgents(result)
+	self.agentForm.Visible = false
+	self.editingAgent = nil
+	self.app:notice("Sub-agent saved: " .. tostring(result.agent and result.agent.name or ""), "accent")
+end
+
+-- /agents in the AI tab opens this page at the sub-agents card.
+function Settings:focusAgents()
+	self.app:action(function() self:loadAgents() end)
+	task.defer(function()
+		local page = self.frame
+		local y = self.agentsCard.AbsolutePosition.Y - page.AbsolutePosition.Y + page.CanvasPosition.Y - 8
+		page.CanvasPosition = Vector2.new(0, math.max(0, y))
+	end)
 end
 
 function Settings:loadCLIs()
@@ -10940,6 +11063,9 @@ return function(AI)
 		elseif name == "rules" then
 			self.app:show("Settings")
 			self.app.pages.Settings:focusRules()
+		elseif name == "agents" then
+			self.app:show("Settings")
+			self.app.pages.Settings:focusAgents()
 		else
 			error("Unknown command " .. raw, 0)
 		end

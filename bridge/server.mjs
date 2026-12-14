@@ -23,6 +23,8 @@ import { Attachments } from './attachments.mjs';
 import { McpHub, PRESETS as MCP_PRESETS } from './mcphub.mjs';
 import { syncMemory, globalRules, saveGlobalRules, repoRules, rojoFolder, setRojoFolder, RULES_LIMIT } from './memory.mjs';
 import { Hooks, HOOK_EVENTS, MAX_HOOKS, hookNotes } from './hooks.mjs';
+import { RobloxDocs } from './robloxdocs.mjs';
+import { Agents, agentTemplate } from './agents.mjs';
 import { AGENT_WORKFLOW, agentMemory } from './agent-context.mjs';
 import { TOOLS, callTool } from './tools.mjs';
 import { Terminals, refreshContext, writeNativeSkills } from './terminal.mjs';
@@ -43,6 +45,8 @@ export class App {
     this.plugins = new Plugins(this);
     this.permissions = new Permissions(this.store);
     this.hooks = new Hooks(this, options.hooks || {});
+    this.docs = new RobloxDocs(this, options.docs || {});
+    this.agents = new Agents(this.store);
     this.proposalsLoaded = new Set(); // projects whose saved proposals were read from disk after a bridge start
     this.sessions = new Map(); this.runs = new Map(); this.tokens = new Map();
     this.commands = new Map(); this.proposals = new Map();
@@ -402,6 +406,8 @@ export class App {
     }
     return { runId: run.id, chatId: run.chatId, project: run.project, status: run.status, seq: run.seq, events: run.events.filter(e => e.seq > after) };
   }
+  // Sub-agents for the Settings page: built-in and the user's own (<data>/agents/*.md, all places on this PC).
+  agentsView() { return { agents: this.agents.list().map(agentRow), folder: this.agents.folder(), template: agentTemplate() }; }
   // Global rules (all places) and this place's Rojo folder, for /rules and the Settings page.
   rulesView(project) {
     const repo = repoRules(this, project);
@@ -646,6 +652,11 @@ export class App {
       if (body.rojoFolder !== undefined) { setRojoFolder(this, project, body.rojoFolder); refreshContext(this, project); }
       return this.rulesView(project);
     }
+    if (route === '/agents/list') return this.agentsView();
+    if (route === '/agents/read') return this.agents.read(String(body.id || ''));
+    if (route === '/agents/save') { const agent = this.agents.save({ id: body.id || undefined, content: body.content }); return { agent: agentRow(agent), ...this.agentsView() }; }
+    if (route === '/agents/toggle') { this.agents.toggle(String(body.id || ''), body.enabled !== false); return this.agentsView(); }
+    if (route === '/agents/remove') { this.agents.remove(String(body.id || '')); return this.agentsView(); }
     if (route === '/hooks/list') return { hooks: this.hooks.list(project), events: HOOK_EVENTS, max: MAX_HOOKS, cwd: this.hooks.cwd(project) };
     if (route === '/hooks/save') return { ...this.hooks.save(project, body.hooks), cwd: this.hooks.cwd(project) };
     if (route === '/hooks/test') { this.session(project, session); return this.hooks.test(project, session, body.hook); }
@@ -769,4 +780,9 @@ if (isMain) {
     stop();
   };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
+}
+
+function agentRow(a) {
+  return { id: a.id, name: a.name, description: a.description, access: a.access, tools: a.tools, skills: a.skills, steps: a.steps,
+    source: a.source, enabled: a.enabled !== false && !a.broken, broken: !!a.broken };
 }
