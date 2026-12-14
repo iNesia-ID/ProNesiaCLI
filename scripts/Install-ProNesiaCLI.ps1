@@ -172,7 +172,14 @@ else { Info 'Devin CLI (opsional): gunakan installer Windows resmi di https://do
 
 # 3. Stop an older bridge
 Step 3 'Menghentikan bridge lama (kalau ada)'
-try { & (Join-Path $source 'scripts\Stop-Bridge.ps1') | ForEach-Object { Info $_ } } catch { Fail $_.Exception.Message }
+# First the bridge answering on the port (any install), then every process left from the installed copy: an old
+# supervisor or bridge that outlives the shutdown would keep running the old code, or restart it while files are copied.
+try {
+    & (Join-Path $source 'scripts\Stop-Bridge.ps1') | ForEach-Object { Info $_ }
+    if (Test-Path -LiteralPath (Join-Path $installRoot 'bridge')) {
+        & (Join-Path $source 'scripts\Stop-Bridge.ps1') -InstallRoot $installRoot -Force | Out-Null
+    }
+} catch { Fail $_.Exception.Message }
 
 # 4. Copy the program
 Step 4 'Memasang program'
@@ -180,7 +187,14 @@ if ($installRoot -ne $source) {
     New-Item -ItemType Directory -Path $installRoot -Force | Out-Null
     foreach ($item in @('bridge', 'scripts', 'dist', 'skills')) {
         $target = Join-Path $installRoot $item
-        if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+        # Windows can hold a folder for a moment after the old bridge exits (antivirus, indexer): retry before giving up,
+        # so a half-removed folder never ends up mixed with the new files.
+        for ($attempt = 1; Test-Path -LiteralPath $target; $attempt++) {
+            try { Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction Stop } catch {
+                if ($attempt -ge 8) { Fail ("Folder lama tidak bisa diganti: $target. Tutup Roblox Studio dan terminal yang membuka folder itu, lalu jalankan pronesia install lagi. (" + $_.Exception.Message + ')') }
+                Start-Sleep -Milliseconds 500
+            }
+        }
         Copy-Item -LiteralPath (Join-Path $source $item) -Destination $target -Recurse -Force
     }
     foreach ($file in @('package.json', 'README.md', 'Panduan ProNesiaCLI.html', 'RELEASE-NOTES.md', 'THIRD_PARTY_NOTICES.md')) {
@@ -190,6 +204,9 @@ if ($installRoot -ne $source) {
 $dataPath = Join-Path $installRoot '.pronesia'
 New-Item -ItemType Directory -Path $dataPath -Force | Out-Null
 Ok ("Program: $installRoot")
+# Id of the program files just installed; the bridge reports the id of the files it started from on /health.
+$expectedBuild = ([string](& $nodePath (Join-Path $installRoot 'bridge\build.mjs') $installRoot)).Trim()
+if ($LASTEXITCODE -ne 0 -or $expectedBuild -notmatch '^[0-9a-f]{12}$') { Fail 'Program yang baru dipasang tidak lengkap. Jalankan pronesia install lagi.' }
 Ok ("Data pribadi (token, API key, chat, memori project): $dataPath")
 
 # 5. Studio plugin with this PC's token built in
@@ -223,14 +240,32 @@ else {
     Enable-ProNesiaAutostart $installRoot
     if (Test-ProNesiaAutostartDisabled) { Info 'Catatan: ProNesiaCLI dimatikan di Task Manager > Startup apps. Aktifkan lagi di sana supaya bridge menyala setelah restart.' }
 }
-Start-ProNesiaLauncher $installRoot
-$ready = $false
-for ($attempt = 0; $attempt -lt 60; $attempt++) {
-    try { if ((Invoke-RestMethod -Uri 'http://127.0.0.1:38471/health' -TimeoutSec 1).name -eq 'ProNesiaCLI') { $ready = $true; break } } catch { }
-    Start-Sleep -Milliseconds 250
+# Waits for a bridge on the port; returns its /health answer, or $null when none answers.
+function Wait-ProNesiaBridge {
+    for ($attempt = 0; $attempt -lt 60; $attempt++) {
+        try { $answer = Invoke-RestMethod -Uri 'http://127.0.0.1:38471/health' -TimeoutSec 1; if ($answer.name -eq 'ProNesiaCLI') { return $answer } } catch { }
+        Start-Sleep -Milliseconds 250
+    }
+    return $null
 }
-if (-not $ready) { Fail ('Bridge tidak mau menyala. Lihat log: ' + (Join-Path $dataPath 'autostart.log') + ' dan ' + (Join-Path $dataPath 'bridge-error.log')) }
-Ok 'Bridge berjalan di 127.0.0.1:38471'
+Start-ProNesiaLauncher $installRoot
+$health = Wait-ProNesiaBridge
+# A bridge that answers with another build is an old one that kept the port (the launcher then does not start a new
+# one). Stop it and start the new bridge once more, so the install never reports success on the old code.
+if ($health -and $health.build -ne $expectedBuild) {
+    Info ('Bridge lama (build ' + $(if ($health.build) { $health.build } else { 'lama' }) + ') masih berjalan. Menghentikannya...')
+    try {
+        & (Join-Path $installRoot 'scripts\Stop-Bridge.ps1') | Out-Null
+        & (Join-Path $installRoot 'scripts\Stop-Bridge.ps1') -InstallRoot $installRoot -Force | Out-Null
+    } catch { Info $_.Exception.Message }
+    Start-ProNesiaLauncher $installRoot
+    $health = Wait-ProNesiaBridge
+}
+if (-not $health) { Fail ('Bridge tidak mau menyala. Lihat log: ' + (Join-Path $dataPath 'autostart.log') + ' dan ' + (Join-Path $dataPath 'bridge-error.log')) }
+if ($health.build -ne $expectedBuild) {
+    Fail ('Bridge lama masih berjalan (data: ' + $health.data + '). Restart Windows, lalu jalankan pronesia install lagi.')
+}
+Ok ("Bridge berjalan di 127.0.0.1:38471 (build $expectedBuild)")
 if (-not $NoAutostart) { Ok 'Menyala otomatis setiap login Windows' }
 
 # Start Menu shortcuts and an entry in Settings > Apps (so it can be uninstalled like any app)
