@@ -18,6 +18,9 @@ import { projectMemory } from './memory.mjs';
 import { AGENT_WORKFLOW, agentMemory } from './agent-context.mjs';
 import { MODES, preview, planAllowed } from './permissions.mjs';
 import { changeDiff, statLabel } from './diff.mjs';
+import { normalizePrompts, mergeCommands, expandCommand, BUILTIN_COMMANDS } from './commands.mjs';
+import { contextWindow, contextStatus, measureContext, AUTO_COMPACT_AT, turnCut, COMPACT_SYSTEM, compactRequest, applySummary, shortenCurrent,
+  chatStats, branchMessages, chatMarkdown, exportName, searchChat, composeMentions, MAX_MENTIONS } from './context.mjs';
 
 const DEFAULT_MAX_STEPS = 60;
 export const DEFAULT_PROMPTS = [
@@ -40,6 +43,8 @@ const MAX_TOOL_RESULT = 20000;
 const MAX_EVENTS = 6000;
 // Kartu persetujuan yang tidak dijawab dianggap ditolak setelah 15 menit, supaya jawaban tidak menggantung selamanya.
 const APPROVAL_TIMEOUT = 15 * 60000;
+// Pesan yang diketik saat AI masih menjawab menunggu di antrean (per chat) dan dikirim otomatis sesudahnya.
+const MAX_QUEUE = 10;
 export const PLAN_RULE = [
   'Plan mode is ON: you may only read (project_tree, read_script, search_scripts, get_context, read_doc, screenshots and other read-only tools). Do not change the place, run code or stage changes — those tools are not available.',
   'Investigate what the request needs, then answer with a concrete plan in Markdown: a one-line goal, the scripts/instances to create or change (exact paths), numbered steps in build order, risks or open questions, and how to test it.',
@@ -48,7 +53,7 @@ export const PLAN_RULE = [
 
 export class AI {
   constructor(app, options = {}) {
-    this.app = app; this.runs = new Map(); this.fetch = options.fetch || fetch;
+    this.app = app; this.runs = new Map(); this.queues = new Map(); this.fetch = options.fetch || fetch;
     this.studio = options.studio || new RobloxMCP();
     const maxSteps = Number(process.env.PRONESIA_AI_MAX_STEPS);
     this.maxSteps = Number.isSafeInteger(maxSteps) && maxSteps > 0 ? maxSteps : DEFAULT_MAX_STEPS;
@@ -61,12 +66,46 @@ export class AI {
     const config = this.config(); config.defaults = { ...(config.defaults || {}), mode }; this.save(config); return { mode };
   }
 
-  // Quick prompts (AI tab). {script} becomes the path of the script open in Studio.
-  prompts() { return this.config().prompts || DEFAULT_PROMPTS; }
+  // Quick prompts (AI tab), each also a /command. {script} = the script open in Studio, {selection} = the selected
+  // instances, {args} = text typed after the command. Global prompts live in ai.json; project prompts in the place.
+  prompts() { return normalizePrompts(this.config().prompts || DEFAULT_PROMPTS); }
   savePrompts(list) {
     check(Array.isArray(list) && list.length <= 40, 'Up to 40 prompts');
-    const clean = list.map(p => ({ label: text(p.label, 60).trim(), text: text(p.text, 2000).trim() })).filter(p => p.label && p.text);
+    const clean = normalizePrompts(list);
     const config = this.config(); config.prompts = clean; this.save(config); return clean;
+  }
+  projectPrompts(project) { return normalizePrompts(this.app.store.state(project).prompts || []); }
+  saveProjectPrompts(project, list) {
+    check(Array.isArray(list) && list.length <= 40, 'Up to 40 prompts');
+    const clean = normalizePrompts(list);
+    this.app.store.update(project, s => { s.prompts = clean; s.promptsAt = new Date().toISOString(); });
+    this.app.wake(true); // the plugin copies them into the map, like docs
+    return clean;
+  }
+  commands(project) { return { builtin: BUILTIN_COMMANDS, prompts: mergeCommands(this.prompts(), this.projectPrompts(project)) }; }
+  expand(project, { text: input, script, selection }) {
+    text(input, 60000);
+    return expandCommand(mergeCommands(this.prompts(), this.projectPrompts(project)), input,
+      { script: typeof script === 'string' ? script.slice(0, 500) : '', selection: typeof selection === 'string' ? selection.slice(0, 4000) : '' });
+  }
+  // Auto-compact (default on): an answer starts by summarising older messages when the context is ~80% full.
+  autoCompact() { return this.config().defaults?.autoCompact !== false; }
+  setAutoCompact(enabled) {
+    const config = this.config(); config.defaults = { ...(config.defaults || {}), autoCompact: enabled === true }; this.save(config);
+    return { autoCompact: enabled === true };
+  }
+  windowInfo(providerId, model) { return contextWindow(providerId, model, this.config().contextWindows || {}); }
+  // Ukuran konteks yang diketik pengguna untuk satu model (0 = kembali ke perkiraan).
+  setContextWindow(providerId, model, size) {
+    check(findProvider(providerId), 'Unknown provider'); text(model, 300);
+    const value = Number(size || 0);
+    check(value === 0 || (Number.isSafeInteger(value) && value >= 1000 && value <= 10000000), 'Context size must be 1000 to 10000000 tokens (0 = estimate)');
+    const config = this.config(); config.contextWindows ||= {};
+    if (value) config.contextWindows[`${providerId}|${model}`] = value; else delete config.contextWindows[`${providerId}|${model}`];
+    this.save(config); return this.windowInfo(providerId, model);
+  }
+  context(chat, providerId = chat.provider, model = chat.model) {
+    return contextStatus(chat, this.windowInfo(providerId, model));
   }
   autoTest() { return this.config().defaults?.autoTest === true; }
   // Reasoning effort for models that support it (Claude thinking, OpenAI/Gemini reasoning_effort). Default medium.
@@ -93,7 +132,7 @@ export class AI {
   providers() {
     const config = this.config();
     return {
-      defaults: { ...(config.defaults || {}), mode: this.mode(), autoTest: this.autoTest(), effort: this.effort(), output: this.output() }, studioMcp: this.studio.available(),
+      defaults: { ...(config.defaults || {}), mode: this.mode(), autoTest: this.autoTest(), effort: this.effort(), output: this.output(), autoCompact: this.autoCompact() }, studioMcp: this.studio.available(),
       providers: CATALOG.map(p => {
         const c = config.providers[p.id] || {};
         return { id: p.id, name: p.name, needsKey: p.needsKey, keyUrl: p.keyUrl || null, baseUrl: c.baseUrl || p.baseUrl,
@@ -148,37 +187,103 @@ export class AI {
     return rows.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 100);
   }
   remove(project, chatId) {
-    this.cancel(project, chatId);
+    this.cancel(project, chatId); this.queues.delete(this.queueKey(project, chatId));
     const file = path.join(this.folder(project), `${safeId(chatId)}.json`); if (fs.existsSync(file)) fs.rmSync(file);
+    const archive = this.archiveFile(project, chatId); if (fs.existsSync(archive)) fs.rmSync(archive);
     return { removed: true };
   }
+  // Pesan yang sudah diringkas (compact) disimpan utuh di <id>.archive.jsonl untuk ekspor dan statistik.
+  archiveFile(project, chatId) { return path.join(this.folder(project), `${safeId(chatId)}.archive.jsonl`); }
+  archived(project, chatId) {
+    const file = this.archiveFile(project, chatId); if (!fs.existsSync(file)) return [];
+    const rows = [];
+    for (const line of fs.readFileSync(file, 'utf8').split('\n')) { if (!line.trim()) continue; try { rows.push(JSON.parse(line)); } catch { /* skip damaged line */ } }
+    return rows;
+  }
+  archive(project, chatId, messages) {
+    const lines = messages.filter(m => !m.compact).map(m => { const copy = { ...m }; delete copy.images; delete copy.docs; delete copy.thinking; return JSON.stringify(copy); });
+    if (lines.length) fs.appendFileSync(this.archiveFile(project, chatId), lines.join('\n') + '\n');
+  }
+  running(chatId) { return [...this.runs.values()].some(r => r.chatId === chatId && r.status === 'running'); }
+
+  // Sessions: rename, search, branch, export to a doc, stats.
+  rename(project, chatId, title) {
+    const clean = text(title, 200).replace(/\s+/g, ' ').trim().slice(0, 80); check(clean, 'Type a title');
+    const chat = this.load(project, chatId); chat.title = clean; chat.renamed = true; this.store(project, chat);
+    return { id: chat.id, title: chat.title };
+  }
+  search(project, query) {
+    const q = text(query, 200).trim(); check(q.length >= 2, 'Type at least 2 characters');
+    const rows = [];
+    for (const name of fs.readdirSync(this.folder(project))) {
+      if (!name.endsWith('.json')) continue;
+      try {
+        const chat = JSON.parse(fs.readFileSync(path.join(this.folder(project), name), 'utf8'));
+        const found = searchChat(chat, q);
+        if (found) rows.push({ id: chat.id, title: chat.title, updatedAt: chat.updatedAt, provider: chat.provider, model: chat.model, ...found });
+      } catch { /* skip damaged file */ }
+    }
+    return { query: q, chats: rows.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 50) };
+  }
+  // Branch: a new chat with everything up to the end of the answer that holds message `index` (default: all).
+  branch(project, { chatId, index }) {
+    const chat = this.load(project, chatId);
+    const at = index === undefined || index === null ? chat.messages.length - 1 : Number(index);
+    const messages = branchMessages(chat.messages, at); check(messages && messages.length, 'Pick a message to branch from');
+    const copy = { id: id(), title: `${chat.title || 'Chat'} (branch)`.slice(0, 80), createdAt: new Date().toISOString(), provider: chat.provider, model: chat.model,
+      branchOf: { chatId: chat.id, index: at }, messages };
+    this.store(project, copy);
+    return { chatId: copy.id, title: copy.title, messages: messages.length };
+  }
+  exportChat(project, { chatId, name }) {
+    const chat = this.load(project, chatId);
+    const doc = this.app.store.uniqueDocName(project, exportName(chat.title, typeof name === 'string' ? name.slice(0, 80) : ''));
+    const saved = this.app.store.saveDoc(project, doc, chatMarkdown(chat, this.archived(project, chat.id)).slice(0, 500000));
+    this.app.wake(true);
+    return { name: saved };
+  }
+  stats(project, chatId) {
+    const chat = this.load(project, chatId);
+    return { id: chat.id, title: chat.title, provider: chat.provider, model: chat.model, ...chatStats(chat, this.archived(project, chat.id)), context: this.context(chat) };
+  }
   // Messages as the panel shows them (tool results are summarised).
-  view(chat) {
+  view(chat, project = null) {
     return { id: chat.id, title: chat.title, provider: chat.provider, model: chat.model,
-      permissions: chat.permissions || {},
+      permissions: chat.permissions || {}, context: chat.provider && chat.model ? this.context(chat) : null, queue: project ? this.queueView(project, chat.id) : [],
+      branchOf: chat.branchOf || null,
       messages: chat.messages.map(m => m.role === 'tool' ? { role: 'tool', name: m.name, summary: m.summary || '', shots: m.shots || null, tasks: m.tasks || null, error: m.content?.startsWith('Error:') ? m.content.slice(0, 4000) : null,
         diff: m.diff || null, approval: m.approval || null }
         : m.role === 'assistant' ? { role: 'assistant', content: m.content || '', tools: (m.toolCalls || []).map(c => ({ name: c.name, args: c.args })), usage: m.usage || null,
-          undo: m.undo || null, undone: m.undone === true, mode: m.mode || null }
-        : { role: m.role, content: m.display ?? m.content, attachments: m.attachments || null }) };
+          undo: m.undo || null, undone: m.undone === true, mode: m.mode || null, compact: m.compact ? true : undefined }
+        : { role: m.role, content: m.display ?? m.content, attachments: m.attachments || null, mentions: m.mentions || null, compact: m.compact ? true : undefined }) };
   }
 
   // Agent run
-  send(project, session, { chatId, message, provider: providerId, model, attachments = [] }) {
+  send(project, session, { chatId, message, provider: providerId, model, attachments = [], mentions = [] }) {
     if (message == null) message = '';
     text(message, 60000);
     check(Array.isArray(attachments), 'Invalid attachments');
-    check(message.trim() || attachments.length, 'Type a message first');
-    // Attached reference files: text inlined into the message, images/PDFs shown to the model (vision / PDF input).
-    const composed = attachments.length ? this.app.attachments.compose(project, attachments, message) : null;
+    check(Array.isArray(mentions) && mentions.length <= MAX_MENTIONS, `Up to ${MAX_MENTIONS} @ mentions per message`);
+    check(message.trim() || attachments.length || mentions.length, 'Type a message first');
     const provider = findProvider(providerId); check(provider, 'Choose an AI provider');
     check(typeof model === 'string' && model.trim(), 'Choose a model');
     let chat;
-    if (chatId) { chat = this.load(project, chatId); check(![...this.runs.values()].some(r => r.chatId === chat.id && r.status === 'running'), 'This chat is still answering — stop it first'); }
-    else chat = { id: id(), title: (message.trim() || composed.attachments.map(a => a.name).join(', ')).replace(/\s+/g, ' ').slice(0, 60), createdAt: new Date().toISOString(), messages: [] };
+    if (chatId) {
+      chat = this.load(project, chatId);
+      // Still answering: the message waits in the queue and is sent when the answer is done.
+      if (this.running(chat.id)) return this.enqueue(project, chat, { message, provider: providerId, model, attachments, mentions });
+    }
+    // Attached reference files: text inlined into the message, images/PDFs shown to the model (vision / PDF input).
+    const composed = attachments.length ? this.app.attachments.compose(project, attachments, message) : null;
+    // @-mentions: scripts, instances, docs and skills the user picked, added as context after the message.
+    const mention = composeMentions(mentions, { readDoc: name => this.app.store.readDoc(project, name), readSkill: name => this.app.skills.read(project, name) });
+    if (!chat) {
+      const title = message.trim() || composed?.attachments.map(a => a.name).join(', ') || mention.names.join(', ') || 'New chat';
+      chat = { id: id(), title: title.replace(/\s+/g, ' ').slice(0, 60), createdAt: new Date().toISOString(), messages: [] };
+    }
     chat.provider = providerId; chat.model = model;
     closeToolCalls(chat.messages);
-    freezeHistory(chat.messages);
+    if (freezeHistory(chat.messages) && chat.context) chat.context.stale = true;
     // Thinking blocks are only needed inside one answer's tool loop; older ones are dropped by the API anyway.
     for (const m of chat.messages) if (m.thinking) delete m.thinking;
     // Screenshots are sent once (they cost ~1-2k tokens each); later turns keep only a note.
@@ -189,9 +294,11 @@ export class AI {
       delete m.images; delete m.docs;
       m.content += '\n(reference images/PDFs attached earlier are no longer shown — ask the user to attach them again if you need them)';
     }
+    const mentioned = mention.block ? { mentions: mention.names } : {};
     chat.messages.push(composed
-      ? { role: 'user', content: composed.content, display: composed.display, attachments: composed.attachments,
+      ? { role: 'user', content: composed.content + mention.block, display: composed.display, attachments: composed.attachments, ...mentioned,
         ...(composed.images.length ? { images: composed.images } : {}), ...(composed.docs.length ? { docs: composed.docs } : {}) }
+      : mention.block ? { role: 'user', content: (message.trim() || 'Use the context below.') + mention.block, display: message, ...mentioned }
       : { role: 'user', content: message });
     this.store(project, chat);
     const run = { id: id(), chatId: chat.id, project, session, status: 'running', events: [], seq: 0, abort: new AbortController() };
@@ -199,6 +306,120 @@ export class AI {
     for (const [key, old] of this.runs) if (this.runs.size > 50 && old.status !== 'running') this.runs.delete(key);
     void this.loop(run, chat, provider, model);
     return { chatId: chat.id, runId: run.id, title: chat.title };
+  }
+
+  // Antrean pesan per chat (hanya di memori bridge: bridge restart = antrean kosong, panel menampilkan ulang dari view).
+  queueKey(project, chatId) { return `${project}\u0000${chatId}`; }
+  queueView(project, chatId) {
+    return (this.queues.get(this.queueKey(project, chatId)) || []).map(item => ({ id: item.id, message: item.message.slice(0, 300),
+      attachments: item.attachments.length, mentions: item.mentions.length, at: item.at }));
+  }
+  enqueue(project, chat, item) {
+    const key = this.queueKey(project, chat.id); const list = this.queues.get(key) || [];
+    check(list.length < MAX_QUEUE, `Up to ${MAX_QUEUE} messages can wait — send the rest after this answer`);
+    const entry = { id: id(), at: new Date().toISOString(), ...item };
+    list.push(entry); this.queues.set(key, list);
+    const run = this.latestRun(project, chat.id); if (run) this.emit(run, { kind: 'queue', items: this.queueView(project, chat.id) });
+    return { chatId: chat.id, queued: true, queueId: entry.id, position: list.length, title: chat.title };
+  }
+  unqueue(project, chatId, queueId) {
+    const key = this.queueKey(project, chatId); const list = this.queues.get(key) || [];
+    const keep = typeof queueId === 'string' && queueId ? list.filter(item => item.id !== queueId) : [];
+    const removed = list.filter(item => !keep.includes(item));
+    if (keep.length) this.queues.set(key, keep); else this.queues.delete(key);
+    const run = this.latestRun(project, chatId); if (run && removed.length) this.emit(run, { kind: 'queue', items: this.queueView(project, chatId) });
+    return { queue: this.queueView(project, chatId), removed: removed.map(item => ({ id: item.id, message: item.message })) };
+  }
+  // An answer ended. Completed: the done event names the next queued message; the panel sends it with /ai/queue/send once
+  // it has set up its undo tracking, so every answer keeps its own undo record. Stopped or failed: the queue is handed back
+  // to the panel (dropped) so the text is not lost and nothing runs after a Stop.
+  afterRun(run) {
+    if (run.status !== 'completed') {
+      const dropped = this.unqueue(run.project, run.chatId).removed;
+      return dropped.length ? { dropped } : {};
+    }
+    const list = this.queues.get(this.queueKey(run.project, run.chatId)) || [];
+    if (!list.length) return {};
+    return { next: { queueId: list[0].id, message: list[0].message }, queue: this.queueView(run.project, run.chatId) };
+  }
+  // Sends one waiting message (the first one when queueId is empty) as a normal answer.
+  sendQueued(project, session, { chatId, queueId }) {
+    const chat = this.load(project, chatId); check(!this.running(chat.id), 'An answer is still running — the message stays in the queue');
+    const key = this.queueKey(project, chat.id); const list = this.queues.get(key) || [];
+    const index = typeof queueId === 'string' && queueId ? list.findIndex(item => item.id === queueId) : 0;
+    check(index >= 0 && list[index], 'That message is no longer in the queue');
+    const [queued] = list.splice(index, 1); if (!list.length) this.queues.delete(key);
+    const { id: sentId, at, ...body } = queued;
+    try {
+      const started = this.send(project, session, { ...body, chatId: chat.id });
+      return { ...started, queueId: sentId, message: queued.message, queue: this.queueView(project, chat.id) };
+    } catch (error) {
+      list.splice(index, 0, queued); this.queues.set(key, list);
+      throw error;
+    }
+  }
+
+  // /compact: summarise everything before the latest turn with the chat's model (runs like an answer, with events).
+  compact(project, session, { chatId, provider: providerId, model, instructions = '' }) {
+    const chat = this.load(project, chatId); check(!this.running(chat.id), 'Wait for the answer to finish, then compact');
+    const provider = findProvider(providerId || chat.provider); check(provider, 'Choose an AI provider');
+    const useModel = typeof model === 'string' && model.trim() ? model : chat.model; check(useModel, 'Choose a model');
+    text(instructions || '', 2000);
+    const cut = turnCut(chat.messages, 1);
+    check(chat.messages.slice(0, cut).some(m => !m.compact), 'Nothing to compact yet — the chat has only one turn');
+    const run = { id: id(), chatId: chat.id, project, session, status: 'running', events: [], seq: 0, abort: new AbortController(), compacting: true };
+    this.runs.set(run.id, run);
+    void (async () => {
+      try {
+        this.emit(run, { kind: 'status', state: 'compacting' });
+        const result = await this.summarize(run, chat, provider, this.config().providers[provider.id] || {}, useModel, cut, instructions);
+        run.status = 'completed';
+        this.emit(run, { kind: 'compacted', count: result.count, summary: result.summary, context: this.context(chat) });
+        this.emit(run, { kind: 'done', compacted: true, context: this.context(chat), ...this.afterRun(run) });
+      } catch (error) {
+        const aborted = error.name === 'AbortError' || run.abort.signal.aborted;
+        run.status = aborted ? 'cancelled' : 'failed';
+        const tail = this.afterRun(run);
+        this.emit(run, aborted ? { kind: 'done', cancelled: true, compacted: false, ...tail } : { kind: 'error', text: `Compact failed: ${error.message}`, ...tail });
+      }
+    })();
+    return { chatId: chat.id, runId: run.id, compacting: true };
+  }
+  async summarize(run, chat, provider, config, model, cut, instructions = '') {
+    const turn = await streamTurn({ provider, config, model, system: COMPACT_SYSTEM, messages: compactRequest(chat.messages.slice(0, cut), instructions), tools: [],
+      fetchImpl: this.fetch, effort: 'off', output: 'default', signal: run.abort.signal, onText: () => {} });
+    const summary = String(turn.content || '').trim(); check(summary, 'The model returned an empty summary');
+    const { removed, count } = applySummary(chat.messages, cut, summary);
+    this.archive(run.project, chat.id, removed);
+    if (turn.usage) chat.compactUsage = addUsage(chat.compactUsage && { ...chat.compactUsage, steps: chat.compactUsage.steps || 0 }, normalizeUsage(turn.usage));
+    chat.compactions = (Number(chat.compactions) || 0) + 1;
+    chat.context = { ...(chat.context || {}), stale: true };
+    this.store(run.project, chat);
+    return { count, summary };
+  }
+  // Before each model request of an answer: keep room in the context window (auto-compact).
+  async keepRoom(run, chat, provider, config, model) {
+    const info = this.windowInfo(provider.id, model);
+    let status = contextStatus(chat, info);
+    if (status.used < info.window * AUTO_COMPACT_AT) return;
+    const cut = turnCut(chat.messages, 1);
+    if (!run.compactFailed && chat.messages.slice(0, cut).some(m => !m.compact)) {
+      this.emit(run, { kind: 'notice', text: `Context is ${status.percent}% full — summarising older messages so the answer fits.` });
+      this.emit(run, { kind: 'status', state: 'compacting' });
+      try {
+        const result = await this.summarize(run, chat, provider, config, model, cut);
+        this.emit(run, { kind: 'compacted', count: result.count, summary: result.summary, auto: true, context: this.context(chat) });
+      } catch (error) {
+        if (error.name === 'AbortError' || run.abort.signal.aborted) throw error;
+        run.compactFailed = true;
+        this.emit(run, { kind: 'notice', text: `Could not summarise older messages (${error.message}). Older tool output is shortened instead.` });
+      }
+      status = contextStatus(chat, info);
+    }
+    if (status.used >= info.window * AUTO_COMPACT_AT) {
+      const shortened = freezeHistory(chat.messages, 1, 0) || shortenCurrent(chat.messages) > 0;
+      if (shortened) { chat.context = { ...(chat.context || {}), stale: true }; this.store(run.project, chat); }
+    }
   }
 
   emit(run, event) {
@@ -260,7 +481,9 @@ export class AI {
       const { tools, studioTools, mcpServers = [] } = await this.toolset(mode);
       const metaOf = name => tools.find(t => t.name === name) || {};
       const system = this.system(run.project, mode, studioTools, mcpServers);
+      const autoCompact = this.autoCompact();
       for (let step = 0; step < this.maxSteps; step++) {
+        if (autoCompact) await this.keepRoom(run, chat, provider, config, model);
         const effort = this.effort(); const output = this.output();
         // Live status for the panel's activity line: waiting for the model, then "planning" while it reasons.
         let reasoning = false;
@@ -291,6 +514,8 @@ export class AI {
         const note = notes.join(', ');
         if (note && note !== noticed) { noticed = note; this.emit(run, { kind: 'notice', text: `Using ${note}.` }); }
         chat.messages.push({ role: 'assistant', content: turn.content, toolCalls: turn.toolCalls, run: run.id, ...(turn.thinking?.length ? { thinking: turn.thinking } : {}) });
+        // What the provider counted for this request = the context in use (shown as the meter in the panel).
+        if (turn.usage) { const step = normalizeUsage(turn.usage); if (step.input > 0) chat.context = measureContext(chat.messages, step.input + step.output); }
         // Output limit reached in the middle of a tool call: tell the model to split the work instead of failing silently.
         const cut = ['max_tokens', 'length'].includes(turn.stop);
         if (cut) for (const call of turn.toolCalls) if (call.args?._invalidJson !== undefined || !call.args) call.args = { _cutOff: true };
@@ -348,13 +573,14 @@ export class AI {
       // Token use of the whole answer (all tool steps), kept on the last reply so reopened chats show it too.
       const last = chat.messages.findLast(m => m.role === 'assistant');
       if (last) { if (usage) last.usage = usage; last.mode = mode; this.store(run.project, chat); }
-      this.emit(run, { kind: 'done', usage, mode });
+      this.emit(run, { kind: 'done', usage, mode, context: this.context(chat, provider.id, model), ...this.afterRun(run) });
     } catch (error) {
       if (run.approval) { run.approval.cleanup?.(); run.approval = null; }
       const aborted = error.name === 'AbortError' || run.abort.signal.aborted;
       run.status = aborted ? 'cancelled' : 'failed';
-      this.emit(run, aborted ? { kind: 'done', cancelled: true } : { kind: 'error', text: error.message });
       this.store(run.project, chat);
+      const tail = this.afterRun(run);
+      this.emit(run, aborted ? { kind: 'done', cancelled: true, ...tail } : { kind: 'error', text: error.message, ...tail });
     }
   }
 
@@ -544,6 +770,11 @@ export class AI {
   }
   events(project, want) {
     if (!want?.chatId) return null;
+    // The run the panel follows may have finished while a queued message already started the next one: hand over its
+    // remaining events (with the done event that names the next run) before switching to the newest run.
+    const asked = typeof want.runId === 'string' ? this.runs.get(want.runId) : null;
+    if (asked && asked.project === project && asked.chatId === want.chatId && asked.seq > Number(want.after || 0))
+      return { chatId: want.chatId, runId: asked.id, status: asked.status, seq: asked.seq, events: asked.events.filter(e => e.seq > Number(want.after || 0)).slice(0, 2000) };
     const run = this.latestRun(project, want.chatId);
     if (!run) return { chatId: want.chatId, runId: null, status: 'idle', events: [], seq: 0 };
     const after = run.id === want.runId ? Number(want.after || 0) : 0;
@@ -596,7 +827,7 @@ export function freezeHistory(messages, keepTurns = 2, threshold = COMPACT_AT) {
     if (messages[index].role === 'user') { seen++; if (seen === keepTurns) { cutoff = index; break; } }
   }
   const old = messages.slice(0, cutoff).filter(m => m.role === 'tool' && !m.compacted && m.content.length > 1500);
-  if (old.reduce((sum, m) => sum + m.content.length, 0) < threshold) return false;
+  if (!old.length || old.reduce((sum, m) => sum + m.content.length, 0) < threshold) return false;
   for (const m of old) {
     m.content = `${m.content.slice(0, 600)}\n…(older tool output shortened to save tokens — call the tool again if you need it)`;
     m.compacted = true;

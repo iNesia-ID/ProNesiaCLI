@@ -11,6 +11,7 @@ import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 import { VTScreen } from './vt-screen.mjs';
+import { CLI_LABELS, CLI_IDS, cliCommands, cleanCliCommands, detectCli, pasteSequence, pushHistory } from './cli-commands.mjs';
 import { resolveExecutable, CLI_NAMES, writeDevinMcp } from './adapters.mjs';
 import { atomic, check, text, id } from './store.mjs';
 import { robloxMcpCommand, SCRIPT_READ_RANGE_RULE } from './robloxmcp.mjs';
@@ -278,6 +279,35 @@ export class Terminals {
     while (Date.now() < end && terminal.screen.revision === before && terminal.status === 'running') await new Promise(resolve => setTimeout(resolve, 10));
     if (terminal.screen.revision !== before) await new Promise(resolve => setTimeout(resolve, 15));
     return { sent: true, ...this.snapshot(terminal, after, view) };
+  }
+  // Chat box: sends one whole message (multi-line allowed) and then Enter, and keeps it in this place's history.
+  async submit(project, session, key, value, { enter = true, remember = true } = {}) {
+    const terminal = this.get(project, session, key); check(terminal.status === 'running', 'Terminal is not running');
+    text(value, 50000); check(String(value).trim(), 'Type a message first');
+    this.raw(terminal, pasteSequence(value, terminal.screen.bracketedPaste));
+    // TUIs read a fast Enter right after a paste as part of the paste, so it follows a moment later.
+    if (enter) { await new Promise(resolve => setTimeout(resolve, terminal.screen.bracketedPaste ? 80 : 20)); this.raw(terminal, '\r'); }
+    if (remember) this.app.store.update(project, s => { s.terminalHistory = pushHistory(s.terminalHistory, value); });
+    return { sent: true, bracketed: terminal.screen.bracketedPaste, history: remember ? this.history(project).length : undefined };
+  }
+  history(project) { const rows = this.app.store.state(project).terminalHistory; return Array.isArray(rows) ? rows : []; }
+  clearHistory(project) { this.app.store.update(project, s => { s.terminalHistory = []; }); return { history: [] }; }
+  // Detected CLI (from the end of the screen) and the editable "/" command lists.
+  commands(project, session, key) {
+    let cli = 'shell';
+    if (key) {
+      const terminal = this.get(project, session, key);
+      cli = detectCli(terminal.screen.snapshot().text, !!terminal.screen.alternate);
+    }
+    return { cli, labels: CLI_LABELS, commands: cliCommands(this.app.store.config()) };
+  }
+  saveCommands(cli, list) {
+    check(CLI_IDS.includes(cli), 'Unknown CLI');
+    const clean = cleanCliCommands(list);
+    const config = this.app.store.config(); config.terminalCommands ||= {};
+    if (clean.length) config.terminalCommands[cli] = clean; else delete config.terminalCommands[cli];
+    this.app.store.saveConfig(config);
+    return { cli, commands: cliCommands(config)[cli] };
   }
   resize(project, session, key, columns, rows) {
     const terminal = this.get(project, session, key); check(terminal.status !== 'closed', 'Terminal is closed');

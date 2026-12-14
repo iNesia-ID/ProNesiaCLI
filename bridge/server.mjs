@@ -409,6 +409,11 @@ export class App {
     if (route === '/terminal/status') return this.terminals.snapshot(this.terminals.get(project, session, body.id), body.after, body.view);
     if (route === '/terminal/input') return this.terminals.input(project, session, body.id, body.input, body.after, body.view);
     if (route === '/terminal/resize') return this.terminals.resize(project, session, body.id, body.columns, body.rows);
+    if (route === '/terminal/submit') return this.terminals.submit(project, session, body.id, body.input, { enter: body.enter !== false, remember: body.remember !== false });
+    if (route === '/terminal/history') return { history: this.terminals.history(project) };
+    if (route === '/terminal/history/clear') return this.terminals.clearHistory(project);
+    if (route === '/terminal/commands') return this.terminals.commands(project, session, typeof body.id === 'string' ? body.id : null);
+    if (route === '/terminal/commands/save') return this.terminals.saveCommands(body.cli, body.commands);
     if (route === '/terminal/close') { this.terminals.close(this.terminals.get(project, session, body.id)); return { closed: true }; }
     if (route === '/results') return this.result(project, session, body);
     if (route === '/project') { const { boards, flow, ...state } = this.store.state(project); void boards; void flow; return { document: this.store.document(project), docs: this.store.listDocs(project), ...state, skills: this.skills.list(project), changes: this.store.history(project), folder: this.store.project(project) }; }
@@ -535,13 +540,26 @@ export class App {
     if (route === '/ai/models') return this.ai.models(body.id, body.refresh === true);
     if (route === '/ai/defaults') return this.ai.setDefaults(body.provider, body.model);
     if (route === '/ai/mode') return this.ai.setMode(body.mode);
-    if (route === '/ai/prompts') return { prompts: this.ai.prompts() };
+    if (route === '/ai/prompts') return { prompts: this.ai.prompts(), project: this.ai.projectPrompts(project) };
     if (route === '/ai/prompts/save') return { prompts: this.ai.savePrompts(body.prompts) };
+    if (route === '/ai/prompts/project/save') return { project: this.ai.saveProjectPrompts(project, body.prompts) };
+    if (route === '/ai/commands') return this.ai.commands(project);
+    if (route === '/ai/command/expand') return this.ai.expand(project, body);
+    if (route === '/ai/autocompact') return this.ai.setAutoCompact(body.enabled === true);
+    if (route === '/ai/context/window') return this.ai.setContextWindow(body.provider, body.model, body.size);
     if (route === '/ai/output') return this.ai.setOutput(body.output);
     if (route === '/ai/effort') return this.ai.setEffort(body.effort);
     if (route === '/ai/autotest') { const result = this.ai.setAutoTest(body.enabled === true); refreshContext(this, project); return result; }
-    if (route === '/ai/chats') return { chats: this.ai.list(project) };
-    if (route === '/ai/chat') return this.ai.view(this.ai.load(project, body.id));
+    if (route === '/ai/chats') return typeof body.query === 'string' && body.query.trim() ? this.ai.search(project, body.query) : { chats: this.ai.list(project) };
+    if (route === '/ai/chat') return this.ai.view(this.ai.load(project, body.id), project);
+    if (route === '/ai/chat/rename') return this.ai.rename(project, body.id, body.title);
+    if (route === '/ai/chat/branch') return this.ai.branch(project, { chatId: body.id, index: body.index });
+    if (route === '/ai/chat/export') return this.ai.exportChat(project, { chatId: body.id, name: body.name });
+    if (route === '/ai/chat/stats') return this.ai.stats(project, body.id);
+    if (route === '/ai/compact') return this.ai.compact(project, session, { chatId: body.chatId, provider: body.provider, model: body.model, instructions: body.instructions });
+    if (route === '/ai/queue') return { queue: this.ai.queueView(project, text(body.chatId, 100)) };
+    if (route === '/ai/queue/send') return this.ai.sendQueued(project, session, { chatId: text(body.chatId, 100), queueId: body.queueId });
+    if (route === '/ai/queue/remove') return this.ai.unqueue(project, text(body.chatId, 100), body.queueId);
     if (route === '/ai/chat/delete') return this.ai.remove(project, body.id);
     if (route === '/ai/send') return this.ai.send(project, session, body);
     if (route === '/ai/cancel') return this.ai.cancel(project, body.chatId);

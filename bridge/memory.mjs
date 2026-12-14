@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { check, text, MAIN_DOC } from './store.mjs';
 import { validateFlow } from './flow.mjs';
+import { normalizePrompts } from './commands.mjs';
 // The user's always-on documents (pinned in the Docs tab) plus the list of all documents.
 const PINNED_LIMIT = 12000; const PINNED_TOTAL = 30000;
 export function projectMemory(app, project) {
@@ -40,6 +41,14 @@ export function syncMemory(app, project, place = {}) {
   if (Array.isArray(place.pinned) && place.pinnedAt && newer(place.pinnedAt, store.state(project).pinnedAt)) {
     store.update(project, s => { s.pinnedDocs = place.pinned.filter(n => typeof n === 'string').slice(0, 50); s.pinnedAt = place.pinnedAt; });
   }
+  // Project quick prompts (/commands of this place): the newer copy wins, like the pinned list.
+  if (typeof place.prompts === 'string' && place.promptsAt && newer(place.promptsAt, store.state(project).promptsAt)) {
+    try {
+      const list = normalizePrompts(JSON.parse(place.prompts));
+      store.update(project, s => { s.prompts = list; s.promptsAt = String(place.promptsAt); });
+      changed.push('prompts');
+    } catch { /* invalid JSON in the map: keep the local copy */ }
+  }
   const boardRows = Array.isArray(place.boards) ? place.boards.slice(0, 40) : [];
   if (boardRows.length) {
     store.update(project, state => {
@@ -71,5 +80,6 @@ export function exportMemory(app, project) {
   const tomb = state.tombstones || { docs: {}, boards: {} };
   // Only items deleted here are removed from the map's copy; anything else the map has is kept.
   return { docs, boards, pinned: state.pinnedDocs || [MAIN_DOC], pinnedAt: state.pinnedAt || '',
+    prompts: state.promptsAt ? JSON.stringify(state.prompts || []) : '', promptsAt: state.promptsAt || '',
     deleted: { docs: Object.keys(tomb.docs || {}), boards: Object.keys(tomb.boards || {}) } };
 }
