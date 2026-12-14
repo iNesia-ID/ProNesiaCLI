@@ -70,10 +70,12 @@ export function delegateTool(agents) {
     context: { type: 'string', description: 'Optional facts from this chat the sub-agent needs (paths, decisions, the user\'s constraints)' },
   }, required: ['agent', 'task'], additionalProperties: false }, annotations: { readOnlyHint: true } };
 }
+// The panel shows Indonesian labels; the AI names them the way the user sees them.
+export const PANEL_LABELS = 'Panel labels: the modes are shown as Langsung (Direct), Tinjau (Review) and Rencana (Plan), and the plan buttons as "Jalankan rencana". The built-in sub-agents are Penjelajah, Peninjau and Pembangun. Use these labels when you point the user to a mode, button or sub-agent.';
 export const PLAN_RULE = [
   'Plan mode is ON: you may only read (project_tree, read_script, search_scripts, get_context, read_doc, screenshots and other read-only tools). Do not change the place, run code or stage changes — those tools are not available.',
   'Investigate what the request needs, then answer with a concrete plan in Markdown: a one-line goal, the scripts/instances to create or change (exact paths), numbered steps in build order, risks or open questions, and how to test it.',
-  'The user reviews the plan and presses "Run plan", which switches to Direct or Review mode and asks you to carry it out. Do not say you have done any of it.',
+  'The user reviews the plan and presses "Jalankan rencana" (Run plan), which switches to Direct or Review mode and asks you to carry it out. Do not say you have done any of it.',
 ].join(' ');
 
 export class AI {
@@ -485,6 +487,7 @@ export class AI {
         BUILD_RULES(studioTools ? 'roblox_execute_luau' : 'run_luau'),
       ]),
       ...(studioTools ? [SCREENSHOT_RULE(this.autoTest())] : []),
+      PANEL_LABELS,
       'Diagrams: when the user asks for a flow, flowchart, alur, diagram, game loop, player journey, UI flow or state machine, call draw_flow — it draws on the Flow tab. Think it through like a professional game designer (clear start/end, decisions with Yes/No links, loops, lanes for Player/Client/Server, data tables). Do not write the diagram as text.',
       'Answer in the language the user writes in. Reply style (default): work silently, then report only the result in 1-3 short lines — what was made or changed and where (e.g. "Done: Model \'Jembatan\' in Workspace, 40 studs, wood planks."). No greeting, no restating the request, no plan, no step-by-step narration, no explanation of how it works, no code listing, no tips or follow-up offers. If something failed, say what failed and the one next step. Exception: a build from a reference image starts with the short analysis and the task list. Explain, teach or show code only when the user asks (e.g. "jelaskan", "kenapa", "bagaimana", "tunjukkan kodenya") or when the question itself is asking for an explanation.',
       `Project documents: ${docs.join(', ')} (read with read_doc when the task touches their topic).`,

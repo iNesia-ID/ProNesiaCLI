@@ -1789,13 +1789,13 @@ local THUMB = 56 -- image thumbnails in that row
 local MAX_ATTACHMENTS = 10
 local KIND_LABEL = { image = "Image", pdf = "PDF", text = "File" }
 local MODE_NOTICE = {
-	direct = "Direct mode: the AI builds and edits right away (Ctrl+Z or Undo this answer to take it back)",
-	review = "Review mode: script edits wait in the Changes tab and other changing tools ask you first",
-	plan = "Plan mode: the AI only reads the place and writes a plan. Nothing changes until you press Run plan",
+	direct = "Mode Langsung: AI langsung membangun dan mengedit (Ctrl+Z atau Batalkan jawaban ini untuk mengembalikannya)",
+	review = "Mode Tinjau: edit script menunggu di tab Changes, dan tool lain yang mengubah place bertanya dulu",
+	plan = "Mode Rencana: AI hanya membaca place dan menulis rencana. Tidak ada yang berubah sampai kamu menekan Jalankan rencana",
 }
-local APPROVAL_RESULT = { once = "Allowed once", chat = "Allowed for the rest of this chat", deny = "Denied", timeout = "Nobody answered within 15 minutes, so it did not run" }
-local APPROVAL_NOTE = { once = "allowed once", chat = "allowed for this chat", deny = "denied by you", timeout = "approval timed out" }
-local WAITING = "waiting for your approval"
+local APPROVAL_RESULT = { once = "Diizinkan sekali", chat = "Diizinkan sampai chat ini selesai", deny = "Ditolak", timeout = "Tidak ada jawaban dalam 15 menit, jadi tidak dijalankan" }
+local APPROVAL_NOTE = { once = "diizinkan sekali", chat = "diizinkan untuk chat ini", deny = "kamu tolak", timeout = "waktu izin habis" }
+local WAITING = "menunggu izinmu"
 local function trim(value) return (string.gsub(string.gsub(value or "", "^%s+", ""), "%s+$", "")) end
 
 function AI.new(app, parent)
@@ -1871,7 +1871,7 @@ function AI:build()
 	W.list(chips, true, 6)
 	self.chips = chips
 	self.input = W.new("TextBox", composer, { Position = UDim2.fromOffset(12, 10), Size = UDim2.new(1, -24, 1, -52), BackgroundTransparency = 1,
-		ClearTextOnFocus = false, MultiLine = true, TextWrapped = true, Text = "", PlaceholderText = "Ask about your game, or tell the AI what to build or fix…  / for commands · @ to add a script, selection or doc",
+		ClearTextOnFocus = false, MultiLine = true, TextWrapped = true, Text = "", PlaceholderText = "Tanya soal game-mu, atau minta AI membangun atau memperbaiki sesuatu…  / untuk perintah · @ untuk menambah script, seleksi atau dokumen",
 		PlaceholderColor3 = C.subtle, TextColor3 = C.text, FontFace = Theme.font.regular, TextSize = Theme.size.md,
 		TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ClipsDescendants = true })
 	self.input.Focused:Connect(function() W.tween(self.composerStroke, { Color = C.accent }) end)
@@ -1898,7 +1898,7 @@ function AI:build()
 	local foot = W.box(composer, { Position = UDim2.new(0, 12, 1, -38), Size = UDim2.new(1, -24, 0, 28), AutomaticSize = Enum.AutomaticSize.None })
 	-- Direct: the AI builds/edits right away (Ctrl+Z undoes). Review: edits wait in the Changes tab and other changing
 	-- tools ask first. Plan: the AI only reads the place and writes a plan; "Run plan" then carries it out.
-	self.modeSwitch = W.segmented(foot, { { "direct", "Direct" }, { "review", "Review" }, { "plan", "Plan" } }, "direct", function(value)
+	self.modeSwitch = W.segmented(foot, { { "direct", "Langsung" }, { "review", "Tinjau" }, { "plan", "Rencana" } }, "direct", function(value)
 		self.app:request("/ai/mode", { mode = value })
 		self.app:notice(MODE_NOTICE[value] or value, "info")
 	end, { order = 0 })
@@ -2232,13 +2232,13 @@ function AI:startAssistant()
 	return self.current
 end
 -- Activity line under the answer while the AI works: three pulsing dots, what it is doing now and the time so far
--- ("Thinking · 4s", "Planning · 12s", "Running Luau · 20s", "Writing · 31s"). It always stays the last row.
-local ACTIVITY = { thinking = "Thinking", reasoning = "Planning", writing = "Writing" }
+-- ("Berpikir · 4s", "Merencanakan · 12s", "Menjalankan Luau · 20s", "Menulis · 31s"). It always stays the last row.
+local ACTIVITY = { thinking = "Berpikir", reasoning = "Merencanakan", writing = "Menulis" }
 function AI:setActivity(state, detail)
 	if not self.running then return end
 	local current = self.current or self:startAssistant()
 	self.activityState = state
-	self.activityText = detail or ACTIVITY[state] or "Working"
+	self.activityText = detail or ACTIVITY[state] or "Bekerja"
 	local row = self.activity
 	if not (row and row.frame.Parent) or row.holder ~= current.holder then
 		if row and row.frame.Parent then row.frame:Destroy() end
@@ -2437,8 +2437,8 @@ function AI:addAnswerActions(current, index)
 	end })
 	self:passWheel(copyButton)
 	-- Branch: copy the chat up to this answer into a new chat and continue there (the original stays as it is).
-	local branchButton = W.button(row, "Branch from here", { variant = "ghost", height = 22, textSize = Theme.size.xs, order = 3, onClick = function()
-		if self.running then self.app:notice("Wait for the answer to finish, then branch", "warn"); return end
+	local branchButton = W.button(row, "Cabang dari sini", { variant = "ghost", height = 22, textSize = Theme.size.xs, order = 3, onClick = function()
+		if self.running then self.app:notice("Tunggu jawabannya selesai, lalu buat cabang", "warn"); return end
 		if not self.chatId then return end
 		self.app:action(function() self:branchChat(index) end)
 	end })
@@ -2447,36 +2447,36 @@ end
 
 -- Tool calls, LibreChat style: one quiet line per group ("Used 3 tools"); click it to see each step.
 local FRIENDLY = {
-	project_tree = { "Looking at the project", "Looked at the project" },
-	search_scripts = { "Searching scripts", "Searched scripts" },
-	read_script = { "Reading a script", "Read a script" },
-	get_selection = { "Checking the selection", "Checked the selection" },
-	get_context = { "Reading project notes", "Read project notes" },
-	list_docs = { "Listing docs", "Listed docs" },
-	read_doc = { "Reading a doc", "Read a doc" },
-	read_skill = { "Loading a skill", "Loaded a skill" },
-	read_skill_file = { "Loading a skill file", "Loaded a skill file" },
-	propose_change = { "Preparing a change", "Prepared a change" },
-	draw_flow = { "Drawing a flow", "Drew a flow" },
-	read_flow = { "Reading a flow", "Read a flow" },
-	run_luau = { "Running Luau", "Ran Luau" },
-	execute_luau = { "Running Luau", "Ran Luau" },
-	inspect_build = { "Checking the model", "Checked the model" },
-	save_skill = { "Saving a skill", "Saved a skill" },
-	update_tasks = { "Updating tasks", "Updated tasks" },
-	ui_install = { "Building the GUI", "Built the GUI" },
-	ui_check = { "Checking the GUI", "Checked the GUI" },
-	ui_pull = { "Reading a GUI", "Read a GUI" },
-	ui_list = { "Listing GUIs", "Listed GUIs" },
-	ui_examples = { "Opening a UI template", "Opened a UI template" },
-	screen_capture = { "Taking a screenshot", "Took a screenshot" },
-	save_checkpoint = { "Saving progress", "Saved progress" },
-	change_status = { "Checking a change", "Checked a change" },
-	delegate = { "Asking a sub-agent", "Asked a sub-agent" },
-	search_roblox_docs = { "Searching Roblox docs", "Searched Roblox docs" },
-	read_roblox_doc = { "Reading Roblox docs", "Read Roblox docs" },
+	project_tree = { "Melihat proyek", "Proyek dilihat" },
+	search_scripts = { "Mencari script", "Script dicari" },
+	read_script = { "Membaca script", "Script dibaca" },
+	get_selection = { "Memeriksa seleksi", "Seleksi diperiksa" },
+	get_context = { "Membaca catatan proyek", "Catatan proyek dibaca" },
+	list_docs = { "Mendaftar dokumen", "Dokumen didaftar" },
+	read_doc = { "Membaca dokumen", "Dokumen dibaca" },
+	read_skill = { "Memuat skill", "Skill dimuat" },
+	read_skill_file = { "Memuat file skill", "File skill dimuat" },
+	propose_change = { "Menyiapkan perubahan", "Perubahan disiapkan" },
+	draw_flow = { "Menggambar alur", "Alur digambar" },
+	read_flow = { "Membaca alur", "Alur dibaca" },
+	run_luau = { "Menjalankan Luau", "Luau dijalankan" },
+	execute_luau = { "Menjalankan Luau", "Luau dijalankan" },
+	inspect_build = { "Memeriksa model", "Model diperiksa" },
+	save_skill = { "Menyimpan skill", "Skill disimpan" },
+	update_tasks = { "Memperbarui tugas", "Tugas diperbarui" },
+	ui_install = { "Membangun GUI", "GUI dibangun" },
+	ui_check = { "Memeriksa GUI", "GUI diperiksa" },
+	ui_pull = { "Membaca GUI", "GUI dibaca" },
+	ui_list = { "Mendaftar GUI", "GUI didaftar" },
+	ui_examples = { "Membuka template UI", "Template UI dibuka" },
+	screen_capture = { "Mengambil tangkapan layar", "Tangkapan layar diambil" },
+	save_checkpoint = { "Menyimpan progres", "Progres disimpan" },
+	change_status = { "Memeriksa perubahan", "Perubahan diperiksa" },
+	delegate = { "Meminta bantuan sub-agen", "Sub-agen dimintai bantuan" },
+	search_roblox_docs = { "Mencari dokumentasi Roblox", "Dokumentasi Roblox dicari" },
+	read_roblox_doc = { "Membaca dokumentasi Roblox", "Dokumentasi Roblox dibaca" },
 }
--- A sub-agent's tool arrives as "Explorer › roblox_script_read": keep the agent's name in front.
+-- A sub-agent's tool arrives as "Penjelajah › roblox_script_read": keep the agent's name in front.
 local AGENT_MARK = " › "
 local function friendly(name, running)
 	local at = string.find(name, AGENT_MARK, 1, true)
@@ -2488,7 +2488,7 @@ local function friendly(name, running)
 	local pair = FRIENDLY[name]
 	if pair then return if running then pair[1] else pair[2] end
 	local words = string.gsub(name, "_", " ")
-	return if running then "Running " .. words else "Ran " .. words
+	return if running then "Menjalankan " .. words else "Selesai: " .. words
 end
 AI.friendly = friendly
 
@@ -2514,9 +2514,9 @@ function AI:toolGroup(current)
 		local text
 		if running &gt; 0 and last then text = friendly(last.name, true) .. (if last.state == "waiting" then ": " .. WAITING else "...")
 		elseif total == 1 then text = friendly(group.tools[1].name, false)
-		else text = string.format("Used %d tools", total) end
-		if failed &gt; 0 then text ..= string.format("  (%d failed)", failed) end
-		label.Text = text .. (if group.open then "   hide" else "   details")
+		else text = string.format("Memakai %d tool", total) end
+		if failed &gt; 0 then text ..= string.format("  (%d gagal)", failed) end
+		label.Text = text .. (if group.open then "   tutup" else "   rincian")
 		label.TextColor3 = if failed &gt; 0 then C.danger elseif running &gt; 0 then C.warn else C.muted
 	end
 	head.MouseEnter:Connect(function() if label.TextColor3 == C.muted then label.TextColor3 = C.text end end)
@@ -2548,12 +2548,12 @@ function AI:addTool(name, status, summary, fullError)
 		tool.state = state
 		if self.running then
 			if state == "running" then self:setActivity("tool", friendly(name, true))
-			elseif state == "waiting" then self:setActivity("waiting", "Waiting for your approval")
+			elseif state == "waiting" then self:setActivity("waiting", "Menunggu izinmu")
 			else self:setActivity("thinking") end
 		end
 		local text = friendly(name, state == "running" or state == "waiting")
 		text ..= if detail and detail ~= "" then ":  " .. detail else "  (" .. name .. ")"
-		line.Text = (if state == "error" then "Failed: " else "") .. text .. (if state == "error" and errorText then "  (click for the full error)" else "")
+		line.Text = (if state == "error" then "Gagal: " else "") .. text .. (if state == "error" and errorText then "  (klik untuk melihat error lengkap)" else "")
 		line.TextColor3 = if state == "error" then C.danger elseif state == "running" or state == "waiting" then C.warn else C.muted
 		-- A failure is shown right away, like LibreChat marks failed steps.
 		if state == "error" and not group.open then group.open = true; group.details.Visible = true end
@@ -2624,8 +2624,8 @@ function AI:setRunning(value)
 		self:clearActivity()
 		self.startedAt = nil
 	end
-	self.status.Text = if value then "Working… type and send to queue the next message." else "Enter to send · Shift+Enter for a new line · / commands"
-	-- "Send next" on the queue strip only shows while nothing is running.
+	self.status.Text = if value then "Sedang bekerja… ketik dan kirim untuk mengantrekan pesan berikutnya." else "Enter untuk kirim · Shift+Enter untuk baris baru · / perintah"
+	-- "Kirim berikutnya" (Send next) on the queue strip only shows while nothing is running.
 	if self.queue and #self.queue &gt; 0 then self:setQueue(self.queue) end
 end
 
@@ -2640,7 +2640,7 @@ function AI:beginAnswer(message)
 		if okTrack then tracker = made end
 	end
 	self.undoTracker = tracker
-	self.undoLabel = if message and message ~= "" then string.sub(message, 1, 100) else "AI answer"
+	self.undoLabel = if message and message ~= "" then string.sub(message, 1, 100) else "Jawaban AI"
 	if mode == "direct" and self.app.pages.Changes then self.app.pages.Changes:autoSnapshot(tracker and tracker.rows) end
 	return tracker
 end
@@ -2678,7 +2678,7 @@ function AI:send(override)
 	self.mentions = {}
 	self:renderChips()
 	if self.running then
-		if not self.chatId then restore(); self.app:notice("Wait for the answer, or press Stop", "warn"); return end
+		if not self.chatId then restore(); self.app:notice("Tunggu jawabannya, atau tekan Stop", "warn"); return end
 		self.app:action(function()
 			local ok, err = pcall(function() self:queueMessage(message, attachments, ids, mentions) end)
 			if not ok then restore(); error(err, 0) end
@@ -2741,7 +2741,7 @@ function AI:loadChat(id)
 	self.lastUndo = nil
 	if chat.provider then self:setProvider(chat.provider, chat.model, true) end
 	self:clearLog()
-	if chat.branchOf then self:addNotice("This chat is a branch: it continues from a copy of an earlier chat.") end
+	if chat.branchOf then self:addNotice("Chat ini cabang: melanjutkan salinan dari chat sebelumnya.") end
 	for index, message in ipairs(chat.messages) do
 		if message.compact then
 			-- /compact or auto-compact: the summary shows as one card; its "Understood" reply is not shown.
@@ -2827,9 +2827,9 @@ function AI:applyEvent(event)
 	elseif event.kind == "approval" then
 		self:showApproval(event)
 	elseif event.kind == "status" then
-		if event.state == "waiting" then self:setActivity("waiting", "Waiting for your approval")
-		elseif event.state == "reasoning" then self:setActivity("reasoning", "Planning")
-		elseif event.state == "compacting" then self:setActivity("thinking", "Compacting older messages")
+		if event.state == "waiting" then self:setActivity("waiting", "Menunggu izinmu")
+		elseif event.state == "reasoning" then self:setActivity("reasoning", "Merencanakan")
+		elseif event.state == "compacting" then self:setActivity("thinking", "Meringkas pesan lama")
 		elseif self.activityState ~= "tool" then self:setActivity("thinking") end
 	elseif event.kind == "tasks" then
 		self:renderTasks(event.tasks or {})
@@ -2866,7 +2866,7 @@ function AI:applyEvent(event)
 end
 
 -- Approval card: a tool that changes the place waits here until the user allows it once, for this chat, or denies it.
-local PREVIEW_LABEL = { luau = "Code it will run", change = "Change", json = "Details" }
+local PREVIEW_LABEL = { luau = "Kode yang akan dijalankan", change = "Perubahan", json = "Rincian" }
 function AI:showApproval(event)
 	self.approvals = self.approvals or {}
 	local entry = self.approvals[event.id]
@@ -2881,12 +2881,12 @@ function AI:showApproval(event)
 	local card = W.card(current.holder, { order = self:nextOrder(), gap = 6, color = C.surface })
 	self:passWheel(card)
 	local agent = if type(event.agent) == "string" and event.agent ~= "" then event.agent else nil
-	W.text(card, "Allow this step?  " .. friendly(if agent then agent .. AGENT_MARK .. tostring(event.name) else event.name, true), { font = Theme.font.semibold, textSize = Theme.size.sm, order = 1 })
-	W.text(card, (if agent then "The " .. agent .. " sub-agent wants to use " else "The AI wants to use ") .. tostring(event.name) .. ". Nothing runs until you choose. Defaults per tool are in Settings.",
+	W.text(card, "Izinkan langkah ini?  " .. friendly(if agent then agent .. AGENT_MARK .. tostring(event.name) else event.name, true), { font = Theme.font.semibold, textSize = Theme.size.sm, order = 1 })
+	W.text(card, (if agent then "Sub-agen " .. agent .. " ingin memakai " else "AI ingin memakai ") .. tostring(event.name) .. ". Tidak ada yang dijalankan sampai kamu memilih. Bawaan per tool ada di Settings.",
 		{ color = C.muted, textSize = Theme.size.xs, order = 2 })
 	local preview = event.preview
 	if type(preview) == "table" and type(preview.text) == "string" and preview.text ~= "" then
-		W.text(card, PREVIEW_LABEL[preview.kind] or "Details", { color = C.muted, textSize = Theme.size.xs, order = 3 })
+		W.text(card, PREVIEW_LABEL[preview.kind] or "Rincian", { color = C.muted, textSize = Theme.size.xs, order = 3 })
 		local _, lines = string.gsub(preview.text, "\n", "")
 		local _, scroller = W.editor(card, { editable = false, text = preview.text, order = 4, height = math.clamp((lines + 1) * 15 + 22, 48, 220) })
 		self:passWheel(scroller)
@@ -2904,9 +2904,9 @@ function AI:showApproval(event)
 			self.app:notice(tostring(err), "warn")
 		end
 	end
-	local _, once = W.button(row, "Allow once", { variant = "primary", height = 26, order = 1, onClick = function() decide("once") end })
-	local _, always = W.button(row, "Always in this chat", { variant = "secondary", height = 26, order = 2, onClick = function() decide("chat") end })
-	local _, deny = W.button(row, "Deny", { variant = "danger", height = 26, order = 3, onClick = function() decide("deny") end })
+	local _, once = W.button(row, "Izinkan sekali", { variant = "primary", height = 26, order = 1, onClick = function() decide("once") end })
+	local _, always = W.button(row, "Selalu di chat ini", { variant = "secondary", height = 26, order = 2, onClick = function() decide("chat") end })
+	local _, deny = W.button(row, "Tolak", { variant = "danger", height = 26, order = 3, onClick = function() decide("deny") end })
 	apis = { once, always, deny }
 	self.approvals[event.id] = entry2
 end
@@ -2915,15 +2915,15 @@ function AI:resolveApproval(entry, event)
 	if entry.row and entry.row.Parent then entry.row:Destroy() end
 	entry.row = nil
 	local decision = event.decision or (if event.state == "approved" then "once" elseif event.state == "cancelled" then nil else "deny")
-	local text = if event.state == "cancelled" then "Stopped before you chose" else APPROVAL_RESULT[decision] or event.state
+	local text = if event.state == "cancelled" then "Dihentikan sebelum kamu memilih" else APPROVAL_RESULT[decision] or event.state
 	local result = W.row(entry.card, 6, 24); result.LayoutOrder = 5
 	local fg = if event.state == "approved" then C.accent elseif event.state == "cancelled" then C.subtle else C.danger
 	W.text(result, text, { color = fg, textSize = Theme.size.sm, font = Theme.font.medium, wrap = false,
 		size = UDim2.fromOffset(0, 24), automatic = Enum.AutomaticSize.X, order = 1 })
 	if decision == "chat" then
-		W.button(result, "Ask again next time", { variant = "ghost", height = 24, textSize = Theme.size.xs, order = 2, onClick = function()
+		W.button(result, "Tanya lagi lain kali", { variant = "ghost", height = 24, textSize = Theme.size.xs, order = 2, onClick = function()
 			self.app:request("/ai/chat/permissions/revoke", { chatId = entry.chatId, name = entry.name })
-			self.app:notice("The AI will ask again before using " .. entry.name .. " in this chat", "info")
+			self.app:notice("AI akan bertanya lagi sebelum memakai " .. entry.name .. " di chat ini", "info")
 		end })
 	end
 end
@@ -2932,14 +2932,14 @@ end
 function AI:addPlanActions(holder)
 	local row = W.box(holder, { LayoutOrder = self:nextOrder() })
 	W.list(row, true, 6)
-	W.button(row, "Run plan in Direct", { variant = "primary", height = 26, textSize = Theme.size.xs, order = 1, onClick = function() self:runPlan("direct") end })
-	W.button(row, "Run plan in Review", { variant = "secondary", height = 26, textSize = Theme.size.xs, order = 2, onClick = function() self:runPlan("review") end })
+	W.button(row, "Jalankan rencana (Langsung)", { variant = "primary", height = 26, textSize = Theme.size.xs, order = 1, onClick = function() self:runPlan("direct") end })
+	W.button(row, "Jalankan rencana (Tinjau)", { variant = "secondary", height = 26, textSize = Theme.size.xs, order = 2, onClick = function() self:runPlan("review") end })
 end
 function AI:runPlan(mode)
-	if self.running then self.app:notice("Wait for the answer, or press Stop", "warn"); return end
+	if self.running then self.app:notice("Tunggu jawabannya, atau tekan Stop", "warn"); return end
 	self.app:request("/ai/mode", { mode = mode })
 	self.modeSwitch.set(mode)
-	self.input.Text = "Carry out the plan above, step by step."
+	self.input.Text = "Jalankan rencana di atas, langkah demi langkah."
 	self:send()
 end
 
@@ -2955,7 +2955,7 @@ function AI:finishUndo(holder)
 	holder = holder or self.log
 	task.spawn(function()
 		local saved, answer = pcall(AnswerUndo.upload, self.app, record, chatId, runId, label)
-		if not saved then self.app:notice("Could not save the undo record for this answer: " .. tostring(answer), "warn"); return end
+		if not saved then self.app:notice("Catatan pembatalan untuk jawaban ini tidak bisa disimpan: " .. tostring(answer), "warn"); return end
 		if holder.Parent and self.chatId == chatId then self:addUndo(holder, answer.id, AnswerUndo.describe(record), false, live) end
 	end)
 end
@@ -2963,10 +2963,10 @@ function AI:addUndo(holder, answerId, summary, undone, live)
 	local row = W.box(holder, { LayoutOrder = self:nextOrder() })
 	W.list(row, true, 6)
 	if undone then
-		W.text(row, "This answer was undone", { color = C.subtle, textSize = Theme.size.xs, size = UDim2.fromOffset(0, 22), automatic = Enum.AutomaticSize.X, wrap = false })
+		W.text(row, "Jawaban ini sudah dibatalkan", { color = C.subtle, textSize = Theme.size.xs, size = UDim2.fromOffset(0, 22), automatic = Enum.AutomaticSize.X, wrap = false })
 		return
 	end
-	W.confirmButton(row, "Undo this answer", function() self:undoAnswer(answerId, live, row) end,
+	W.confirmButton(row, "Batalkan jawaban ini", function() self:undoAnswer(answerId, live, row) end,
 		{ variant = "ghost", height = 22, textSize = Theme.size.xs, order = 1 })
 	self.lastUndo = { answerId = answerId, live = live, row = row } -- /undo takes back the newest one
 	if summary and summary ~= "" then
@@ -2976,27 +2976,27 @@ end
 function AI:undoAnswer(answerId, live, row)
 	self.app:action(function()
 		local record = AnswerUndo.download(self.app, answerId)
-		if record.undone then self.app:notice("This answer was already undone", "info"); return end
+		if record.undone then self.app:notice("Jawaban ini sudah dibatalkan sebelumnya", "info"); return end
 		local steps, conflicts = AnswerUndo.plan(record, live)
 		if #steps == 0 then
-			self.app:notice(if #conflicts &gt; 0 then "Nothing undone: everything it changed was edited afterwards" else "Nothing to undo: those changes are already gone", "warn")
+			self.app:notice(if #conflicts &gt; 0 then "Tidak ada yang dibatalkan: semua yang diubahnya sudah diedit lagi sesudahnya" else "Tidak ada yang perlu dibatalkan: perubahan itu sudah tidak ada", "warn")
 		else
 			local counts = AnswerUndo.apply(steps, record.label)
 			self.app:request("/ai/undo/done", { chatId = record.chatId, answerId = answerId })
 			for _, child in ipairs(row:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
 			local parts = {}
-			if counts.update &gt; 0 then table.insert(parts, counts.update .. " script" .. (if counts.update == 1 then "" else "s") .. " restored") end
-			if counts.create &gt; 0 then table.insert(parts, counts.create .. " removed script" .. (if counts.create == 1 then "" else "s") .. " brought back") end
-			if counts.remove + counts.removeInstance &gt; 0 then table.insert(parts, (counts.remove + counts.removeInstance) .. " new item" .. (if counts.remove + counts.removeInstance == 1 then "" else "s") .. " removed") end
-			W.text(row, "Undone: " .. table.concat(parts, ", ") .. ". Ctrl+Z brings it back.", { color = C.accent, textSize = Theme.size.xs, wrap = false,
+			if counts.update &gt; 0 then table.insert(parts, counts.update .. " script dipulihkan") end
+			if counts.create &gt; 0 then table.insert(parts, counts.create .. " script yang dihapus dikembalikan") end
+			if counts.remove + counts.removeInstance &gt; 0 then table.insert(parts, (counts.remove + counts.removeInstance) .. " item baru dihapus") end
+			W.text(row, "Dibatalkan: " .. table.concat(parts, ", ") .. ". Ctrl+Z mengembalikannya.", { color = C.accent, textSize = Theme.size.xs, wrap = false,
 				size = UDim2.fromOffset(0, 22), automatic = Enum.AutomaticSize.X })
-			self.app:notice("Answer undone. Ctrl+Z brings it back.", "accent")
+			self.app:notice("Jawaban dibatalkan. Ctrl+Z mengembalikannya.", "accent")
 		end
 		if #conflicts &gt; 0 then
 			local shown = {}
 			for index, conflict in ipairs(conflicts) do if index &lt;= 8 then table.insert(shown, "• " .. conflict) end end
-			if #conflicts &gt; 8 then table.insert(shown, string.format("…and %d more", #conflicts - 8)) end
-			self:addNotice("Left as they are:\n" .. table.concat(shown, "\n"), "warn")
+			if #conflicts &gt; 8 then table.insert(shown, string.format("…dan %d lainnya", #conflicts - 8)) end
+			self:addNotice("Dibiarkan apa adanya:\n" .. table.concat(shown, "\n"), "warn")
 		end
 	end)
 end
@@ -3151,15 +3151,15 @@ function AI:pickChat()
 			table.insert(items, { id = chat.id, label = chat.title ~= "" and chat.title or "Untitled chat", active = chat.id == self.chatId,
 				detail = string.gsub(string.sub(chat.updatedAt or "", 1, 16), "T", " ") .. " · " .. tostring(chat.model or "") .. (if chat.running then " · answering" else "") })
 		end
-		self:picker("Chat history", items, function(item) self:loadChat(item.id) end, { empty = "No chats yet — or search the text of every chat below",
-			placeholder = "Filter by title, or type words and press Search text",
+		self:picker("Riwayat chat", items, function(item) self:loadChat(item.id) end, { empty = "Belum ada chat, atau cari teks di semua chat di bawah",
+			placeholder = "Saring menurut judul, atau ketik kata lalu tekan Cari teks",
 			footer = function(footer, filter)
-				W.button(footer, "Search text", { variant = "secondary", order = 1, onClick = function()
-					if #trim(filter.Text) &lt; 2 then self.app:notice("Type at least 2 characters to search", "warn"); return end
+				W.button(footer, "Cari teks", { variant = "secondary", order = 1, onClick = function()
+					if #trim(filter.Text) &lt; 2 then self.app:notice("Ketik minimal 2 karakter untuk mencari", "warn"); return end
 					if self.overlay then self.overlay:Destroy(); self.overlay = nil end
 					self.app:action(function() self:searchChats(trim(filter.Text)) end)
 				end })
-				W.text(footer, "/resume, /rename, /branch and /export work on the open chat", { color = C.subtle, textSize = Theme.size.xs, wrap = false,
+				W.text(footer, "/resume, /rename, /branch dan /export bekerja pada chat yang terbuka", { color = C.subtle, textSize = Theme.size.xs, wrap = false,
 					size = UDim2.fromOffset(0, 30), automatic = Enum.AutomaticSize.X, order = 2 })
 			end })
 	end)
@@ -3277,11 +3277,11 @@ function AI:pickPrompt()
 		for _, item in ipairs(list) do
 			if item.prompt then
 				table.insert(items, { id = item.name, label = item.prompt.label .. "   /" .. item.name,
-					detail = (if item.prompt.scope == "project" then "This place · " else "") .. item.prompt.text, prompt = item.prompt })
+					detail = (if item.prompt.scope == "project" then "Place ini · " else "") .. item.prompt.text, prompt = item.prompt })
 			end
 		end
-		table.insert(items, { id = "edit", label = "Edit prompts…", dim = true })
-		self:picker(if current then "Prompts for " .. current else "Prompts (open a script to fill {script})", items, function(item)
+		table.insert(items, { id = "edit", label = "Edit prompt…", dim = true })
+		self:picker(if current then "Prompt untuk " .. current else "Prompt (buka script untuk mengisi {script})", items, function(item)
 			if item.id == "edit" then self:editPrompts(); return end
 			local selection = {}
 			for index, picked in ipairs(game:GetService("Selection"):Get()) do
@@ -3289,7 +3289,7 @@ function AI:pickPrompt()
 				table.insert(selection, table.concat(Index.path(picked), "/"))
 			end
 			local result = self.app:request("/ai/command/expand", { text = "/" .. item.id, script = current or "", selection = table.concat(selection, ", ") })
-			if not current and string.find(item.prompt.text, "{script}", 1, true) then self.app:notice("No script is open, so the prompt asks the AI which one", "warn") end
+			if not current and string.find(item.prompt.text, "{script}", 1, true) then self.app:notice("Tidak ada script yang terbuka, jadi prompt meminta AI menanyakan script yang mana", "warn") end
 			self.input.Text = result.message
 			self.input:CaptureFocus()
 			self.input.CursorPosition = #result.message + 1
@@ -3327,19 +3327,19 @@ function AI:editPrompts()
 		local panel = W.new("Frame", overlay, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 24), Size = UDim2.new(1, -32, 1, -48),
 			BackgroundColor3 = C.surface, BorderSizePixel = 0, Active = true })
 		W.corner(panel, Theme.radius.lg); W.stroke(panel, C.borderStrong); W.pad(panel, 14)
-		W.text(panel, "Edit prompts", { font = Theme.font.semibold, textSize = Theme.size.lg, size = UDim2.new(1, -260, 0, 22), automatic = Enum.AutomaticSize.None })
-		local hint = W.text(panel, "One per line: name | /command | prompt (the /command is optional). {script} = the open script, {selection} = the selection, {args} = text after the /command.",
+		W.text(panel, "Edit prompt", { font = Theme.font.semibold, textSize = Theme.size.lg, size = UDim2.new(1, -260, 0, 22), automatic = Enum.AutomaticSize.None })
+		local hint = W.text(panel, "Satu per baris: nama | /perintah | prompt (/perintah boleh dikosongkan). {script} = script yang terbuka, {selection} = seleksi, {args} = teks setelah /perintah.",
 			{ color = C.muted, textSize = Theme.size.sm, size = UDim2.new(1, 0, 0, 34), automatic = Enum.AutomaticSize.None })
 		hint.Position = UDim2.fromOffset(0, 26)
 		local box, frame = W.editor(panel, { text = promptLines(data.prompts), mono = false })
 		frame.Position = UDim2.fromOffset(0, 66); frame.Size = UDim2.new(1, 0, 1, -108)
-		local switch = W.segmented(panel, { { "global", "All places" }, { "project", "This place" } }, scope, function(value)
+		local switch = W.segmented(panel, { { "global", "Semua place" }, { "project", "Place ini" } }, scope, function(value)
 			scope = value
 			box.Text = promptLines(if value == "project" then data.project else data.prompts)
 		end)
 		switch.instance.AnchorPoint = Vector2.new(1, 0); switch.instance.Position = UDim2.new(1, 0, 0, -2)
 		local row = W.row(panel, 8, 30); row.Position = UDim2.new(0, 0, 1, -30)
-		W.button(row, "Save", { variant = "primary", order = 1, onClick = function()
+		W.button(row, "Simpan", { variant = "primary", order = 1, onClick = function()
 			self.app:action(function()
 				local list = parsePrompts(box.Text)
 				local saved
@@ -3352,10 +3352,10 @@ function AI:editPrompts()
 				end
 				self.commandCache = nil
 				box.Text = promptLines(saved)
-				self.app:notice(string.format("Saved %d prompts %s", #saved, if scope == "project" then "for this place (kept in the map too)" else "for every place"), "accent")
+				self.app:notice(string.format("%d prompt disimpan %s", #saved, if scope == "project" then "untuk place ini (ikut disimpan di map)" else "untuk semua place"), "accent")
 			end)
 		end })
-		W.button(row, "Close", { variant = "ghost", order = 2, onClick = close })
+		W.button(row, "Tutup", { variant = "ghost", order = 2, onClick = close })
 	end)
 end
 
@@ -3557,7 +3557,7 @@ function Changes.renderDiff(parent, diff, order, height)
 	W.list(scroller, false, 6)
 	local hunks = if type(diff) == "table" and type(diff.hunks) == "table" then diff.hunks else {}
 	if #hunks == 0 then
-		W.text(scroller, "No line changes.", { color = C.subtle, textSize = Theme.size.sm })
+		W.text(scroller, "Tidak ada baris yang berubah.", { color = C.subtle, textSize = Theme.size.sm })
 		scroller.Size = UDim2.new(1, 0, 0, 40)
 		return scroller
 	end
@@ -3565,7 +3565,7 @@ function Changes.renderDiff(parent, diff, order, height)
 	for _, hunk in ipairs(hunks) do total += #hunk.lines end
 	for index, hunk in ipairs(hunks) do
 		if shown &gt;= MAX_DIFF_LINES then break end
-		local rows = { string.format('&lt;font color="%s"&gt;@@ line %d (%d → %d lines) @@&lt;/font&gt;', hex(C.subtle), hunk.newStart or 0, hunk.oldLines or 0, hunk.newLines or 0) }
+		local rows = { string.format('&lt;font color="%s"&gt;@@ baris %d (%d → %d baris) @@&lt;/font&gt;', hex(C.subtle), hunk.newStart or 0, hunk.oldLines or 0, hunk.newLines or 0) }
 		local old, new = hunk.oldStart or 1, hunk.newStart or 1
 		for _, line in ipairs(hunk.lines) do
 			if shown &gt;= MAX_DIFF_LINES then break end
@@ -3583,7 +3583,7 @@ function Changes.renderDiff(parent, diff, order, height)
 			Size = UDim2.fromOffset(0, 0), AutomaticSize = Enum.AutomaticSize.XY, LayoutOrder = index })
 	end
 	if shown &lt; total then
-		W.text(scroller, string.format("…%d more changed or nearby lines. Use Full sources to see everything.", total - shown),
+		W.text(scroller, string.format("…%d baris lain yang berubah atau di dekatnya. Pakai Sumber lengkap untuk melihat semuanya.", total - shown),
 			{ color = C.subtle, textSize = Theme.size.xs, order = #hunks + 1, size = UDim2.fromOffset(0, 0), automatic = Enum.AutomaticSize.XY, wrap = false })
 	end
 	return scroller
@@ -3610,7 +3610,7 @@ function Changes:build()
 	self.snapList = W.box(page, { LayoutOrder = 1 }); W.list(self.snapList, false, 6)
 
 	local head = W.box(page, { Size = UDim2.new(1, 0, 0, 0), LayoutOrder = 2 })
-	W.heading(head, "Review changes", "See what each proposed edit changes line by line (green added, red removed), then apply or reject. Applied script edits can be undone with Studio Undo.")
+	W.heading(head, "Tinjau perubahan", "Lihat apa yang diubah setiap edit usulan per baris (hijau ditambah, merah dihapus), lalu terapkan atau tolak. Edit script yang sudah diterapkan bisa dibatalkan dengan Undo di Studio.")
 	self.list = W.box(page, { LayoutOrder = 3 })
 	W.list(self.list, false, 10)
 	W.text(page, "Recent activity", { font = Theme.font.semibold, textSize = Theme.size.sm, order = 4 })
@@ -3737,8 +3737,8 @@ function Changes:refresh()
 	local proposals = result.proposals
 	if #proposals == 0 then
 		local empty = W.card(self.list, { gap = 4 })
-		W.text(empty, "Nothing to review", { font = Theme.font.semibold })
-		W.text(empty, "When the AI proposes a script or document edit through MCP, it appears here.", { color = C.muted, textSize = Theme.size.sm, order = 1 })
+		W.text(empty, "Tidak ada yang perlu ditinjau", { font = Theme.font.semibold })
+		W.text(empty, "Saat AI mengusulkan edit script atau dokumen lewat MCP, usulannya muncul di sini.", { color = C.muted, textSize = Theme.size.sm, order = 1 })
 	end
 	for index = #proposals, 1, -1 do
 		local proposal = proposals[index]
@@ -3759,33 +3759,33 @@ function Changes:refresh()
 		if proposal.status == "pending" then
 			if self.reviewId == proposal.id then
 				local detail = self.app:request("/changes/detail", { id = proposal.id })
-				-- Diff first (only what changes); "Full sources" shows the original and proposed text side by side as before.
+				-- Diff first (only what changes); "Sumber lengkap" shows the original and proposed text side by side as before.
 				if self.fullView ~= proposal.id and detail.diff then
-					W.text(card, if detail.expectedSource then "Changes" else "New source", { textSize = Theme.size.xs, color = C.muted, order = 3 })
+					W.text(card, if detail.expectedSource then "Perubahan" else "Sumber baru", { textSize = Theme.size.xs, color = C.muted, order = 3 })
 					Changes.renderDiff(card, detail.diff, 4, 300)
 				else
 					if detail.expectedSource then
-						W.text(card, "Original", { textSize = Theme.size.xs, color = C.muted, order = 3 })
+						W.text(card, "Asli", { textSize = Theme.size.xs, color = C.muted, order = 3 })
 						W.editor(card, { height = 140, editable = false, text = detail.expectedSource, order = 4 })
 					end
-					W.text(card, "Proposed", { textSize = Theme.size.xs, color = C.muted, order = 5 })
+					W.text(card, "Usulan", { textSize = Theme.size.xs, color = C.muted, order = 5 })
 					W.editor(card, { height = 170, editable = false, order = 6,
-						text = if detail.source and detail.source ~= "" then detail.source else "Create " .. (detail.className or "instance") })
+						text = if detail.source and detail.source ~= "" then detail.source else "Buat " .. (detail.className or "instance") })
 				end
 				local row = W.row(card, 6); row.LayoutOrder = 7
-				W.button(row, "Apply change", { variant = "primary", order = 1, onClick = function() self:decide(proposal.id, "apply") end })
-				W.button(row, "Reject", { variant = "danger", order = 2, onClick = function() self:decide(proposal.id, "reject") end })
+				W.button(row, "Terapkan perubahan", { variant = "primary", order = 1, onClick = function() self:decide(proposal.id, "apply") end })
+				W.button(row, "Tolak", { variant = "danger", order = 2, onClick = function() self:decide(proposal.id, "reject") end })
 				if detail.diff then
-					W.button(row, if self.fullView == proposal.id then "Show diff" else "Full sources", { variant = "ghost", order = 3, onClick = function()
+					W.button(row, if self.fullView == proposal.id then "Tampilkan diff" else "Sumber lengkap", { variant = "ghost", order = 3, onClick = function()
 						self.fullView = if self.fullView == proposal.id then nil else proposal.id
 						self.signature = nil
 						self.app:action(function() self:refresh() end)
 					end })
 				end
-				W.button(row, "Collapse", { variant = "ghost", order = 4, onClick = function() self.reviewId = nil; self.fullView = nil; self:onShow() end })
+				W.button(row, "Ciutkan", { variant = "ghost", order = 4, onClick = function() self.reviewId = nil; self.fullView = nil; self:onShow() end })
 			else
 				local row = W.row(card, 6); row.LayoutOrder = 3
-				W.button(row, "Review", { variant = "secondary", order = 1, onClick = function() self.reviewId = proposal.id; self:onShow() end })
+				W.button(row, "Tinjau", { variant = "secondary", order = 1, onClick = function() self.reviewId = proposal.id; self:onShow() end })
 			end
 		elseif proposal.result then
 			W.text(card, if type(proposal.result) == "string" then proposal.result else HttpService:JSONEncode(proposal.result),
@@ -3807,7 +3807,7 @@ function Changes:decide(id, decision)
 	self.app:action(function()
 		self.app:request("/changes/decide", { id = id, decision = decision })
 		self.reviewId = nil; self.signature = nil; self:refresh()
-		self.app:notice(if decision == "apply" then "Applying change…" else "Change rejected", "accent")
+		self.app:notice(if decision == "apply" then "Menerapkan perubahan…" else "Perubahan ditolak", "accent")
 	end)
 end
 
@@ -7055,15 +7055,15 @@ function Settings:build()
 
 	-- AI tool permissions for this place: Allow / Ask / Deny per tool that changes the place.
 	local perms = W.card(page, { order = 3, gap = 8 })
-	W.text(perms, "AI tool permissions (this place)", { font = Theme.font.semibold })
-	W.text(perms, "Tools that change the place. Default follows the AI mode: Direct runs them, Review asks you first (proposed script edits still wait in Changes), Plan never runs them. Ask shows an approval card in the AI tab. Deny also blocks these tools for terminal CLIs that use ProNesiaCLI over MCP.",
+	W.text(perms, "Izin tool AI (place ini)", { font = Theme.font.semibold })
+	W.text(perms, "Tool yang mengubah place. Bawaan mengikuti mode AI: Langsung menjalankannya, Tinjau bertanya dulu (edit script usulan tetap menunggu di Changes), Rencana tidak pernah menjalankannya. Tanya menampilkan kartu izin di tab AI. Tolak juga memblokir tool ini untuk CLI terminal yang memakai ProNesiaCLI lewat MCP.",
 		{ color = C.muted, textSize = Theme.size.sm, order = 1 })
 	self.permList = W.box(perms, { LayoutOrder = 2 }); W.list(self.permList, false, 4)
 	local permRow = W.row(perms, 6, 28); permRow.LayoutOrder = 3
-	W.button(permRow, "Reload", { variant = "ghost", order = 1, onClick = function() self.app:action(function() self:loadPermissions() end) end })
-	W.confirmButton(permRow, "Reset all to default", function() self.app:action(function()
+	W.button(permRow, "Muat ulang", { variant = "ghost", order = 1, onClick = function() self.app:action(function() self:loadPermissions() end) end })
+	W.confirmButton(permRow, "Kembalikan semua ke bawaan", function() self.app:action(function()
 		self:renderPermissions(self.app:request("/ai/permissions/save", { rules = {} }))
-		self.app:notice("Tool permissions reset to the mode defaults", "accent")
+		self.app:notice("Izin tool dikembalikan ke bawaan mode", "accent")
 	end) end, { variant = "ghost", order = 2 })
 
 	self:buildRules(page, 4)
@@ -7104,7 +7104,7 @@ function Settings:onConnected()
 	self.app:action(function() self:loadAgents() end)
 end
 
-local LEVEL_OPTIONS = { { "default", "Default" }, { "allow", "Allow" }, { "ask", "Ask" }, { "deny", "Deny" } }
+local LEVEL_OPTIONS = { { "default", "Bawaan" }, { "allow", "Izinkan" }, { "ask", "Tanya" }, { "deny", "Tolak" } }
 function Settings:loadPermissions() self:renderPermissions(self.app:request("/ai/permissions")) end
 function Settings:renderPermissions(result)
 	self.permRules = {}
@@ -7116,22 +7116,23 @@ function Settings:renderPermissions(result)
 	for name in pairs(self.permRules) do if not listed[name] then table.insert(rows, { name = name, missing = true }) end end
 	table.sort(rows, function(a, b) return a.name &lt; b.name end)
 	if #rows == 0 then
-		W.text(self.permList, "No tools to set yet.", { color = C.subtle, textSize = Theme.size.sm })
+		W.text(self.permList, "Belum ada tool yang bisa diatur.", { color = C.subtle, textSize = Theme.size.sm })
 		return
 	end
 	for index, tool in ipairs(rows) do
 		local row = W.box(self.permList, { Size = UDim2.new(1, 0, 0, 28), AutomaticSize = Enum.AutomaticSize.None, LayoutOrder = index })
-		W.text(row, tool.name .. (if tool.server then "  (" .. tool.server .. ")" elseif tool.missing then "  (not available now)" else ""),
+		W.text(row, tool.name .. (if tool.server then "  (" .. tool.server .. ")" elseif tool.missing then "  (sedang tidak tersedia)" else ""),
 			{ font = Theme.font.mono, textSize = Theme.size.xs, color = if tool.missing then C.subtle else C.text, wrap = false,
-				truncate = Enum.TextTruncate.AtEnd, size = UDim2.new(1, -250, 1, 0), automatic = Enum.AutomaticSize.None })
-		local holder = W.box(row, { Position = UDim2.new(1, -244, 0, 0), Size = UDim2.new(0, 244, 1, 0), AutomaticSize = Enum.AutomaticSize.None })
+				truncate = Enum.TextTruncate.AtEnd, size = UDim2.new(1, -282, 1, 0), automatic = Enum.AutomaticSize.None })
+		-- Wide enough for the four Indonesian labels (Bawaan / Izinkan / Tanya / Tolak).
+		local holder = W.box(row, { Position = UDim2.new(1, -276, 0, 0), Size = UDim2.new(0, 276, 1, 0), AutomaticSize = Enum.AutomaticSize.None })
 		W.list(holder, true, 0, Enum.HorizontalAlignment.Right)
 		W.segmented(holder, LEVEL_OPTIONS, self.permRules[tool.name] or "default", function(value)
 			local rules = {}
 			for name, level in pairs(self.permRules) do rules[name] = level end
 			rules[tool.name] = if value == "default" then nil else value
 			local ok, saved = pcall(function() return self.app:request("/ai/permissions/save", { rules = rules }) end)
-			if not ok then self.app:notice("Could not save the permission: " .. tostring(saved), "danger"); error(saved, 0) end
+			if not ok then self.app:notice("Izin tidak bisa disimpan: " .. tostring(saved), "danger"); error(saved, 0) end
 			self.permRules = {}
 			for name, level in pairs(saved.rules or {}) do self.permRules[name] = level end
 		end, { order = 1 })
@@ -7142,34 +7143,34 @@ end
 function Settings:buildRules(page, order)
 	local card = W.card(page, { order = order, gap = 8 })
 	self.rulesCard = card
-	W.text(card, "AI rules", { font = Theme.font.semibold })
-	W.text(card, "Global rules apply to the AI tab and the terminal CLIs in every place on this PC. This place's pinned docs (Docs tab, document.md) come after them and win when they conflict. Type /init in the AI tab to let the AI inspect this place and write its rules.",
+	W.text(card, "Aturan AI", { font = Theme.font.semibold })
+	W.text(card, "Aturan global berlaku untuk tab AI dan CLI terminal di semua place pada PC ini. Dokumen yang disematkan di place ini (tab Docs, document.md) dibaca sesudahnya dan menang kalau bertentangan. Ketik /init di tab AI agar AI memeriksa place ini dan menulis aturannya.",
 		{ color = C.muted, textSize = Theme.size.sm, order = 1 })
-	W.label(card, "Global rules (all places)").LayoutOrder = 2
+	W.label(card, "Aturan global (semua place)").LayoutOrder = 2
 	self.globalRules = W.editor(card, { height = 130, mono = false, order = 3,
-		placeholder = "For example:\n- Reply in Indonesian.\n- Use --!strict, task.wait and task.spawn; never wait() or spawn().\n- Keep RemoteEvents in ReplicatedStorage.Remotes." })
-	self.rojoBox = W.field(card, "Rojo project folder (this place, this PC only)", { mono = true, order = 4, placeholder = "C:\\Users\\you\\Documents\\my-game (blank = none)" })
+		placeholder = "Contoh:\n- Jawab dalam bahasa Indonesia.\n- Pakai --!strict, task.wait dan task.spawn; jangan pernah wait() atau spawn().\n- Simpan RemoteEvent di ReplicatedStorage.Remotes." })
+	self.rojoBox = W.field(card, "Folder proyek Rojo (place ini, hanya di PC ini)", { mono = true, order = 4, placeholder = "C:\\Users\\kamu\\Documents\\game-saya (kosong = tidak ada)" })
 	self.rulesStatus = W.text(card, "", { color = C.subtle, textSize = Theme.size.xs, order = 5 })
 	local row = W.row(card, 6, 28); row.LayoutOrder = 6
-	W.button(row, "Save rules", { variant = "secondary", order = 1, onClick = function() self.app:action(function()
+	W.button(row, "Simpan aturan", { variant = "secondary", order = 1, onClick = function() self.app:action(function()
 		local result = self.app:request("/ai/rules/save", { global = self.globalRules.Text, rojoFolder = self.rojoBox.Text })
 		self:renderRules(result)
-		self.app:notice("Rules saved. The AI uses them from the next message; open terminals get them in their context file.", "accent")
+		self.app:notice("Aturan disimpan. AI memakainya mulai pesan berikutnya; terminal yang terbuka mendapatkannya di file konteksnya.", "accent")
 	end) end })
-	W.button(row, "Reload", { variant = "ghost", order = 2, onClick = function() self.app:action(function() self:loadRules() end) end })
+	W.button(row, "Muat ulang", { variant = "ghost", order = 2, onClick = function() self.app:action(function() self:loadRules() end) end })
 end
 function Settings:loadRules() self:renderRules(self.app:request("/ai/rules")) end
 function Settings:renderRules(result)
 	self.globalRules.Text = result.global or ""
 	self.rojoBox.Text = result.rojoFolder or ""
 	local agents = result.agents
-	local lines = { string.format("Global rules: %d of %d characters, saved in %s", #(result.global or ""), result.limit or 20000, result.file or "global-rules.md") }
+	local lines = { string.format("Aturan global: %d dari %d karakter, disimpan di %s", #(result.global or ""), result.limit or 20000, result.file or "global-rules.md") }
 	if agents == nil then
-		table.insert(lines, "No Rojo folder: set one if this place is built from a Rojo project, so its AGENTS.md is read too.")
+		table.insert(lines, "Belum ada folder Rojo: isi kalau place ini dibangun dari proyek Rojo, supaya AGENTS.md-nya ikut dibaca.")
 	elseif agents.found then
-		table.insert(lines, string.format("%s found in the Rojo folder (%s): given to the AI with the rules.", agents.file, W.formatBytes(agents.size or 0)))
+		table.insert(lines, string.format("%s ditemukan di folder Rojo (%s): diberikan ke AI bersama aturan.", agents.file, W.formatBytes(agents.size or 0)))
 	else
-		table.insert(lines, "No AGENTS.md (or CLAUDE.md) in the Rojo folder yet.")
+		table.insert(lines, "Belum ada AGENTS.md (atau CLAUDE.md) di folder Rojo.")
 	end
 	self.rulesStatus.Text = table.concat(lines, "\n")
 end
@@ -7185,20 +7186,20 @@ function Settings:focusRules()
 end
 
 -- Hooks: "when X, run Y" for this place. Kept on this PC by the bridge, never copied into the map.
-local HOOK_EVENTS = { { "before_tool", "Before a tool" }, { "after_change", "After a change" }, { "answer_done", "Answer done" } }
-local HOOK_ACTIONS = { { "luau", "Luau in Studio" }, { "command", "PC command" } }
-local EVENT_LABEL = { before_tool = "Before a tool", after_change = "After a change", answer_done = "Answer done" }
+local HOOK_EVENTS = { { "before_tool", "Sebelum tool" }, { "after_change", "Setelah perubahan" }, { "answer_done", "Jawaban selesai" } }
+local HOOK_ACTIONS = { { "luau", "Luau di Studio" }, { "command", "Perintah PC" } }
+local EVENT_LABEL = { before_tool = "Sebelum tool", after_change = "Setelah perubahan", answer_done = "Jawaban selesai" }
 local HOOK_EXAMPLES = {
 	before_tool = {
-		luau = { tools = "run_luau, roblox_execute_luau, propose_change, roblox_multi_edit", code = "-- Block changes to ServerStorage. hook.path is the target (if the tool names one), hook.args the tool's arguments.\nlocal code = tostring(hook.args.code or hook.args.source or \"\")\nif string.find(hook.path, \"^ServerStorage\") or string.find(code, \"ServerStorage\", 1, true) then\n\treturn false, \"ServerStorage is protected in this place: change it by hand.\"\nend" },
+		luau = { tools = "run_luau, roblox_execute_luau, propose_change, roblox_multi_edit", code = "-- Blokir perubahan ke ServerStorage. hook.path adalah targetnya (kalau tool menyebutkannya), hook.args argumen tool.\nlocal code = tostring(hook.args.code or hook.args.source or \"\")\nif string.find(hook.path, \"^ServerStorage\") or string.find(code, \"ServerStorage\", 1, true) then\n\treturn false, \"ServerStorage dilindungi di place ini: ubah secara manual.\"\nend" },
 		command = { tools = "", command = "node C:\\hooks\\guard.mjs" },
 	},
 	after_change = {
-		luau = { tools = "", code = "-- After the AI changed the place: list scripts that still use the old wait().\nlocal found = {}\nfor _, root in ipairs({ game:GetService(\"ServerScriptService\"), game:GetService(\"ReplicatedStorage\"), game:GetService(\"StarterPlayer\") }) do\n\tfor _, item in ipairs(root:GetDescendants()) do\n\t\tif item:IsA(\"LuaSourceContainer\") and string.find(item.Source, \"%f[%w_.:]wait%(\") then table.insert(found, item:GetFullName()) end\n\tend\nend\nif #found &gt; 0 then print(\"Use task.wait instead of wait() in: \" .. table.concat(found, \", \", 1, math.min(#found, 10))) end" },
+		luau = { tools = "", code = "-- Setelah AI mengubah place: daftar script yang masih memakai wait() lama.\nlocal found = {}\nfor _, root in ipairs({ game:GetService(\"ServerScriptService\"), game:GetService(\"ReplicatedStorage\"), game:GetService(\"StarterPlayer\") }) do\n\tfor _, item in ipairs(root:GetDescendants()) do\n\t\tif item:IsA(\"LuaSourceContainer\") and string.find(item.Source, \"%f[%w_.:]wait%(\") then table.insert(found, item:GetFullName()) end\n\tend\nend\nif #found &gt; 0 then print(\"Pakai task.wait sebagai ganti wait() di: \" .. table.concat(found, \", \", 1, math.min(#found, 10))) end" },
 		command = { tools = "", command = "selene src" },
 	},
 	answer_done = {
-		luau = { tools = "", code = "-- When an answer is done: count unanchored parts in Workspace.\nlocal loose = 0\nfor _, item in ipairs(workspace:GetDescendants()) do\n\tif item:IsA(\"BasePart\") and not item.Anchored then loose += 1 end\nend\nif loose &gt; 0 then print(loose .. \" unanchored parts in Workspace\") end" },
+		luau = { tools = "", code = "-- Saat jawaban selesai: hitung part yang tidak di-anchor di Workspace.\nlocal loose = 0\nfor _, item in ipairs(workspace:GetDescendants()) do\n\tif item:IsA(\"BasePart\") and not item.Anchored then loose += 1 end\nend\nif loose &gt; 0 then print(loose .. \" part tidak di-anchor di Workspace\") end" },
 		command = { tools = "", command = "stylua --check src" },
 	},
 }
@@ -7206,49 +7207,49 @@ local HOOK_EXAMPLES = {
 function Settings:buildHooks(page, order)
 	self.hooks = {}
 	local card = W.card(page, { order = order, gap = 8 })
-	W.text(card, "Hooks (this place, this PC only)", { font = Theme.font.semibold })
-	W.text(card, "Run a check automatically: before a tool runs, after the AI changed the place, or when an answer is done. They work for the AI tab, pronesia ask and the terminal CLIs. Luau runs in Studio with a table named hook (event, tool, path, args); return false, \"reason\" in a Before-a-tool hook blocks the tool. A PC command gets the same data as JSON on stdin and PRONESIA_HOOK_* variables; exit code 2 blocks, with its error text as the reason. Its output goes back to the AI.",
+	W.text(card, "Hook (place ini, hanya di PC ini)", { font = Theme.font.semibold })
+	W.text(card, "Jalankan pemeriksaan otomatis: sebelum tool berjalan, setelah AI mengubah place, atau saat jawaban selesai. Hook berlaku untuk tab AI, pronesia ask dan CLI terminal. Luau berjalan di Studio dengan tabel bernama hook (event, tool, path, args); return false, \"alasan\" di hook Sebelum tool memblokir tool itu. Perintah PC menerima data yang sama sebagai JSON di stdin dan variabel PRONESIA_HOOK_*; exit code 2 memblokir, dengan teks error-nya sebagai alasan. Keluarannya dikirim balik ke AI.",
 		{ color = C.muted, textSize = Theme.size.sm, order = 1 })
-	W.text(card, "Hooks are saved on this PC only and never copied into the map, so a map from someone else cannot run commands here. A PC command runs with your user rights: only add commands you trust.",
+	W.text(card, "Hook hanya disimpan di PC ini dan tidak pernah disalin ke map, jadi map dari orang lain tidak bisa menjalankan perintah di sini. Perintah PC berjalan dengan hak akun pengguna kamu: tambahkan hanya perintah yang kamu percaya.",
 		{ color = C.warn, textSize = Theme.size.xs, order = 2 })
 	self.hookCwd = W.text(card, "", { color = C.subtle, textSize = Theme.size.xs, font = Theme.font.mono, order = 3 })
 	self.hookList = W.box(card, { LayoutOrder = 4 }); W.list(self.hookList, false, 4)
 	local row = W.row(card, 6, 28); row.LayoutOrder = 5
-	W.button(row, "Add hook", { variant = "secondary", order = 1, onClick = function() self:editHook(nil) end })
-	W.button(row, "Reload", { variant = "ghost", order = 2, onClick = function() self.app:action(function() self:loadHooks() end) end })
+	W.button(row, "Tambah hook", { variant = "secondary", order = 1, onClick = function() self:editHook(nil) end })
+	W.button(row, "Muat ulang", { variant = "ghost", order = 2, onClick = function() self.app:action(function() self:loadHooks() end) end })
 
 	-- One form, reused for adding and editing.
 	local form = W.box(card, { LayoutOrder = 6, Visible = false }); W.list(form, false, 8)
 	self.hookForm = form
 	W.divider(form, 0)
-	self.hookFormTitle = W.text(form, "New hook", { font = Theme.font.semibold, textSize = Theme.size.sm, order = 1 })
-	self.hookName = W.field(form, "Name", { order = 2, placeholder = "Protect ServerStorage" })
-	W.label(form, "When").LayoutOrder = 3
+	self.hookFormTitle = W.text(form, "Hook baru", { font = Theme.font.semibold, textSize = Theme.size.sm, order = 1 })
+	self.hookName = W.field(form, "Nama", { order = 2, placeholder = "Lindungi ServerStorage" })
+	W.label(form, "Kapan").LayoutOrder = 3
 	local eventRow = W.row(form, 6, 28); eventRow.LayoutOrder = 4
 	self.hookEvent = W.segmented(eventRow, HOOK_EVENTS, "before_tool", function() self:paintHookForm() end, { order = 1 })
-	W.label(form, "Run").LayoutOrder = 5
+	W.label(form, "Jalankan").LayoutOrder = 5
 	local actionRow = W.row(form, 6, 28); actionRow.LayoutOrder = 6
 	self.hookAction = W.segmented(actionRow, HOOK_ACTIONS, "luau", function() self:paintHookForm() end, { order = 1 })
-	W.button(actionRow, "Insert example", { variant = "ghost", order = 2, onClick = function() self:insertHookExample() end })
-	self.hookTools, self.hookToolsHolder = W.field(form, "Tools (blank = tools that change the place, * = every tool)", { mono = true, order = 7,
+	W.button(actionRow, "Sisipkan contoh", { variant = "ghost", order = 2, onClick = function() self:insertHookExample() end })
+	self.hookTools, self.hookToolsHolder = W.field(form, "Tool (kosong = tool yang mengubah place, * = semua tool)", { mono = true, order = 7,
 		placeholder = "run_luau, propose_change, roblox_*" })
 	self.hookCode, self.hookCodeScroller = W.editor(form, { height = 160, order = 8,
-		placeholder = "-- Luau. hook.event, hook.tool, hook.path, hook.args\n-- return false, \"reason\" blocks the tool (Before a tool only)" })
-	self.hookCommand, self.hookCommandHolder = W.field(form, "Command (runs in the Rojo folder when set, else in this place's data folder)", { mono = true, order = 9,
+		placeholder = "-- Luau. hook.event, hook.tool, hook.path, hook.args\n-- return false, \"alasan\" memblokir tool (hanya untuk Sebelum tool)" })
+	self.hookCommand, self.hookCommandHolder = W.field(form, "Perintah (berjalan di folder Rojo kalau diisi, kalau tidak di folder data place ini)", { mono = true, order = 9,
 		placeholder = "selene src" })
-	self.hookTimeout = W.field(form, "Timeout in seconds (1-120; Luau hooks also stop after the 30 s Studio limit)", { mono = true, order = 10, text = "30" })
+	self.hookTimeout = W.field(form, "Batas waktu dalam detik (1-120; hook Luau juga berhenti setelah batas 30 detik Studio)", { mono = true, order = 10, text = "30" })
 	self.hookResult = W.text(form, "", { color = C.muted, textSize = Theme.size.xs, font = Theme.font.mono, order = 11 })
 	local formRow = W.row(form, 6, 28); formRow.LayoutOrder = 12
-	W.button(formRow, "Save hook", { variant = "primary", order = 1, onClick = function() self.app:action(function() self:saveHookForm() end) end })
-	W.button(formRow, "Test", { variant = "secondary", order = 2, onClick = function() self.app:action(function() self:testHook(self:hookFromForm()) end) end })
-	W.button(formRow, "Cancel", { variant = "ghost", order = 3, onClick = function() form.Visible = false; self.editingHook = nil end })
+	W.button(formRow, "Simpan hook", { variant = "primary", order = 1, onClick = function() self.app:action(function() self:saveHookForm() end) end })
+	W.button(formRow, "Uji", { variant = "secondary", order = 2, onClick = function() self.app:action(function() self:testHook(self:hookFromForm()) end) end })
+	W.button(formRow, "Batal", { variant = "ghost", order = 3, onClick = function() form.Visible = false; self.editingHook = nil end })
 end
 
 function Settings:paintHookForm()
 	local luau = self.hookAction.value == "luau"
 	self.hookCodeScroller.Visible = luau
 	self.hookCommandHolder.Visible = not luau
-	-- "Answer done" has no tool, so the tool filter does not apply.
+	-- "Jawaban selesai" (answer_done) has no tool, so the tool filter does not apply.
 	self.hookToolsHolder.Visible = self.hookEvent.value ~= "answer_done"
 end
 
@@ -7256,12 +7257,12 @@ function Settings:insertHookExample()
 	local example = HOOK_EXAMPLES[self.hookEvent.value][self.hookAction.value]
 	self.hookTools.Text = example.tools
 	if self.hookAction.value == "luau" then self.hookCode.Text = example.code else self.hookCommand.Text = example.command end
-	if self.hookName.Text == "" then self.hookName.Text = EVENT_LABEL[self.hookEvent.value] .. " check" end
+	if self.hookName.Text == "" then self.hookName.Text = "Cek " .. string.lower(EVENT_LABEL[self.hookEvent.value]) end
 end
 
 function Settings:editHook(hook)
 	self.editingHook = hook
-	self.hookFormTitle.Text = if hook then "Edit hook" else "New hook"
+	self.hookFormTitle.Text = if hook then "Edit hook" else "Hook baru"
 	self.hookName.Text = if hook then hook.name else ""
 	self.hookEvent.set(if hook then hook.event else "before_tool")
 	self.hookAction.set(if hook then hook.action else "luau")
@@ -7298,7 +7299,7 @@ function Settings:saveHookForm()
 	self:saveHooks(list)
 	self.hookForm.Visible = false
 	self.editingHook = nil
-	self.app:notice("Hook saved: " .. (if hook.name ~= "" then hook.name else "new hook"), "accent")
+	self.app:notice("Hook disimpan: " .. (if hook.name ~= "" then hook.name else "hook baru"), "accent")
 end
 
 function Settings:saveHooks(list)
@@ -7307,45 +7308,45 @@ function Settings:saveHooks(list)
 end
 
 function Settings:testHook(hook)
-	self.hookResult.Text = "Testing…"
+	self.hookResult.Text = "Menguji…"
 	local ok, result = pcall(function() return self.app:request("/hooks/test", { hook = hook }) end)
-	if not ok then self.hookResult.Text = "Test failed: " .. string.gsub(tostring(result), "^[%w_%.%-]+:%d+: ", ""); return end
-	local head = if result.blocks then "Would block " .. result.tool .. ": " .. result.reason
-		elseif result.ok then string.format("OK in %d ms (sample tool %s)", result.ms or 0, result.tool or "?")
-		else "Failed (this never stops the AI, it only shows as a warning)"
-	self.hookResult.Text = head .. (if result.output and result.output ~= "" then "\n" .. string.sub(result.output, 1, 1200) else "\n(no output)")
+	if not ok then self.hookResult.Text = "Uji gagal: " .. string.gsub(tostring(result), "^[%w_%.%-]+:%d+: ", ""); return end
+	local head = if result.blocks then "Akan memblokir " .. result.tool .. ": " .. result.reason
+		elseif result.ok then string.format("OK dalam %d ms (contoh tool %s)", result.ms or 0, result.tool or "?")
+		else "Gagal (ini tidak pernah menghentikan AI, hanya tampil sebagai peringatan)"
+	self.hookResult.Text = head .. (if result.output and result.output ~= "" then "\n" .. string.sub(result.output, 1, 1200) else "\n(tidak ada keluaran)")
 	self.hookResult.TextColor3 = if result.ok then C.muted else C.warn
 end
 
 function Settings:loadHooks() self:renderHooks(self.app:request("/hooks/list")) end
 function Settings:renderHooks(result)
 	self.hooks = result.hooks or {}
-	self.hookCwd.Text = "PC commands run in: " .. (result.cwd or "—")
+	self.hookCwd.Text = "Perintah PC berjalan di: " .. (result.cwd or "—")
 	for _, child in ipairs(self.hookList:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
 	if #self.hooks == 0 then
-		W.text(self.hookList, "No hooks yet.", { color = C.subtle, textSize = Theme.size.sm })
+		W.text(self.hookList, "Belum ada hook.", { color = C.subtle, textSize = Theme.size.sm })
 		return
 	end
 	for index, hook in ipairs(self.hooks) do
 		local row = W.box(self.hookList, { Size = UDim2.new(1, 0, 0, 30), AutomaticSize = Enum.AutomaticSize.None, LayoutOrder = index })
 		local what = (EVENT_LABEL[hook.event] or hook.event) .. " · " .. (if hook.action == "luau" then "Luau" else "PC: " .. (hook.command or ""))
-			.. (if hook.event ~= "answer_done" then " · " .. (if hook.tools ~= "" then hook.tools else "tools that change the place") else "")
+			.. (if hook.event ~= "answer_done" then " · " .. (if hook.tools ~= "" then hook.tools else "tool yang mengubah place") else "")
 		local label = W.text(row, hook.name .. "   " .. what, { textSize = Theme.size.xs, color = if hook.enabled then C.text else C.subtle, wrap = false,
 			truncate = Enum.TextTruncate.AtEnd, size = UDim2.new(1, -290, 1, 0), automatic = Enum.AutomaticSize.None })
 
 		local holder = W.box(row, { Position = UDim2.new(1, -284, 0, 0), Size = UDim2.new(0, 284, 1, 0), AutomaticSize = Enum.AutomaticSize.None })
 		W.list(holder, true, 4, Enum.HorizontalAlignment.Right)
-		W.segmented(holder, { { true, "On" }, { false, "Off" } }, hook.enabled ~= false, function(value)
+		W.segmented(holder, { { true, "Aktif" }, { false, "Mati" } }, hook.enabled ~= false, function(value)
 			local list = table.clone(self.hooks)
 			list[index] = table.clone(hook); list[index].enabled = value
 			local ok, err = pcall(function() self:saveHooks(list) end)
-			if not ok then self.app:notice("Could not save the hook: " .. tostring(err), "danger"); error(err, 0) end
+			if not ok then self.app:notice("Hook tidak bisa disimpan: " .. tostring(err), "danger"); error(err, 0) end
 		end, { order = 1 })
 		W.button(holder, "Edit", { variant = "ghost", order = 2, height = 26, onClick = function() self:editHook(hook) end })
-		W.button(holder, "Test", { variant = "ghost", order = 3, height = 26, onClick = function()
+		W.button(holder, "Uji", { variant = "ghost", order = 3, height = 26, onClick = function()
 			self:editHook(hook); self:testHook(hook)
 		end })
-		W.confirmButton(holder, "Delete", function() self.app:action(function()
+		W.confirmButton(holder, "Hapus", function() self.app:action(function()
 			local list = {}
 			for _, other in ipairs(self.hooks) do if other.id ~= hook.id then table.insert(list, other) end end
 			self:saveHooks(list)
@@ -7359,70 +7360,70 @@ end
 function Settings:buildAgents(page, order)
 	local card = W.card(page, { order = order, gap = 8 })
 	self.agentsCard = card
-	W.text(card, "Sub-agents", { font = Theme.font.semibold })
-	W.text(card, "The AI can hand one self-contained task to a sub-agent: reading a large place, a review, or a long build. A sub-agent works in its own context and sends back a short report, so the chat stays small. Its steps show in the chat with its name, and it follows the same mode, tool permissions and hooks as the AI.",
+	W.text(card, "Sub-agen", { font = Theme.font.semibold })
+	W.text(card, "AI bisa menyerahkan satu tugas mandiri ke sub-agen: membaca place yang besar, peninjauan, atau pembangunan yang panjang. Sub-agen bekerja di konteksnya sendiri dan mengirim balik laporan singkat, jadi chat tetap ringkas. Langkahnya tampil di chat dengan namanya, dan ia mengikuti mode, izin tool, dan hook yang sama dengan AI.",
 		{ color = C.muted, textSize = Theme.size.sm, order = 1 })
 	self.agentFolder = W.text(card, "", { color = C.subtle, textSize = Theme.size.xs, font = Theme.font.mono, order = 2 })
 	self.agentList = W.box(card, { LayoutOrder = 3 }); W.list(self.agentList, false, 4)
 	local row = W.row(card, 6, 28); row.LayoutOrder = 4
-	W.button(row, "New sub-agent", { variant = "secondary", order = 1, onClick = function() self:editAgent(nil, self.agentTemplate or "") end })
-	W.button(row, "Reload", { variant = "ghost", order = 2, onClick = function() self.app:action(function() self:loadAgents() end) end })
+	W.button(row, "Sub-agen baru", { variant = "secondary", order = 1, onClick = function() self:editAgent(nil, self.agentTemplate or "") end })
+	W.button(row, "Muat ulang", { variant = "ghost", order = 2, onClick = function() self.app:action(function() self:loadAgents() end) end })
 
 	local form = W.box(card, { LayoutOrder = 5, Visible = false }); W.list(form, false, 8)
 	self.agentForm = form
-	self.agentFormTitle = W.text(form, "New sub-agent", { font = Theme.font.semibold, textSize = Theme.size.sm, order = 1 })
-	W.text(form, "Front matter: name, description (when the AI should use it), access (read or write), tools (comma list, * = all, roblox_* patterns), skills (up to 6 skill ids it reads first), steps (1-60). Under it: the instructions.",
+	self.agentFormTitle = W.text(form, "Sub-agen baru", { font = Theme.font.semibold, textSize = Theme.size.sm, order = 1 })
+	W.text(form, "Front matter: name (nama), description (kapan AI sebaiknya memakainya), access (read atau write), tools (daftar dipisah koma, * = semua, pola roblox_*), skills (sampai 6 id skill yang dibaca lebih dulu), steps (1-60). Di bawahnya: instruksinya.",
 		{ color = C.muted, textSize = Theme.size.xs, order = 2 })
 	self.agentEditor, self.agentEditorScroller = W.editor(form, { height = 240, mono = true, order = 3 })
 	self.agentResult = W.text(form, "", { color = C.warn, textSize = Theme.size.xs, order = 4 })
 	local formRow = W.row(form, 6, 28); formRow.LayoutOrder = 5
-	self.agentSave = W.button(formRow, "Save sub-agent", { variant = "primary", order = 1, onClick = function() self.app:action(function() self:saveAgentForm() end) end })
-	self.agentCopy = W.button(formRow, "Copy as new", { variant = "secondary", order = 2, onClick = function()
+	self.agentSave = W.button(formRow, "Simpan sub-agen", { variant = "primary", order = 1, onClick = function() self.app:action(function() self:saveAgentForm() end) end })
+	self.agentCopy = W.button(formRow, "Salin jadi baru", { variant = "secondary", order = 2, onClick = function()
 		self.editingAgent = nil
-		self.agentFormTitle.Text = "New sub-agent (copy)"
+		self.agentFormTitle.Text = "Sub-agen baru (salinan)"
 		self.agentEditor.TextEditable = true
 		self.agentSave.Visible = true; self.agentCopy.Visible = false
-		self.agentEditor.Text = string.gsub(self.agentEditor.Text, "\nname:%s*([^\n]*)", function(name) return "\nname: " .. name .. " (copy)" end, 1)
+		self.agentEditor.Text = string.gsub(self.agentEditor.Text, "\nname:%s*([^\n]*)", function(name) return "\nname: " .. name .. " (salinan)" end, 1)
 	end })
-	W.button(formRow, "Close", { variant = "ghost", order = 3, onClick = function() form.Visible = false; self.editingAgent = nil end })
+	W.button(formRow, "Tutup", { variant = "ghost", order = 3, onClick = function() form.Visible = false; self.editingAgent = nil end })
 end
 
 function Settings:loadAgents() self:renderAgents(self.app:request("/agents/list")) end
 function Settings:renderAgents(result)
 	self.agents = result.agents or {}
 	self.agentTemplate = result.template
-	self.agentFolder.Text = "Your sub-agents (all places on this PC): " .. (result.folder or "—")
+	self.agentFolder.Text = "Sub-agen milikmu (semua place di PC ini): " .. (result.folder or "—")
 	for _, child in ipairs(self.agentList:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
 	if #self.agents == 0 then
-		W.text(self.agentList, "No sub-agents.", { color = C.subtle, textSize = Theme.size.sm })
+		W.text(self.agentList, "Belum ada sub-agen.", { color = C.subtle, textSize = Theme.size.sm })
 		return
 	end
 	for index, agent in ipairs(self.agents) do
 		local row = W.box(self.agentList, { Size = UDim2.new(1, 0, 0, 30), AutomaticSize = Enum.AutomaticSize.None, LayoutOrder = index })
-		local access = if agent.broken then "broken" elseif agent.access == "write" then "can change the place" else "read-only"
-		W.text(row, string.format("%s   %s · %s · %s", agent.name, access, if agent.source == "built-in" then "built-in" else "yours", agent.description or ""),
+		local access = if agent.broken then "rusak" elseif agent.access == "write" then "bisa mengubah place" else "hanya baca"
+		W.text(row, string.format("%s   %s · %s · %s", agent.name, access, if agent.source == "built-in" then "bawaan" else "milikmu", agent.description or ""),
 			{ textSize = Theme.size.xs, color = if agent.broken then C.warn elseif agent.enabled then C.text else C.subtle, wrap = false,
 				truncate = Enum.TextTruncate.AtEnd, size = UDim2.new(1, -250, 1, 0), automatic = Enum.AutomaticSize.None })
 		local holder = W.box(row, { Position = UDim2.new(1, -244, 0, 0), Size = UDim2.new(0, 244, 1, 0), AutomaticSize = Enum.AutomaticSize.None })
 		W.list(holder, true, 4, Enum.HorizontalAlignment.Right)
 		if not agent.broken then
-			W.segmented(holder, { { true, "On" }, { false, "Off" } }, agent.enabled ~= false, function(value)
+			W.segmented(holder, { { true, "Aktif" }, { false, "Mati" } }, agent.enabled ~= false, function(value)
 				local ok, saved = pcall(function() return self.app:request("/agents/toggle", { id = agent.id, enabled = value }) end)
-				if not ok then self.app:notice("Could not switch the sub-agent: " .. tostring(saved), "danger"); error(saved, 0) end
+				if not ok then self.app:notice("Sub-agen tidak bisa diaktifkan atau dimatikan: " .. tostring(saved), "danger"); error(saved, 0) end
 				self.agents = saved.agents or self.agents
 			end, { order = 1 })
 		end
-		W.button(holder, if agent.source == "built-in" then "View" else "Edit", { variant = "ghost", order = 2, height = 26, onClick = function()
+		W.button(holder, if agent.source == "built-in" then "Lihat" else "Edit", { variant = "ghost", order = 2, height = 26, onClick = function()
 			self.app:action(function()
 				local file = self.app:request("/agents/read", { id = agent.id })
 				self:editAgent(agent, file.content, file.editable)
 			end)
 		end })
 		if agent.source ~= "built-in" then
-			W.confirmButton(holder, "Delete", function() self.app:action(function()
+			W.confirmButton(holder, "Hapus", function() self.app:action(function()
 				self:renderAgents(self.app:request("/agents/remove", { id = agent.id }))
 				if self.editingAgent and self.editingAgent.id == agent.id then self.agentForm.Visible = false; self.editingAgent = nil end
-				self.app:notice("Sub-agent deleted: " .. agent.name, "accent")
+				self.app:notice("Sub-agen dihapus: " .. agent.name, "accent")
 			end) end, { order = 3, height = 26 })
 		end
 	end
@@ -7432,7 +7433,7 @@ end
 function Settings:editAgent(agent, content, editable)
 	local own = agent == nil or editable == true
 	self.editingAgent = if agent and own then agent else nil
-	self.agentFormTitle.Text = if agent == nil then "New sub-agent" elseif own then "Edit " .. agent.name else agent.name .. " (built-in, read-only)"
+	self.agentFormTitle.Text = if agent == nil then "Sub-agen baru" elseif own then "Edit " .. agent.name else agent.name .. " (bawaan, hanya baca)"
 	self.agentEditor.Text = content or ""
 	self.agentEditor.TextEditable = own
 	self.agentSave.Visible = own
@@ -7449,7 +7450,7 @@ function Settings:saveAgentForm()
 	self:renderAgents(result)
 	self.agentForm.Visible = false
 	self.editingAgent = nil
-	self.app:notice("Sub-agent saved: " .. tostring(result.agent and result.agent.name or ""), "accent")
+	self.app:notice("Sub-agen disimpan: " .. tostring(result.agent and result.agent.name or ""), "accent")
 end
 
 -- /agents in the AI tab opens this page at the sub-agents card.
@@ -10603,11 +10604,11 @@ function AnswerUndo.describe(record)
 		if item.before == nil then added += 1 elseif item.after == nil then removed += 1 else changed += 1 end
 	end
 	local parts = {}
-	if changed &gt; 0 then table.insert(parts, string.format("%d script%s changed", changed, if changed == 1 then "" else "s")) end
-	if removed &gt; 0 then table.insert(parts, string.format("%d script%s removed", removed, if removed == 1 then "" else "s")) end
+	if changed &gt; 0 then table.insert(parts, string.format("%d script diubah", changed)) end
+	if removed &gt; 0 then table.insert(parts, string.format("%d script dihapus", removed)) end
 	local instances = #(record.created or {})
-	if instances &gt; 0 then table.insert(parts, string.format("%d new instance%s", instances, if instances == 1 then "" else "s"))
-	elseif added &gt; 0 then table.insert(parts, string.format("%d new script%s", added, if added == 1 then "" else "s")) end
+	if instances &gt; 0 then table.insert(parts, string.format("%d instance baru", instances))
+	elseif added &gt; 0 then table.insert(parts, string.format("%d script baru", added)) end
 	return table.concat(parts, ", ")
 end
 
@@ -10632,17 +10633,17 @@ function AnswerUndo.plan(record, live)
 		if item.before == nil then
 			if not instance then skipped += 1
 			elseif Index.source(instance) ~= item.after then
-				table.insert(conflicts, label .. ": edited after the answer, kept"); blocked[instance] = true
+				table.insert(conflicts, label .. ": diedit setelah jawaban, dibiarkan"); blocked[instance] = true
 			else table.insert(steps, { kind = "remove", instance = instance, label = label }); removing[instance] = true end
 		elseif item.after == nil then
-			if instance and not removing[instance] then table.insert(conflicts, label .. ": a script with this name exists again, kept")
+			if instance and not removing[instance] then table.insert(conflicts, label .. ": sudah ada lagi script dengan nama ini, dibiarkan")
 			else table.insert(steps, { kind = "create", item = item, label = label }) end
 		else
-			if not instance then table.insert(conflicts, label .. ": the script is gone")
+			if not instance then table.insert(conflicts, label .. ": script-nya sudah tidak ada")
 			else
 				local source = Index.source(instance)
 				if source == item.before then skipped += 1
-				elseif source ~= item.after then table.insert(conflicts, label .. ": edited after the answer, kept"); blocked[instance] = true
+				elseif source ~= item.after then table.insert(conflicts, label .. ": diedit setelah jawaban, dibiarkan"); blocked[instance] = true
 				else table.insert(steps, { kind = "update", instance = instance, source = item.before, label = label }) end
 			end
 		end
@@ -10653,7 +10654,7 @@ function AnswerUndo.plan(record, live)
 		if instance then
 			local keep = false
 			for edited in pairs(blocked) do if edited == instance or edited:IsDescendantOf(instance) then keep = true; break end end
-			if keep then table.insert(conflicts, table.concat(item.path, " / ") .. ": holds a script edited after the answer, kept")
+			if keep then table.insert(conflicts, table.concat(item.path, " / ") .. ": berisi script yang diedit setelah jawaban, dibiarkan")
 			else table.insert(steps, { kind = "removeInstance", instance = instance, label = table.concat(item.path, " / ") }) end
 		else
 			skipped += 1
@@ -10664,9 +10665,9 @@ end
 
 -- Applies the plan as one Studio Undo step (Ctrl+Z brings the answer's changes back).
 function AnswerUndo.apply(steps, label)
-	assert(not RunService:IsRunning(), "Stop the playtest before undoing")
-	local recording = ChangeHistoryService:TryBeginRecording("ProNesiaCLI undo answer", "ProNesiaCLI: undo " .. (label or "AI answer"))
-	assert(recording, "Studio is busy with another edit. Try again in a moment.")
+	assert(not RunService:IsRunning(), "Hentikan playtest sebelum membatalkan")
+	local recording = ChangeHistoryService:TryBeginRecording("ProNesiaCLI undo answer", "ProNesiaCLI: batalkan " .. (label or "jawaban AI"))
+	assert(recording, "Studio sedang sibuk dengan edit lain. Coba lagi sebentar lagi.")
 	local counts = { update = 0, create = 0, remove = 0, removeInstance = 0 }
 	local ok, err = pcall(function()
 		-- Scripts first, then the new instances (a removed folder takes its new scripts with it).
@@ -10717,7 +10718,8 @@ local PALETTE_ROWS = 8
 local PALETTE_ROW = 30
 local STRIP_HEIGHT = 30
 local LEVEL_TONE = { ok = "neutral", high = "warn", full = "danger" }
-local MODE_NAMES = { direct = true, review = true, plan = true }
+-- /mode takes the English names and the Indonesian labels shown on the mode switch.
+local MODE_NAMES = { direct = "direct", review = "review", plan = "plan", langsung = "direct", tinjau = "review", rencana = "plan" }
 local MENTION_KIND = { script = "Script", instance = "Instance", selection = "Selection", doc = "Doc", skill = "Skill" }
 
 local function pathOf(instance) return table.concat(Index.path(instance), "/") end
@@ -10809,7 +10811,7 @@ return function(AI)
 		W.list(strip, true, 6)
 		self.queueStrip = strip
 		-- Context meter: how full the model's context is. Click for Compact, Stats, context size and auto-compact.
-		self.meterButton = W.button(self.barRight, "Context –", { variant = "ghost", order = 0, textSize = Theme.size.xs, onClick = function() self:meterMenu() end })
+		self.meterButton = W.button(self.barRight, "Konteks –", { variant = "ghost", order = 0, textSize = Theme.size.xs, onClick = function() self:meterMenu() end })
 		self.input:GetPropertyChangedSignal("Text"):Connect(function() self:onInputChanged() end)
 		self.input.InputBegan:Connect(function(input)
 			if not self.palette.Visible then return end
@@ -10850,8 +10852,8 @@ return function(AI)
 			table.insert(list, { name = command.name, hint = command.hint or "", description = command.description or "", builtin = true })
 		end
 		for _, prompt in ipairs(result.prompts or {}) do
-			table.insert(list, { name = prompt.command, hint = if string.find(prompt.text, "{args}", 1, true) then "&lt;text&gt;" else "",
-				description = prompt.label .. (if prompt.scope == "project" then "  ·  this place" else ""), prompt = prompt })
+			table.insert(list, { name = prompt.command, hint = if string.find(prompt.text, "{args}", 1, true) then "&lt;teks&gt;" else "",
+				description = prompt.label .. (if prompt.scope == "project" then "  ·  place ini" else ""), prompt = prompt })
 		end
 		self.commandCache = list
 		return list
@@ -10916,7 +10918,7 @@ return function(AI)
 			row.MouseLeave:Connect(function() if index ~= self.paletteIndex then W.tween(row, { BackgroundTransparency = 1 }) end end)
 			row.Activated:Connect(function() self:choosePaletteItem(item) end)
 		end
-		local hint = W.text(palette, string.format("↑↓ choose · Enter runs · %d command%s", #items, if #items == 1 then "" else "s"),
+		local hint = W.text(palette, string.format("↑↓ pilih · Enter menjalankan · %d perintah", #items),
 			{ color = C.subtle, textSize = Theme.size.xs, wrap = false, size = UDim2.new(1, 0, 0, 16), automatic = Enum.AutomaticSize.None, order = 999 })
 		hint.ZIndex = 9
 		palette.Size = UDim2.new(1, 0, 0, shown * PALETTE_ROW + 26)
@@ -10952,7 +10954,7 @@ return function(AI)
 	-- sent as a normal message (with any attached files and @-mentions).
 	function AI:runSlash(raw)
 		local name, args = string.match(raw, "^/([%w%-]+)%s*(.-)%s*$")
-		if not name then self.app:notice("Type a command name after /", "warn"); return end
+		if not name then self.app:notice("Ketik nama perintah setelah /", "warn"); return end
 		name = string.lower(name)
 		local ok = pcall(function() self:loadCommands() end)
 		local found = nil
@@ -10993,7 +10995,7 @@ return function(AI)
 	end
 
 	local function needChat(self)
-		if not self.chatId then error("Send a message first — this chat is not saved yet", 0) end
+		if not self.chatId then error("Kirim pesan dulu, chat ini belum tersimpan", 0) end
 	end
 
 	function AI:runBuiltin(name, args, raw)
@@ -11005,15 +11007,15 @@ return function(AI)
 			needChat(self)
 			if args == "" then self.input.Text = "/rename "; self.input:CaptureFocus(); self.input.CursorPosition = 9; return end
 			local result = self.app:request("/ai/chat/rename", { id = self.chatId, title = args })
-			self.app:notice("Chat renamed to \"" .. result.title .. "\"", "accent")
+			self.app:notice("Chat diganti nama menjadi \"" .. result.title .. "\"", "accent")
 		elseif name == "branch" then
 			needChat(self)
-			if self.running then error("Wait for the answer to finish, then branch", 0) end
+			if self.running then error("Tunggu jawabannya selesai, lalu buat cabang", 0) end
 			self:branchChat(nil)
 		elseif name == "export" then
 			needChat(self)
 			local result = self.app:request("/ai/chat/export", { id = self.chatId, name = args })
-			self.app:notice("Saved as the doc \"" .. result.name .. "\" (Docs tab)", "accent")
+			self.app:notice("Disimpan sebagai dokumen \"" .. result.name .. "\" (tab Docs)", "accent")
 		elseif name == "model" then
 			if args ~= "" then
 				if not self.provider then self:pickProvider(); return end
@@ -11023,15 +11025,15 @@ return function(AI)
 				self:pickModel()
 			end
 		elseif name == "mode" or name == "plan" then
-			local mode = if name == "plan" then "plan" else string.lower(args)
-			if not MODE_NAMES[mode] then error("Use /mode direct, /mode review or /mode plan", 0) end
+			local mode = if name == "plan" then "plan" else MODE_NAMES[string.lower(args)]
+			if not mode then error("Pakai /mode langsung, /mode tinjau atau /mode rencana (atau direct, review, plan)", 0) end
 			self.app:request("/ai/mode", { mode = mode })
 			self.modeSwitch.set(mode)
 			self.app:notice(self.modeNotices[mode] or mode, "info")
 			if name == "plan" and args ~= "" then self:send(args) end
 		elseif name == "undo" then
 			local last = self.lastUndo
-			if not (last and last.row.Parent) then error("Nothing to undo: no answer in this chat changed the place", 0) end
+			if not (last and last.row.Parent) then error("Tidak ada yang perlu dibatalkan: belum ada jawaban di chat ini yang mengubah place", 0) end
 			self.lastUndo = nil
 			self:undoAnswer(last.answerId, last.live, last.row)
 		elseif name == "compact" then
@@ -11067,7 +11069,7 @@ return function(AI)
 			self.app:show("Settings")
 			self.app.pages.Settings:focusAgents()
 		else
-			error("Unknown command " .. raw, 0)
+			error("Perintah tidak dikenal: " .. raw, 0)
 		end
 	end
 
@@ -11076,14 +11078,14 @@ return function(AI)
 		local list = self:loadCommands(true)
 		local card = W.card(self.log, { order = self:nextOrder(), gap = 4, color = C.surface })
 		self:passWheel(card)
-		W.text(card, "Commands", { font = Theme.font.semibold, textSize = Theme.size.sm, order = 0 })
+		W.text(card, "Perintah", { font = Theme.font.semibold, textSize = Theme.size.sm, order = 0 })
 		local order = 0
 		local prompts = 0
 		for _, item in ipairs(list) do
 			order += 1
 			if not item.builtin then prompts += 1 end
 			if not item.builtin and prompts == 1 then
-				W.text(card, "Your prompts (edit with /prompts)", { font = Theme.font.semibold, textSize = Theme.size.xs, color = C.muted, order = order })
+				W.text(card, "Prompt milikmu (edit dengan /prompts)", { font = Theme.font.semibold, textSize = Theme.size.xs, color = C.muted, order = order })
 				order += 1
 			end
 			local row = W.box(card, { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 18), AutomaticSize = Enum.AutomaticSize.None })
@@ -11094,7 +11096,7 @@ return function(AI)
 				automatic = Enum.AutomaticSize.None, truncate = Enum.TextTruncate.AtEnd })
 			detail.Position = UDim2.new(0.38, 6, 0, 0)
 		end
-		W.text(card, "Type @ to add a script, the selection, a doc or a skill as context. Start with // to send a message that begins with /.",
+		W.text(card, "Ketik @ untuk menambah script, seleksi, dokumen atau skill sebagai konteks. Awali dengan // untuk mengirim pesan yang dimulai dengan /.",
 			{ color = C.subtle, textSize = Theme.size.xs, order = order + 1 })
 	end
 
@@ -11104,16 +11106,16 @@ return function(AI)
 		self.app:action(function()
 			local items = {}
 			local selected = game:GetService("Selection"):Get()
-			table.insert(items, { kind = "selection", label = "@selection", detail = string.format("Whatever is selected when you send (now %d item%s, up to %d)",
-				#selected, if #selected == 1 then "" else "s", SELECTION_LIMIT) })
+			table.insert(items, { kind = "selection", label = "@selection", detail = string.format("Apa pun yang terseleksi saat kamu mengirim (sekarang %d item, maksimal %d)",
+				#selected, SELECTION_LIMIT) })
 			for index, item in ipairs(selected) do
 				if index &gt; SELECTION_LIMIT then break end
 				local kind = if item:IsA("LuaSourceContainer") then "script" else "instance"
-				table.insert(items, { kind = kind, ref = item, label = pathOf(item), detail = "Selected · " .. item.ClassName })
+				table.insert(items, { kind = kind, ref = item, label = pathOf(item), detail = "Terseleksi · " .. item.ClassName })
 			end
 			local okDocs, docs = pcall(function() return self.app:request("/docs/list").docs end)
 			for _, doc in ipairs(if okDocs then docs else {}) do
-				table.insert(items, { kind = "doc", name = doc.name, label = doc.name, detail = "Doc" .. (if doc.pinned then " · always on" else "") })
+				table.insert(items, { kind = "doc", name = doc.name, label = doc.name, detail = "Dokumen" .. (if doc.pinned then " · selalu aktif" else "") })
 			end
 			local okSkills, skills = pcall(function() return self.app:request("/skills/list").skills end)
 			for _, skill in ipairs(if okSkills then skills else {}) do
@@ -11124,9 +11126,9 @@ return function(AI)
 			for _, script in ipairs(Index.all()) do
 				table.insert(items, { kind = "script", ref = script, label = pathOf(script), detail = script.ClassName })
 			end
-			self:picker("Add context with @", items, function(item) self:addMention(item) end, {
-				placeholder = "Search scripts, docs, skills… (selected items are at the top)",
-				empty = "Nothing found — press Enter to type it as plain text",
+			self:picker("Tambah konteks dengan @", items, function(item) self:addMention(item) end, {
+				placeholder = "Cari script, dokumen, skill… (item terseleksi ada di atas)",
+				empty = "Tidak ditemukan, tekan Enter untuk mengetiknya sebagai teks biasa",
 				-- Enter picks the first match; with no match the typed word goes into the message as "@word".
 				onEnter = function(value)
 					local query = string.lower(value)
@@ -11144,7 +11146,7 @@ return function(AI)
 	function AI:addMention(item)
 		local key = item.kind .. ":" .. (if item.ref then item.ref:GetFullName() else item.name or item.label)
 		for _, existing in ipairs(self.mentions) do if existing.key == key then return end end
-		if #self.mentions &gt;= MAX_MENTIONS then self.app:notice(string.format("Up to %d @ mentions per message", MAX_MENTIONS), "warn"); return end
+		if #self.mentions &gt;= MAX_MENTIONS then self.app:notice(string.format("Maksimal %d sebutan @ per pesan", MAX_MENTIONS), "warn"); return end
 		table.insert(self.mentions, { key = key, kind = item.kind, ref = item.ref, name = item.name, label = item.label })
 		self:renderChips()
 		self.input:CaptureFocus()
@@ -11187,7 +11189,7 @@ return function(AI)
 					if index &gt; SELECTION_LIMIT or #payload &gt;= MAX_MENTIONS then break end
 					if addInstance(item) then count += 1 end
 				end
-				table.insert(labels, string.format("selection (%d)", count))
+				table.insert(labels, string.format("seleksi (%d)", count))
 			elseif mention.kind == "script" or mention.kind == "instance" then
 				if addInstance(mention.ref) then table.insert(labels, mention.label) else table.insert(missing, mention.label) end
 			else
@@ -11195,7 +11197,7 @@ return function(AI)
 				table.insert(labels, mention.label)
 			end
 		end
-		if #missing &gt; 0 then self.app:notice("Left out (deleted since you picked it): " .. table.concat(missing, ", "), "warn") end
+		if #missing &gt; 0 then self.app:notice("Dilewati (sudah dihapus sejak kamu memilihnya): " .. table.concat(missing, ", "), "warn") end
 		return payload, labels
 	end
 
@@ -11217,11 +11219,11 @@ return function(AI)
 		local button = self.meterButton
 		if not button then return end
 		if type(context) ~= "table" or not context.window then
-			button.Text = "Context –"
+			button.Text = "Konteks –"
 			button.TextColor3 = C.subtle
 			return
 		end
-		button.Text = string.format("Context %s%d%%", if context.estimated then "~" else "", context.percent or 0)
+		button.Text = string.format("Konteks %s%d%%", if context.estimated then "~" else "", context.percent or 0)
 		local fg = Theme.tone(LEVEL_TONE[context.level] or "neutral")
 		button.TextColor3 = if context.level == "ok" then C.muted else fg
 	end
@@ -11236,42 +11238,42 @@ return function(AI)
 		self.app:action(function()
 			local context = self.contextInfo
 			local items = {}
-			local used = if context and context.window then string.format("%s of %s tokens (%d%%)%s", tokens(context.used), tokens(context.window),
-				context.percent or 0, if context.estimated then ", estimated" else "") else "No messages yet"
-			table.insert(items, { id = "compact", label = "Compact now", detail = "Summarise older messages to free context · " .. used })
-			table.insert(items, { id = "stats", label = "Show stats", detail = "Tokens used by this chat and how full the context is" })
-			table.insert(items, { id = "size", label = "Set context size for " .. (self.model or "this model"),
-				detail = if context and context.window then "Now " .. tokens(context.window) .. " tokens" else "Used to show how full the context is" })
-			table.insert(items, { id = "auto", label = "Auto-compact: " .. (if self.autoCompact ~= false then "on" else "off"),
-				detail = "When the context is about 80% full, older messages are summarised before the answer" })
-			self:picker("Context", items, function(item)
+			local used = if context and context.window then string.format("%s dari %s token (%d%%)%s", tokens(context.used), tokens(context.window),
+				context.percent or 0, if context.estimated then ", perkiraan" else "") else "Belum ada pesan"
+			table.insert(items, { id = "compact", label = "Ringkas sekarang", detail = "Ringkas pesan lama untuk mengosongkan konteks · " .. used })
+			table.insert(items, { id = "stats", label = "Tampilkan statistik", detail = "Token yang dipakai chat ini dan seberapa penuh konteksnya" })
+			table.insert(items, { id = "size", label = "Atur ukuran konteks untuk " .. (self.model or "model ini"),
+				detail = if context and context.window then "Sekarang " .. tokens(context.window) .. " token" else "Dipakai untuk menunjukkan seberapa penuh konteksnya" })
+			table.insert(items, { id = "auto", label = "Ringkas otomatis: " .. (if self.autoCompact ~= false then "aktif" else "mati"),
+				detail = "Saat konteks sekitar 80% penuh, pesan lama diringkas sebelum jawaban" })
+			self:picker("Konteks", items, function(item)
 				if item.id == "compact" then self:compactChat("")
 				elseif item.id == "stats" then needChat(self); self:showStats(self.app:request("/ai/chat/stats", { id = self.chatId }))
 				elseif item.id == "size" then self:pickContextSize()
 				elseif item.id == "auto" then
 					local result = self.app:request("/ai/autocompact", { enabled = self.autoCompact == false })
 					self.autoCompact = result.autoCompact
-					self.app:notice(if result.autoCompact then "Auto-compact on" else "Auto-compact off: when the context is full, older tool results are shortened instead", "info")
+					self.app:notice(if result.autoCompact then "Ringkas otomatis aktif" else "Ringkas otomatis mati: saat konteks penuh, hasil tool lama dipendekkan", "info")
 				end
-			end, { placeholder = "Search…" })
+			end, { placeholder = "Cari…" })
 		end)
 	end
 
 	function AI:pickContextSize()
-		if not (self.provider and self.model) then error("Choose a provider and model first", 0) end
+		if not (self.provider and self.model) then error("Pilih provider dan model dulu", 0) end
 		local function apply(size)
 			local result = self.app:request("/ai/context/window", { provider = self.provider, model = self.model, size = size })
-			self.app:notice(string.format("Context size for %s: %s tokens%s", self.model, tokens(result.window), if result.estimated then " (estimated)" else ""), "info")
+			self.app:notice(string.format("Ukuran konteks untuk %s: %s token%s", self.model, tokens(result.window), if result.estimated then " (perkiraan)" else ""), "info")
 			self:refreshContext()
 		end
-		local items = { { id = 0, label = "Use the estimate", detail = "Guessed from the model name" } }
+		local items = { { id = 0, label = "Pakai perkiraan", detail = "Ditebak dari nama model" } }
 		for _, size in ipairs({ 32768, 128000, 200000, 400000, 1000000 }) do table.insert(items, { id = size, label = tokens(size) .. " tokens" }) end
-		self:picker("Context size for " .. self.model, items, function(item) apply(item.id) end, {
-			placeholder = "Or type a number of tokens and press Enter",
+		self:picker("Ukuran konteks untuk " .. self.model, items, function(item) apply(item.id) end, {
+			placeholder = "Atau ketik jumlah token lalu tekan Enter",
 			onEnter = function(value)
 				local number = tonumber((string.gsub(value, "[%s,%.]", "")))
 				if string.match(string.lower(value), "k%s*$") then number = (tonumber(string.match(value, "[%d%.]+")) or 0) * 1000 end
-				if not number then error("Type a number, like 128000 or 128k", 0) end
+				if not number then error("Ketik angka, misalnya 128000 atau 128k", 0) end
 				apply(math.floor(number))
 			end,
 		})
@@ -11280,17 +11282,17 @@ return function(AI)
 	function AI:showStats(stats)
 		local card = W.card(self.log, { order = self:nextOrder(), gap = 4, color = C.surface })
 		self:passWheel(card)
-		W.text(card, "Chat stats  ·  " .. (if stats.title and stats.title ~= "" then stats.title else "Untitled chat"), { font = Theme.font.semibold, textSize = Theme.size.sm, order = 0 })
+		W.text(card, "Statistik chat  ·  " .. (if stats.title and stats.title ~= "" then stats.title else "Chat tanpa judul"), { font = Theme.font.semibold, textSize = Theme.size.sm, order = 0 })
 		local usage = stats.usage or {}
 		local lines = {
-			string.format("%d messages · %d answers · %d tool calls%s", stats.messages or 0, stats.answers or 0, stats.toolCalls or 0,
-				if (stats.archived or 0) &gt; 0 then string.format(" (%d summarised away)", stats.archived) else ""),
-			string.format("Tokens: %s sent (%s from cache) · %s written", tokens(usage.input), tokens(usage.cached), tokens(usage.output)),
+			string.format("%d pesan · %d jawaban · %d panggilan tool%s", stats.messages or 0, stats.answers or 0, stats.toolCalls or 0,
+				if (stats.archived or 0) &gt; 0 then string.format(" (%d sudah diringkas)", stats.archived) else ""),
+			string.format("Token: %s dikirim (%s dari cache) · %s ditulis", tokens(usage.input), tokens(usage.cached), tokens(usage.output)),
 		}
-		if (stats.compactions or 0) &gt; 0 then table.insert(lines, string.format("Compacted %d time%s", stats.compactions, if stats.compactions == 1 then "" else "s")) end
+		if (stats.compactions or 0) &gt; 0 then table.insert(lines, string.format("Diringkas %d kali", stats.compactions)) end
 		local context = stats.context
 		if context and context.window then
-			table.insert(lines, string.format("Context now: %s of %s tokens (%d%%)%s", tokens(context.used), tokens(context.window), context.percent or 0,
+			table.insert(lines, string.format("Konteks sekarang: %s dari %s token (%d%%)%s", tokens(context.used), tokens(context.window), context.percent or 0,
 				if context.estimated then ", estimated" else ""))
 			self:setContext(context)
 		end
@@ -11300,24 +11302,24 @@ return function(AI)
 	-- /compact: the bridge summarises older messages with the chat's model; the panel follows it like an answer.
 	function AI:compactChat(instructions)
 		needChat(self)
-		if self.running then error("Wait for the answer to finish, then compact", 0) end
+		if self.running then error("Tunggu jawabannya selesai, lalu ringkas", 0) end
 		local result = self.app:request("/ai/compact", { chatId = self.chatId, provider = self.provider, model = self.model, instructions = instructions or "" })
 		self.runId = result.runId; self.after = 0
 		self.compacting = true
 		self.startedAt = os.clock()
 		self:setRunning(true)
-		self:setActivity("thinking", "Compacting older messages")
+		self:setActivity("thinking", "Meringkas pesan lama")
 	end
 
 	function AI:addCompactCard(count, summary)
 		local card = W.card(self.log, { order = self:nextOrder(), gap = 4, color = C.surface })
 		self:passWheel(card)
-		W.text(card, if count then string.format("Summarised %d earlier messages to free context", count) else "Earlier messages were summarised",
+		W.text(card, if count then string.format("%d pesan sebelumnya diringkas untuk mengosongkan konteks", count) else "Pesan sebelumnya sudah diringkas",
 			{ font = Theme.font.semibold, textSize = Theme.size.xs, color = C.muted, order = 0 })
 		local body = trim(string.gsub(summary or "", "^Summary of [^\n]*\n+", ""))
 		if body == "" then return end
 		local label
-		W.button(card, "Show summary", { variant = "ghost", height = 22, textSize = Theme.size.xs, order = 1, onClick = function()
+		W.button(card, "Tampilkan ringkasan", { variant = "ghost", height = 22, textSize = Theme.size.xs, order = 1, onClick = function()
 			if label and label.Parent then label:Destroy(); label = nil; return end
 			label = self:richLabel(card, body, { order = 2 })
 		end })
@@ -11329,16 +11331,16 @@ return function(AI)
 		local result = self.app:request("/ai/chats", { query = query })
 		local items = {}
 		for _, chat in ipairs(result.chats or {}) do
-			table.insert(items, { id = chat.id, label = (if chat.title ~= "" then chat.title else "Untitled chat") .. string.format("  (%d)", chat.hits or 1),
+			table.insert(items, { id = chat.id, label = (if chat.title ~= "" then chat.title else "Chat tanpa judul") .. string.format("  (%d)", chat.hits or 1),
 				detail = chat.snippet or "", active = chat.id == self.chatId })
 		end
-		self:picker("Chats with \"" .. result.query .. "\"", items, function(item) self:loadChat(item.id) end, { empty = "No chat contains that text" })
+		self:picker("Chat yang memuat \"" .. result.query .. "\"", items, function(item) self:loadChat(item.id) end, { empty = "Tidak ada chat yang memuat teks itu" })
 	end
 
 	function AI:branchChat(index)
 		local result = self.app:request("/ai/chat/branch", { id = self.chatId, index = index })
 		self:loadChat(result.chatId)
-		self.app:notice("Continuing in a copy: \"" .. result.title .. "\". The original chat is unchanged.", "accent")
+		self.app:notice("Melanjutkan di salinan: \"" .. result.title .. "\". Chat aslinya tidak berubah.", "accent")
 	end
 
 	-- Skills, memory, queue pickers -----------------------------------------------------------------------------
@@ -11351,10 +11353,10 @@ return function(AI)
 				table.insert(items, { kind = "skill", name = skill.id, label = skill.name or skill.id, detail = short(skill.description or "", 120) })
 			end
 		end
-		self:picker("Skills (pick one to send it with your message)", items, function(item) self:addMention(item) end, {
-			empty = "No skills are on — open the Skills tab",
+		self:picker("Skill (pilih satu untuk dikirim bersama pesanmu)", items, function(item) self:addMention(item) end, {
+			empty = "Belum ada skill yang aktif, buka tab Skills",
 			footer = function(footer)
-				W.button(footer, "Open Skills tab", { variant = "ghost", order = 1, onClick = function()
+				W.button(footer, "Buka tab Skills", { variant = "ghost", order = 1, onClick = function()
 					if self.overlay then self.overlay:Destroy(); self.overlay = nil end
 					self.app:show("Skills")
 				end })
@@ -11366,15 +11368,15 @@ return function(AI)
 		local docs = self.app:request("/docs/list").docs
 		local items = {}
 		for _, doc in ipairs(docs) do
-			if doc.pinned then table.insert(items, { kind = "doc", name = doc.name, label = doc.name, detail = "Always on: the AI reads it in every chat" }) end
+			if doc.pinned then table.insert(items, { kind = "doc", name = doc.name, label = doc.name, detail = "Selalu aktif: AI membacanya di setiap chat" }) end
 		end
 		for _, doc in ipairs(docs) do
-			if not doc.pinned then table.insert(items, { kind = "doc", name = doc.name, label = doc.name, detail = "Not pinned · pick to send it with your message", dim = true }) end
+			if not doc.pinned then table.insert(items, { kind = "doc", name = doc.name, label = doc.name, detail = "Tidak disematkan · pilih untuk dikirim bersama pesanmu", dim = true }) end
 		end
-		self:picker("Project memory (pinned docs)", items, function(item) self:addMention(item) end, {
-			empty = "No docs yet",
+		self:picker("Memori proyek (dokumen yang disematkan)", items, function(item) self:addMention(item) end, {
+			empty = "Belum ada dokumen",
 			footer = function(footer)
-				W.button(footer, "Open Docs tab", { variant = "ghost", order = 1, onClick = function()
+				W.button(footer, "Buka tab Docs", { variant = "ghost", order = 1, onClick = function()
 					if self.overlay then self.overlay:Destroy(); self.overlay = nil end
 					self.app:show("Docs")
 				end })
@@ -11383,14 +11385,14 @@ return function(AI)
 	end
 
 	function AI:pickQueue()
-		if #self.queue == 0 then self.app:notice("No messages are waiting", "info"); return end
+		if #self.queue == 0 then self.app:notice("Tidak ada pesan yang menunggu", "info"); return end
 		local items = {}
 		for index, item in ipairs(self.queue) do
-			table.insert(items, { id = item.id, label = string.format("%d. %s", index, short(item.message, 80)), detail = "Pick to take it out of the queue" })
+			table.insert(items, { id = item.id, label = string.format("%d. %s", index, short(item.message, 80)), detail = "Pilih untuk mengeluarkannya dari antrean" })
 		end
-		self:picker("Waiting messages", items, function(item) self:removeQueued(item.id) end, {
+		self:picker("Pesan yang menunggu", items, function(item) self:removeQueued(item.id) end, {
 			footer = function(footer)
-				W.button(footer, "Clear all", { variant = "danger", order = 1, onClick = function()
+				W.button(footer, "Hapus semua", { variant = "danger", order = 1, onClick = function()
 					if self.overlay then self.overlay:Destroy(); self.overlay = nil end
 					self.app:action(function()
 						local result = self.app:request("/ai/queue/remove", { chatId = self.chatId })
@@ -11409,7 +11411,7 @@ return function(AI)
 		for _, child in ipairs(strip:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
 		strip.Visible = #self.queue &gt; 0
 		if #self.queue &gt; 0 then
-			W.text(strip, string.format("Waiting (%d):", #self.queue), { color = C.muted, textSize = Theme.size.xs, wrap = false,
+			W.text(strip, string.format("Menunggu (%d):", #self.queue), { color = C.muted, textSize = Theme.size.xs, wrap = false,
 				size = UDim2.fromOffset(0, 24), automatic = Enum.AutomaticSize.X, order = 0 })
 			for index, item in ipairs(self.queue) do
 				local chip = W.button(strip, short(item.message, 40) .. "  ×", { variant = "secondary", height = 24, textSize = Theme.size.xs, order = index,
@@ -11418,7 +11420,7 @@ return function(AI)
 				W.new("UISizeConstraint", chip, { MaxSize = Vector2.new(240, 24) })
 			end
 			if not self.running then
-				W.button(strip, "Send next", { variant = "primary", height = 24, textSize = Theme.size.xs, order = 999, onClick = function()
+				W.button(strip, "Kirim berikutnya", { variant = "primary", height = 24, textSize = Theme.size.xs, order = 999, onClick = function()
 					self:sendQueued(self.queue[1] and self.queue[1].id)
 				end })
 			end
@@ -11451,7 +11453,7 @@ return function(AI)
 		if result.queued then
 			self.queuedLocal[result.queueId] = { attachments = attachments, labels = labels }
 			self:refreshQueue()
-			self.app:notice(string.format("Queued (%d waiting): it is sent when this answer is done", result.position or 1), "info")
+			self.app:notice(string.format("Masuk antrean (%d menunggu): dikirim setelah jawaban ini selesai", result.position or 1), "info")
 		end
 		return result
 	end
@@ -11470,7 +11472,7 @@ return function(AI)
 			end
 			local saved = self.queuedLocal[result.queueId] or {}
 			self.queuedLocal[result.queueId] = nil
-			self.undoLabel = if result.message ~= "" then string.sub(result.message, 1, 100) else "AI answer"
+			self.undoLabel = if result.message ~= "" then string.sub(result.message, 1, 100) else "Jawaban AI"
 			self:addUser(result.message or "", saved.attachments, saved.labels)
 			self:startAssistant()
 			self.runId = result.runId; self.after = 0
@@ -11501,8 +11503,7 @@ return function(AI)
 			local current = trim(self.input.Text)
 			self.input.Text = table.concat(texts, "\n\n") .. (if current ~= "" then "\n\n" .. current else "")
 			self:setQueue({})
-			self.app:notice(string.format("%d waiting message%s not sent; %s back in the message box", #texts, if #texts == 1 then " was" else "s were",
-				if #texts == 1 then "it is" else "they are"), "warn")
+			self.app:notice(string.format("%d pesan yang menunggu tidak terkirim; pesannya dikembalikan ke kotak pesan", #texts), "warn")
 		elseif event.next then
 			if event.queue then self:setQueue(event.queue) end
 			if wasLive then task.defer(function() self:sendQueued(event.next.queueId) end) end
@@ -11553,7 +11554,7 @@ return function(Terminal)
 		self.chatFrame = box
 		local input = W.new("TextBox", box, { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 44), BackgroundTransparency = 1,
 			ClearTextOnFocus = false, MultiLine = true, TextWrapped = true, Text = "", ClipsDescendants = true,
-			PlaceholderText = "Message the CLI…  Enter sends · Shift+Enter new line · / for its commands · ↑ for earlier messages",
+			PlaceholderText = "Kirim pesan ke CLI…  Enter kirim · Shift+Enter baris baru · / untuk perintahnya · ↑ untuk pesan sebelumnya",
 			PlaceholderColor3 = C.subtle, TextColor3 = C.text, FontFace = Theme.font.regular, TextSize = Theme.size.md,
 			TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
 		self.chatInput = input
@@ -11597,17 +11598,17 @@ return function(Terminal)
 			self:helpFor(made, help)
 			return made
 		end
-		button("Send", 1, "primary", "Send the message (Enter)", function() self:submitChat() end)
-		button("Stop", 2, "secondary", "Esc: stop the CLI's current answer", function() self:chatKey(KEY_ESCAPE) end)
-		button("Ctrl+C", 3, "ghost", "Interrupt the running program", function() self:chatKey(KEY_INTERRUPT) end)
-		button("Mode", 4, "ghost", "Shift+Tab: switch the CLI's mode (e.g. plan / auto-accept in Claude Code)", function() self:chatKey(KEY_SHIFT_TAB) end)
+		button("Kirim", 1, "primary", "Kirim pesan (Enter)", function() self:submitChat() end)
+		button("Stop", 2, "secondary", "Esc: hentikan jawaban CLI yang sedang berjalan", function() self:chatKey(KEY_ESCAPE) end)
+		button("Ctrl+C", 3, "ghost", "Interupsi program yang sedang berjalan", function() self:chatKey(KEY_INTERRUPT) end)
+		button("Mode", 4, "ghost", "Shift+Tab: ganti mode CLI (misalnya plan / auto-accept di Claude Code)", function() self:chatKey(KEY_SHIFT_TAB) end)
 		W.new("Frame", row, { Size = UDim2.fromOffset(1, 16), BackgroundColor3 = C.borderStrong, BorderSizePixel = 0, LayoutOrder = 5 })
-		button("/ Commands", 6, "secondary", "The commands of the CLI on screen (editable list)", function() self:openCommandPopup(false) end)
-		button("Prompts", 7, "ghost", "Your AI quick prompts, filled in for the open script", function() self:openPromptPopup() end)
-		button("Script", 8, "ghost", "Insert the path of the script open in Studio", function() self:insertScript() end)
-		button("Attach", 9, "ghost", "Upload an image or file to this PC and insert its path", function() self:attachFile() end)
-		button("History", 10, "ghost", "Messages you sent before in this place", function() self:openHistoryPopup() end)
-		button("Clear", 11, "ghost", "Empty the message box", function() input.Text = ""; input:CaptureFocus() end)
+		button("/ Perintah", 6, "secondary", "Perintah CLI yang sedang tampil (daftarnya bisa diedit)", function() self:openCommandPopup(false) end)
+		button("Prompt", 7, "ghost", "Prompt cepat AI milikmu, diisi untuk script yang terbuka", function() self:openPromptPopup() end)
+		button("Script", 8, "ghost", "Sisipkan path script yang terbuka di Studio", function() self:insertScript() end)
+		button("Lampirkan", 9, "ghost", "Unggah gambar atau file ke PC ini lalu sisipkan path-nya", function() self:attachFile() end)
+		button("Riwayat", 10, "ghost", "Pesan yang pernah kamu kirim di place ini", function() self:openHistoryPopup() end)
+		button("Kosongkan", 11, "ghost", "Kosongkan kotak pesan", function() input.Text = ""; input:CaptureFocus() end)
 		self.cliLabel = W.text(row, "", { color = C.subtle, textSize = Theme.size.xs, wrap = false, automatic = Enum.AutomaticSize.X,
 			size = UDim2.fromOffset(0, 26), order = 20 })
 		W.pad(self.cliLabel, 0, 0, 0, 8)
@@ -11618,17 +11619,17 @@ return function(Terminal)
 		W.corner(popup, Theme.radius.lg); W.stroke(popup, C.borderStrong); W.pad(popup, 6)
 		self.popup = popup
 
-		self.chatToggle = W.button(keys, "Chat box", { variant = "ghost", height = 26, textSize = Theme.size.xs, order = 19, onClick = function()
+		self.chatToggle = W.button(keys, "Kotak chat", { variant = "ghost", height = 26, textSize = Theme.size.xs, order = 19, onClick = function()
 			self:setChatVisible(not self.chatVisible)
 		end })
-		self:helpFor(self.chatToggle, "Show or hide the message box under the terminal")
+		self:helpFor(self.chatToggle, "Tampilkan atau sembunyikan kotak pesan di bawah terminal")
 		self:setChatVisible(self.chatVisible, true)
 	end
 
 	function Terminal:setChatVisible(visible, quiet)
 		self.chatVisible = visible
 		self.chatFrame.Visible = visible
-		self.chatToggle.Text = if visible then "Hide chat box" else "Chat box"
+		self.chatToggle.Text = if visible then "Sembunyikan kotak chat" else "Kotak chat"
 		if not visible then self:closePopup() end
 		if not quiet then pcall(function() self.app.bridge.owner:SetSetting(SETTING, visible) end) end
 		self:layout()
@@ -11646,8 +11647,8 @@ return function(Terminal)
 
 	function Terminal:requireSession()
 		if self.id and self.running ~= false then return true end
-		if not self.app.bridge.connected then self.app:notice("Not connected to the bridge yet — see Settings", "warn"); return false end
-		self.app:notice("Starting the terminal first…", "info")
+		if not self.app.bridge.connected then self.app:notice("Belum terhubung ke bridge, lihat Settings", "warn"); return false end
+		self.app:notice("Menyalakan terminal dulu…", "info")
 		self.app:action(function() self:open() end)
 		return false
 	end
@@ -11702,8 +11703,8 @@ return function(Terminal)
 
 	function Terminal:insertScript()
 		local path = activeScript()
-		if not path then self.app:notice("Open or select a script in Studio first", "warn"); return end
-		self:insertChat("the script " .. path .. " (in Roblox Studio)")
+		if not path then self.app:notice("Buka atau pilih script di Studio dulu", "warn"); return end
+		self:insertChat("script " .. path .. " (di Roblox Studio)")
 	end
 
 	function Terminal:stepHistory(direction)
@@ -11744,13 +11745,13 @@ return function(Terminal)
 			BorderSizePixel = 0, ScrollBarThickness = 4, ScrollBarImageColor3 = C.borderStrong, AutomaticCanvasSize = Enum.AutomaticSize.Y,
 			CanvasSize = UDim2.new(), ZIndex = 41 })
 		W.list(self.popupList, false, 2)
-		self.popupEmpty = W.text(popup, spec.empty or "Nothing here", { color = C.subtle, textSize = Theme.size.xs, size = UDim2.new(1, 0, 0, 22),
+		self.popupEmpty = W.text(popup, spec.empty or "Tidak ada apa-apa di sini", { color = C.subtle, textSize = Theme.size.xs, size = UDim2.new(1, 0, 0, 22),
 			automatic = Enum.AutomaticSize.None })
 		self.popupEmpty.ZIndex = 41
 		-- Long lists get a filter box; "/" lists are filtered by the message box itself.
 		self.popupFilter = nil
 		if not spec.live and #spec.items &gt; 6 then
-			local filter = W.input(popup, { placeholder = "Filter…", height = 26 })
+			local filter = W.input(popup, { placeholder = "Saring…", height = 26 })
 			filter.ZIndex = 41
 			filter:GetPropertyChangedSignal("Text"):Connect(function() self:renderPopup() end)
 			self.popupFilter = filter
@@ -11837,18 +11838,18 @@ return function(Terminal)
 			self.cliCommands = result
 			local cli = result.cli or "shell"
 			local label = (result.labels or {})[cli] or cli
-			self.cliLabel.Text = if cli == "shell" then "No AI CLI on screen" else "On screen: " .. label
+			self.cliLabel.Text = if cli == "shell" then "Tidak ada CLI AI yang tampil" else "Sedang tampil: " .. label
 			local items = {}
 			for _, row in ipairs((result.commands or {})[cli] or {}) do
 				table.insert(items, { label = row.command, detail = row.description, mono = true, command = row.command })
 			end
 			if live and not string.match(self.chatInput.Text, "^/%S*$") then return end
-			self:showPopup({ title = "Commands · " .. label, items = items, live = live,
-				empty = if cli == "shell" then "Start an AI CLI first (▶ claude, codex, gemini or devin), or add commands with Edit list" else "No matching command",
+			self:showPopup({ title = "Perintah · " .. label, items = items, live = live,
+				empty = if cli == "shell" then "Jalankan CLI AI dulu (▶ claude, codex, gemini atau devin), atau tambah perintah dengan Edit daftar" else "Tidak ada perintah yang cocok",
 				onPick = function(item) self.chatInput.Text = ""; self:insertChat(item.command .. " ") end,
 				footer = {
-					{ "Edit list for " .. label, function() self:editCliCommands(cli, label) end },
-					{ "Edit another CLI", function() self:pickCliToEdit() end },
+					{ "Edit daftar untuk " .. label, function() self:editCliCommands(cli, label) end },
+					{ "Edit CLI lain", function() self:pickCliToEdit() end },
 				} })
 		end)
 	end
@@ -11857,9 +11858,9 @@ return function(Terminal)
 		local result = self.cliCommands or self.app:request("/terminal/commands", { id = self.id })
 		local items = {}
 		for _, cli in ipairs({ "claude", "codex", "gemini", "devin", "shell" }) do
-			table.insert(items, { label = (result.labels or {})[cli] or cli, detail = string.format("%d commands", #((result.commands or {})[cli] or {})), cli = cli })
+			table.insert(items, { label = (result.labels or {})[cli] or cli, detail = string.format("%d perintah", #((result.commands or {})[cli] or {})), cli = cli })
 		end
-		self:showPopup({ title = "Edit the / commands of…", items = items, onPick = function(item) self:editCliCommands(item.cli, item.label) end })
+		self:showPopup({ title = "Edit perintah / untuk…", items = items, onPick = function(item) self:editCliCommands(item.cli, item.label) end })
 	end
 
 	-- Editor overlay: one command per line, "/command | what it does". Empty = back to the defaults.
@@ -11875,15 +11876,15 @@ return function(Terminal)
 		local panel = W.new("Frame", overlay, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 24), Size = UDim2.new(1, -32, 1, -48),
 			BackgroundColor3 = C.surface, BorderSizePixel = 0, Active = true, ZIndex = 71 })
 		W.corner(panel, Theme.radius.lg); W.stroke(panel, C.borderStrong); W.pad(panel, 14)
-		W.text(panel, "/ commands for " .. label, { font = Theme.font.semibold, textSize = Theme.size.lg, size = UDim2.new(1, 0, 0, 22),
+		W.text(panel, "Perintah / untuk " .. label, { font = Theme.font.semibold, textSize = Theme.size.lg, size = UDim2.new(1, 0, 0, 22),
 			automatic = Enum.AutomaticSize.None }).ZIndex = 72
-		local hint = W.text(panel, "One per line: /command | what it does. CLIs add commands often, so add new ones here. Save an empty list to go back to the defaults.",
+		local hint = W.text(panel, "Satu per baris: /perintah | fungsinya. CLI sering menambah perintah, jadi tambahkan yang baru di sini. Simpan daftar kosong untuk kembali ke bawaan.",
 			{ color = C.muted, textSize = Theme.size.sm, size = UDim2.new(1, 0, 0, 34), automatic = Enum.AutomaticSize.None })
 		hint.Position = UDim2.fromOffset(0, 26); hint.ZIndex = 72
 		local box, frame = W.editor(panel, { text = table.concat(lines, "\n") })
 		frame.Position = UDim2.fromOffset(0, 66); frame.Size = UDim2.new(1, 0, 1, -108); frame.ZIndex = 72; box.ZIndex = 73
 		local row = W.row(panel, 8, 30); row.Position = UDim2.new(0, 0, 1, -30)
-		local save = W.button(row, "Save", { variant = "primary", order = 1, onClick = function()
+		local save = W.button(row, "Simpan", { variant = "primary", order = 1, onClick = function()
 			self.app:action(function()
 				local list = {}
 				for _, line in ipairs(string.split(box.Text, "\n")) do
@@ -11893,11 +11894,11 @@ return function(Terminal)
 				end
 				local saved = self.app:request("/terminal/commands/save", { cli = cli, commands = list })
 				close()
-				self.app:notice(string.format("%s: %d commands%s", label, #saved.commands, if #list == 0 then " (defaults)" else ""), "accent")
+				self.app:notice(string.format("%s: %d perintah%s", label, #saved.commands, if #list == 0 then " (bawaan)" else ""), "accent")
 			end)
 		end })
 		save.ZIndex = 72
-		W.button(row, "Cancel", { variant = "ghost", order = 2, onClick = close }).ZIndex = 72
+		W.button(row, "Batal", { variant = "ghost", order = 2, onClick = close }).ZIndex = 72
 	end
 
 	-- AI quick prompts ({script}, {selection} filled in) go into the box to edit before sending.
@@ -11906,9 +11907,9 @@ return function(Terminal)
 			local result = self.app:request("/ai/commands")
 			local items = {}
 			for _, prompt in ipairs(result.prompts or {}) do
-				table.insert(items, { label = prompt.label, detail = (if prompt.scope == "project" then "This place · " else "") .. prompt.text, command = prompt.command })
+				table.insert(items, { label = prompt.label, detail = (if prompt.scope == "project" then "Place ini · " else "") .. prompt.text, command = prompt.command })
 			end
-			self:showPopup({ title = "Quick prompts (edit them in the AI tab with /prompts)", items = items, empty = "No prompts yet",
+			self:showPopup({ title = "Prompt cepat (edit di tab AI dengan /prompts)", items = items, empty = "Belum ada prompt",
 				onPick = function(item)
 					local selection = {}
 					for index, picked in ipairs(game:GetService("Selection"):Get()) do
@@ -11929,12 +11930,12 @@ return function(Terminal)
 			self.chatHistory = list
 			local items = {}
 			for index = #list, 1, -1 do table.insert(items, { label = short(list[index], 140), value = list[index] }) end
-			self:showPopup({ title = "Sent before in this place (newest first)", items = items, empty = "Nothing sent from the chat box yet",
+			self:showPopup({ title = "Pernah dikirim di place ini (terbaru di atas)", items = items, empty = "Belum ada yang dikirim dari kotak chat",
 				onPick = function(item) self.chatInput.Text = ""; self:insertChat(item.value) end,
-				footer = { { "Clear history", function()
+				footer = { { "Hapus riwayat", function()
 					self.app:request("/terminal/history/clear")
 					self.chatHistory = {}
-					self.app:notice("Chat box history cleared", "info")
+					self.app:notice("Riwayat kotak chat dihapus", "info")
 				end, "danger" } } })
 		end)
 	end
@@ -11946,14 +11947,14 @@ return function(Terminal)
 			local paths = {}
 			for index, file in ipairs(files) do
 				if index &gt; 10 then break end
-				self.info.Text = "Uploading " .. file.Name .. "…"
+				self.info.Text = "Mengunggah " .. file.Name .. "…"
 				local result = Attach.upload(self.app, file, function(fraction)
-					self.info.Text = string.format("Uploading %s… %d%%", file.Name, math.floor(fraction * 100))
+					self.info.Text = string.format("Mengunggah %s… %d%%", file.Name, math.floor(fraction * 100))
 				end)
 				table.insert(paths, '"' .. result.file .. '"')
 			end
 			if #paths == 0 then return end
-			self.info.Text = "Attached " .. #paths .. " file" .. (if #paths == 1 then "" else "s")
+			self.info.Text = #paths .. " file dilampirkan"
 			self:insertChat(table.concat(paths, " ") .. " ")
 		end)
 	end

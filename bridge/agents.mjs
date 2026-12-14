@@ -14,6 +14,10 @@ export const AGENT_MAX = 30000;
 export const MAX_CUSTOM_AGENTS = 30;
 export const DEFAULT_AGENT_STEPS = 30;
 const ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
+// The built-in agents had English ids before they got Indonesian names. The old ids (in agents.json, old chats or a
+// model that still says "explorer") keep working and always mean the built-in agent.
+export const AGENT_ALIASES = Object.freeze({ explorer: 'penjelajah', reviewer: 'peninjau', builder: 'pembangun' });
+const canonical = id => { const key = String(id ?? '').trim().toLowerCase(); return AGENT_ALIASES[key] || key; };
 
 // Front matter is a few "key: value" lines (YAML subset, like SKILL.md). Values may be quoted.
 export function parseAgent(content, id = '') {
@@ -53,19 +57,19 @@ export function agentAllows(agent, toolName) {
 export function agentTemplate() {
   return [
     '---',
-    'name: Script auditor',
-    'description: Checks every script for deprecated APIs (wait, spawn, delay) and lists what to change.',
+    'name: Auditor script',
+    'description: Memeriksa setiap script untuk API usang (wait, spawn, delay) dan mendaftar apa yang perlu diganti.',
     'access: read',
     'tools: *',
     'skills: roblox-luau',
     'steps: 30',
     '---',
     '',
-    'You audit the scripts of this place.',
+    'Kamu mengaudit script di place ini.',
     '',
-    '1. Find scripts with search_scripts (or roblox_script_grep) for wait(, spawn(, delay(.',
-    '2. Read only the lines around each hit.',
-    '3. Report each finding as: path:line, what is wrong, the replacement (task.wait, task.spawn, task.delay).',
+    '1. Cari script dengan search_scripts (atau roblox_script_grep) untuk wait(, spawn(, delay(.',
+    '2. Baca hanya baris di sekitar setiap temuan.',
+    '3. Laporkan setiap temuan sebagai: path:baris, apa yang salah, penggantinya (task.wait, task.spawn, task.delay).',
     '',
   ].join('\n');
 }
@@ -74,7 +78,9 @@ export class Agents {
   constructor(store) { this.store = store; this.bundledCache = null; }
   folder() { return path.join(this.store.root, 'agents'); }
   settingsFile() { return path.join(this.store.root, 'agents.json'); }
-  disabled() { return new Set((readJSON(this.settingsFile(), { disabled: [] }).disabled || []).filter(x => typeof x === 'string')); }
+  disabled() { return new Set((readJSON(this.settingsFile(), { disabled: [] }).disabled || []).filter(x => typeof x === 'string').map(canonical)); }
+  // Ids a custom agent may not use: the built-in ids and their old English aliases.
+  reserved() { return new Set([...this.bundled().map(a => a.id), ...Object.keys(AGENT_ALIASES)]); }
   bundled() {
     if (this.bundledCache) return this.bundledCache;
     const rows = [];
@@ -103,26 +109,30 @@ export class Agents {
   list() {
     const off = this.disabled();
     const builtIn = this.bundled();
-    const taken = new Set(builtIn.map(a => a.id));
+    const taken = this.reserved();
     return [...builtIn, ...this.custom().filter(a => !taken.has(a.id))].map(a => ({ ...a, enabled: !a.broken && !off.has(a.id) }));
   }
   enabled() { return this.list().filter(a => a.enabled); }
+  // By id, old English id or name ("explorer", "Penjelajah" and "penjelajah" all find the same agent).
   get(id) {
-    const agent = this.list().find(a => a.id === String(id || '').trim().toLowerCase());
+    const key = canonical(id);
+    const list = this.list();
+    const agent = list.find(a => a.id === key) || list.find(a => a.name.toLowerCase() === key);
     check(agent, `No sub-agent "${id}". Available: ${this.enabled().map(a => a.id).join(', ') || 'none'}`);
     check(agent.enabled, `The sub-agent "${agent.id}" is switched off in Settings`);
     return agent;
   }
   read(id) {
-    const agent = this.list().find(a => a.id === id); check(agent, 'Agent not found');
-    const file = agent.source === 'built-in' ? path.join(BUNDLED_AGENTS_DIR, `${id}.md`) : path.join(this.folder(), `${id}.md`);
-    return { id, source: agent.source, editable: agent.source === 'custom', content: fs.readFileSync(file, 'utf8') };
+    const key = canonical(id);
+    const agent = this.list().find(a => a.id === key); check(agent, 'Agent not found');
+    const file = agent.source === 'built-in' ? path.join(BUNDLED_AGENTS_DIR, `${key}.md`) : path.join(this.folder(), `${key}.md`);
+    return { id: key, source: agent.source, editable: agent.source === 'custom', content: fs.readFileSync(file, 'utf8') };
   }
   // Save a custom agent. Without id a new id is made from its name; built-in agents cannot be overwritten.
   save({ id, content } = {}) {
     const parsed = parseAgent(content);
     const custom = this.custom();
-    const builtIn = new Set(this.bundled().map(a => a.id));
+    const builtIn = this.reserved();
     let key = id ? String(id) : '';
     if (key) {
       check(ID.test(key), 'Invalid agent id');
@@ -139,19 +149,21 @@ export class Agents {
   }
   remove(id) {
     check(ID.test(String(id)), 'Invalid agent id');
-    check(!this.bundled().some(a => a.id === id), 'Built-in agents cannot be removed: switch them off instead');
+    check(!this.reserved().has(canonical(id)), 'Built-in agents cannot be removed: switch them off instead');
     const file = path.join(this.folder(), `${id}.md`);
     check(fs.existsSync(file), 'Agent not found');
     fs.rmSync(file);
     this.toggle(id, true);
     return { removed: id };
   }
+  // Stored under the current id; an old English id in agents.json is rewritten the first time anything is toggled.
   toggle(id, enabled) {
     check(ID.test(String(id)), 'Invalid agent id');
+    const key = canonical(id);
     const off = this.disabled();
-    if (enabled) off.delete(id); else off.add(id);
+    if (enabled) off.delete(key); else off.add(key);
     atomic(this.settingsFile(), JSON.stringify({ disabled: [...off].sort() }, null, 2));
-    return { id, enabled: !!enabled };
+    return { id: key, enabled: !!enabled };
   }
   // Short list for the main agent's system prompt and the delegate tool description.
   index() { return this.enabled().map(a => `${a.id} (${a.access === 'write' ? 'can change the place' : 'read-only'}): ${a.description}`); }
