@@ -92,6 +92,8 @@ Plugin di Studio bicara ke bridge yang jalan di komputer kamu sendiri. Bridge ha
 
 **Tab AI:** Setiap jawaban dapat menjalankan hingga 60 putaran tool. Untuk mengubah batas ini, atur variabel lingkungan `PRONESIA_AI_MAX_STEPS` (bilangan bulat positif) sebelum menjalankan bridge. Batas yang lebih tinggi dapat menambah waktu dan pemakaian token. Jika batas tercapai, kirim `continue` untuk melanjutkan.
 
+**Mode dan izin di tab AI:** **Direct** langsung mengubah place, **Review** menaruh edit script di tab **Changes** (tampil sebagai diff baris hijau/merah) dan menanyakan dulu tool lain yang mengubah place, sedangkan **Plan** hanya membaca place lalu menulis rencana; tombol **Run plan in Direct/Review** menjalankannya. Izin per tool (Default, Allow, Ask, Deny) untuk place yang sedang dibuka diatur di **Settings → AI tool permissions**; Deny juga berlaku untuk CLI di Terminal yang memakai MCP ProNesiaCLI. Jawaban yang mengubah script atau menambah instance mendapat tombol **Undo this answer**, yang mengembalikan perubahan jawaban itu saja dalam satu langkah Ctrl+Z dan melewati script yang sudah kamu edit setelahnya.
+
 **Devin CLI:** Pasang versi terbaru (v3000.3 atau lebih baru), lalu buka ulang Studio dan bridge agar PATH terbaru terbaca. Klik **▶ devin** atau ketik `devin` di Terminal, lalu ikuti petunjuk masuk dan izinkan folder sesi jika diminta. Bridge mendaftarkan MCP per sesi, menyiapkan `AGENTS.md`, dan menyalin skill proyek aktif; konfigurasi global Devin tidak diubah. Gunakan `devin --continue` untuk melanjutkan percakapan terakhir di place itu. Jika Devin tidak terdeteksi, isi path `devin.exe` di **Settings** dan mulai ulang Terminal.
 
 | Perintah | Fungsi |

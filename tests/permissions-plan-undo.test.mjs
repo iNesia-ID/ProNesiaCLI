@@ -283,3 +283,50 @@ test('undo per answer: the record is stored, attached to the answer, served in c
   assert.equal(bridge.snapshots.list(project).snapshots.length, 0, 'answer records are not listed as snapshots');
   await assert.rejects(call('/ai/undo/commit', { upload: 'missing123', total: 1, chatId: 'chat1' }), /Upload not found/);
 });
+
+test('undo record attaches only to the answer of its own run; a run without an answer keeps the record unattached', async t => {
+  const root = tempRoot(t, 'undo-run');
+  const bridge = new App(root);
+  bridge.connect(project, 'studio', 'Place');
+  const auth = { headers: { authorization: `Bearer ${bridge.store.token}` } };
+  const call = (route, body) => bridge.route(auth, { project, session: 'studio', ...body }, { pathname: route });
+  const chat = { id: 'chat2', title: 't', messages: [
+    { role: 'user', content: 'First' }, { role: 'assistant', content: 'Earlier answer', toolCalls: [], run: 'run-old' },
+    { role: 'user', content: 'Second' }] };
+  bridge.ai.store(project, chat);
+  const record = JSON.stringify({ scripts: [{ path: ['ServerScriptService', 'Main'], className: 'Script', nth: 1, before: 'a', after: 'b' }], created: [] });
+  await call('/ai/undo/chunk', { upload: 'uploadrun01', index: 0, data: record });
+  const first = await call('/ai/undo/commit', { upload: 'uploadrun01', total: 1, chatId: 'chat2', runId: 'run-new' });
+  assert.equal(first.attached, false, 'the earlier answer must not get the new run\'s undo button');
+  assert.equal(bridge.ai.view(bridge.ai.load(project, 'chat2')).messages[1].undo, null);
+  const saved = bridge.ai.load(project, 'chat2');
+  saved.messages.push({ role: 'assistant', content: 'New answer', toolCalls: [], run: 'run-new' });
+  bridge.ai.store(project, saved);
+  await call('/ai/undo/chunk', { upload: 'uploadrun02', index: 0, data: record });
+  const second = await call('/ai/undo/commit', { upload: 'uploadrun02', total: 1, chatId: 'chat2', runId: 'run-new' });
+  assert.equal(second.attached, true);
+  const view = bridge.ai.view(bridge.ai.load(project, 'chat2'));
+  assert.equal(view.messages[1].undo, null);
+  assert.equal(view.messages[3].undo, second.answer.id);
+});
+
+test('the done event carries the mode and assistant messages remember their run', async t => {
+  const root = tempRoot(t, 'done-mode');
+  const calls = [];
+  const bridge = bridgeWith(root, [textTurn('## Plan\n1. Step')], calls);
+  bridge.ai.setMode('plan');
+  const run = newRun('run-plan'); const chat = { id: 'chat', messages: [{ role: 'user', content: 'Plan it' }] };
+  await bridge.ai.loop(run, chat, findProvider('9router'), 'model');
+  assert.deepEqual(run.events.filter(e => e.kind === 'done').map(e => e.mode), ['plan']);
+  assert.equal(chat.messages.at(-1).run, 'run-plan');
+  assert.equal(bridge.ai.view(chat).messages.at(-1).mode, 'plan');
+});
+
+test('permission rules sent as an empty Luau table ([]) reset everything', t => {
+  const root = tempRoot(t, 'perm-empty');
+  const bridge = new App(root);
+  bridge.permissions.save(project, { run_luau: 'deny' });
+  assert.deepEqual(bridge.permissions.save(project, []), { rules: {} });
+  assert.deepEqual(bridge.permissions.rules(project), {});
+  assert.throws(() => bridge.permissions.save(project, ['x']), /Rules must be an object/);
+});

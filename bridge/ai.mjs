@@ -290,7 +290,7 @@ export class AI {
         if (effort !== 'off' && turn.thinkingUsed === false) notes.push('no thinking (not supported by this model or provider)');
         const note = notes.join(', ');
         if (note && note !== noticed) { noticed = note; this.emit(run, { kind: 'notice', text: `Using ${note}.` }); }
-        chat.messages.push({ role: 'assistant', content: turn.content, toolCalls: turn.toolCalls, ...(turn.thinking?.length ? { thinking: turn.thinking } : {}) });
+        chat.messages.push({ role: 'assistant', content: turn.content, toolCalls: turn.toolCalls, run: run.id, ...(turn.thinking?.length ? { thinking: turn.thinking } : {}) });
         // Output limit reached in the middle of a tool call: tell the model to split the work instead of failing silently.
         const cut = ['max_tokens', 'length'].includes(turn.stop);
         if (cut) for (const call of turn.toolCalls) if (call.args?._invalidJson !== undefined || !call.args) call.args = { _cutOff: true };
@@ -348,7 +348,7 @@ export class AI {
       // Token use of the whole answer (all tool steps), kept on the last reply so reopened chats show it too.
       const last = chat.messages.findLast(m => m.role === 'assistant');
       if (last) { if (usage) last.usage = usage; last.mode = mode; this.store(run.project, chat); }
-      this.emit(run, { kind: 'done', usage });
+      this.emit(run, { kind: 'done', usage, mode });
     } catch (error) {
       if (run.approval) { run.approval.cleanup?.(); run.approval = null; }
       const aborted = error.name === 'AbortError' || run.abort.signal.aborted;
@@ -506,14 +506,15 @@ export class AI {
     this.store(project, chat); return { permissions: chat.permissions || {} };
   }
   // Undo per jawaban: plugin mengunggah catatan (script sebelum/sesudah, instance baru), lalu menempelkannya ke jawaban.
-  attachUndo(project, { chatId, answerId }) {
+  // Dengan runId, catatan hanya menempel ke jawaban dari run itu (bukan jawaban sebelumnya bila run gagal sebelum menulis).
+  attachUndo(project, { chatId, answerId, runId }) {
     const record = this.app.snapshots.answer(project, answerId);
     const chat = this.load(project, chatId);
     check(record.chatId === chat.id, 'Answer record belongs to another chat');
-    const last = chat.messages.findLast(m => m.role === 'assistant');
-    check(last, 'No answer to attach to');
+    const last = chat.messages.findLast(m => m.role === 'assistant' && (typeof runId !== 'string' || m.run === runId));
+    if (!last) return { chatId: chat.id, answerId: record.id, attached: false };
     last.undo = record.id; delete last.undone; this.store(project, chat);
-    return { chatId: chat.id, answerId: record.id };
+    return { chatId: chat.id, answerId: record.id, attached: true };
   }
   markUndone(project, { chatId, answerId }) {
     const result = this.app.snapshots.markAnswer(project, answerId, true);

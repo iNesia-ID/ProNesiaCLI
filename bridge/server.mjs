@@ -553,8 +553,8 @@ export class App {
     if (route === '/ai/undo/chunk') return this.snapshots.chunk(project, body);
     if (route === '/ai/undo/commit') {
       const { answer } = this.snapshots.commitAnswer(project, body);
-      this.ai.attachUndo(project, { chatId: body.chatId, answerId: answer.id });
-      return { answer };
+      const { attached } = this.ai.attachUndo(project, { chatId: body.chatId, answerId: answer.id, runId: body.runId });
+      return { answer, attached };
     }
     if (route === '/ai/undo/get') return this.snapshots.getAnswer(project, body);
     if (route === '/ai/undo/done') {

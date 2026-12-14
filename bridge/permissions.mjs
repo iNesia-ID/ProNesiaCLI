@@ -54,6 +54,8 @@ export class Permissions {
   }
   // rules: { toolName: 'allow'|'ask'|'deny' }; nilai '' / null menghapus aturan (kembali ke bawaan mode).
   save(project, rules) {
+    // Luau encodes an empty table as [], so an empty list means "no rules".
+    if (Array.isArray(rules) && rules.length === 0) rules = {};
     check(rules && typeof rules === 'object' && !Array.isArray(rules), 'Rules must be an object');
     const entries = Object.entries(rules);
     check(entries.length <= 200, 'Too many rules');
