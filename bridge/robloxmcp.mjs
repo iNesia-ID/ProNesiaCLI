@@ -11,6 +11,16 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import readline from 'node:readline';
 
+export const SCRIPT_READ_RANGE_RULE = 'For a line range, set should_read_entire_file to false. To read the whole script, omit both line bounds.';
+
+export function normalizeStudioToolArgs(name, args) {
+  if (['script_read', 'roblox_script_read'].includes(name) && args?.should_read_entire_file !== false &&
+      (args?.start_line_one_indexed !== undefined || args?.end_line_one_indexed_inclusive !== undefined)) {
+    return { ...args, should_read_entire_file: false };
+  }
+  return args;
+}
+
 export function robloxMcpCommand(env = process.env) {
   if (env.PRONESIA_ROBLOX_MCP_COMMAND) return { command: env.PRONESIA_ROBLOX_MCP_COMMAND, args: JSON.parse(env.PRONESIA_ROBLOX_MCP_ARGS || '[]') };
   if (process.platform !== 'win32' || !env.LOCALAPPDATA) return null;
@@ -69,13 +79,9 @@ export class RobloxMCP {
   // Text plus any images (e.g. screen_capture) from an MCP tool result.
   async callRich(name, args) {
     await this.start();
-    if (name === 'script_read' && args?.should_read_entire_file === undefined &&
-        (args?.start_line_one_indexed !== undefined || args?.end_line_one_indexed_inclusive !== undefined)) {
-      args = { ...args, should_read_entire_file: false };
-    }
     const images = [];
     try {
-      const result = await this.rpc('tools/call', { name, arguments: args || {} });
+      const result = await this.rpc('tools/call', { name, arguments: normalizeStudioToolArgs(name, args) || {} });
       const parts = [];
       for (const c of result?.content || []) {
         if (c.type === 'text') parts.push(c.text);

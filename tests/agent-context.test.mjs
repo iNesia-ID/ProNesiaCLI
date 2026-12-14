@@ -67,6 +67,30 @@ test('terminal MCP and AI tools share memory and the live project tree', async t
   assert.deepEqual(await tree, { roots: [{ name: 'Workspace' }] });
 });
 
+test('ProNesia MCP passthrough normalizes connectors exposing the Roblox ranged-read contract', async t => {
+  const bridge = new App(makeRoot(t));
+  bridge.connect('place_1', 'studio', 'Test place');
+  bridge.tokens.set('test-token', { project: 'place_1', session: 'studio', status: 'running' });
+  const studioSchema = { type: 'object', properties: {
+    start_line_one_indexed: { type: 'integer' }, end_line_one_indexed_inclusive: { type: 'integer' },
+    should_read_entire_file: { type: 'boolean' },
+  } };
+  bridge.mcp.config = () => ({ servers: {
+    studio: { name: 'studio', type: 'stdio' }, other: { name: 'other', type: 'stdio' },
+  } });
+  bridge.mcp.client = server => ({ request: async (method, params) => method === 'tools/list'
+    ? { tools: [{ name: 'script_read', inputSchema: server === 'studio' ? studioSchema : { type: 'object' } }] }
+    : { content: [{ type: 'text', text: JSON.stringify(params.arguments) }] } });
+  const route = (method, params) => bridge.route({ headers: { authorization: 'Bearer test-token' } }, { method, params }, { pathname: '/rpc' });
+  const { tools } = await route('tools/list');
+  const read = tools.find(tool => tool.name === 'mcp_studio_script_read');
+  assert.match(read.description, /For a line range, set should_read_entire_file to false/);
+  const args = { end_line_one_indexed_inclusive: 10, should_read_entire_file: true };
+  const call = async name => JSON.parse((await route('tools/call', { name, arguments: args })).content[0].text);
+  assert.deepEqual(await call(read.name), { ...args, should_read_entire_file: false });
+  assert.deepEqual(await call('mcp_other_script_read'), args);
+});
+
 test('AI chat, terminal instruction files and a spawned CLI receive the shared workflow and saved memory', async t => {
   const root = makeRoot(t);
   let cliPrompt;

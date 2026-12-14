@@ -6,9 +6,12 @@ import { spawn, spawnSync } from 'node:child_process';
 import { check, atomic, readJSON } from './store.mjs';
 import { FigmaApi, FIGMA_TOOLS, runFigmaTool } from './figma.mjs';
 import { VERSION } from './version.mjs';
+import { normalizeStudioToolArgs, SCRIPT_READ_RANGE_RULE } from './robloxmcp.mjs';
 
 const PROTOCOL = '2025-06-18';
 const CLIENT = { name: 'ProNesiaCLI', version: VERSION };
+const isStudioScriptRead = (name, schema) => ['script_read', 'roblox_script_read'].includes(name) &&
+  ['start_line_one_indexed', 'end_line_one_indexed_inclusive', 'should_read_entire_file'].every(key => Object.hasOwn(schema?.properties || {}, key));
 // cmd.exe metacharacters, escaped with ^ (same rules as cross-spawn). A .cmd/.bat launcher (npx.cmd) makes cmd parse
 // the arguments a second time, so they are escaped twice there.
 const CMD_META = /([()\][%!^"`<>&|;, *?])/g;
@@ -304,7 +307,8 @@ export class McpHub {
       } while (cursor);
       const tools = (result?.tools || []).map(t => {
         const schema = JSON.parse(JSON.stringify(t.inputSchema || { type: 'object', properties: {} })); delete schema.$schema;
-        return { name: toolName(name, t.name), original: t.name, server: name, description: `[${name}] ${String(t.description || '').slice(0, 1200)}`, inputSchema: schema };
+        const hint = isStudioScriptRead(t.name, schema) ? `${SCRIPT_READ_RANGE_RULE} ` : '';
+        return { name: toolName(name, t.name), original: t.name, server: name, description: `[${name}] ${hint}${String(t.description || '').slice(0, 1200)}`, inputSchema: schema };
       });
       this.toolCache.set(name, { at: Date.now(), tools });
       return tools;
@@ -318,6 +322,8 @@ export class McpHub {
   async call(server, tool, args) {
     const spec = this.config().servers[server];
     if (spec?.type === 'builtin') return runFigmaTool(new FigmaApi(spec.token, this.fetch), tool, args);
+    const schema = this.toolCache.get(server)?.tools?.find(entry => entry.original === tool)?.inputSchema;
+    if (isStudioScriptRead(tool, schema)) args = normalizeStudioToolArgs(tool, args);
     const result = await this.client(server).request('tools/call', { name: tool, arguments: args || {} });
     const images = []; const parts = [];
     for (const c of result?.content || []) {

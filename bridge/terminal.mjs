@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { VTScreen } from './vt-screen.mjs';
 import { resolveExecutable, CLI_NAMES, writeDevinMcp } from './adapters.mjs';
 import { atomic, check, text, id } from './store.mjs';
-import { robloxMcpCommand } from './robloxmcp.mjs';
+import { robloxMcpCommand, SCRIPT_READ_RANGE_RULE } from './robloxmcp.mjs';
 import { shortDescription } from './skills.mjs';
 import { AUTO_TEST, SCREENSHOT_RULE } from './ai.mjs';
 import { BUILD_RULES } from './buildkit.mjs';
@@ -22,6 +22,7 @@ import { AGENT_WORKFLOW, agentMemory } from './agent-context.mjs';
 
 const helper = fileURLToPath(new URL('../scripts/ConPty.ps1', import.meta.url));
 const mcpScript = fileURLToPath(new URL('./mcp.mjs', import.meta.url));
+const studioMcpScript = fileURLToPath(new URL('./robloxmcp-stdio.mjs', import.meta.url));
 const psQuote = value => `'${String(value).replaceAll("'", "''")}'`;
 const batchQuote = value => `"${String(value).replaceAll('%', '%%').replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`;
 function tomlLiteral(value) {
@@ -56,7 +57,7 @@ export function contextText(studioMcp, studioId, skills = [], autoTest = false, 
       '- Reference images: when the user gives an image (or its path) for a build, analyse it first (parts, proportions measured from the picture, counts, colours, materials), make a task list, build it part by part as a faithful replica, then screenshot from the same angle, compare with the image and fix the differences (up to 3 rounds).\n' +
       '- Building models: pronesia run_luau (it preloads the Build kit and returns a quality report; Roblox_Studio execute_luau does not have the kit); big builds in stages, structure first and then details, each checked with the report and a screenshot. ' + BUILD_RULES('pronesia run_luau'),
       '- generate_procedural_model / generate_mesh are slow AI generators: use them only when the user asks for a generated/realistic mesh. insert_asset only for marketplace items.',
-      '- Editing scripts: script_read or script_grep the target, then multi_edit.',
+      `- Editing scripts: script_read or script_grep the target, then multi_edit. ${SCRIPT_READ_RANGE_RULE}`,
       '- ' + SCREENSHOT_RULE(autoTest).replaceAll('roblox_screen_capture', 'Roblox_Studio screen_capture'),
       ...(autoTest ? ['- ' + AUTO_TEST.replaceAll('roblox_start_stop_play', 'Roblox_Studio start_stop_play').replaceAll('roblox_get_console_output', 'Roblox_Studio get_console_output')] : []),
       studioId ? `- studio_id for this place: "${studioId}" — pass it directly; do not call list_roblox_studios.` : '- Call list_roblox_studios once for the studio_id and reuse it.',
@@ -156,7 +157,7 @@ export function prepareShell(app, terminal, env) {
   const configPath = path.join(cwd, 'pronesia.mcp.json');
   // Also wire in Roblox Studio's own MCP server (execute_luau, generate_procedural_model, insert_asset, ...) when enabled.
   const studio = robloxMcpCommand(env);
-  const studioServer = studio ? { command: studio.command, args: studio.args } : null;
+  const studioServer = studio ? { command: process.execPath, args: [studioMcpScript, studio.command, ...studio.args] } : null;
   atomic(configPath, JSON.stringify({ mcpServers: { pronesia: mcp, ...(studioServer ? { Roblox_Studio: studioServer } : {}) } }, null, 2));
   atomic(path.join(cwd, '.gemini', 'settings.json'), JSON.stringify({ mcpServers: { pronesia: { ...mcp, trust: true, timeout: 180000 },
     ...(studioServer ? { Roblox_Studio: { ...studioServer, trust: true, timeout: 600000 } } : {}) } }, null, 2));

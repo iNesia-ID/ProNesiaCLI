@@ -24,7 +24,9 @@ test('AI chat honors the default and configured tool-step budgets', async t => {
     if (setting === undefined) delete process.env.PRONESIA_AI_MAX_STEPS;
     else process.env.PRONESIA_AI_MAX_STEPS = setting;
     let requests = 0;
-    const bridge = new App(root, { ai: { studio, fetch: async () => {
+    const bridge = new App(root, { ai: { studio, fetch: async (_, request) => {
+      const read = JSON.parse(request.body).tools.find(tool => tool.function.name === 'roblox_script_read');
+      assert.match(read.function.description, /For a line range, set should_read_entire_file to false/);
       const tool_calls = [{ index: 0, id: `call-${++requests}`, function: { name: 'roblox_script_read', arguments: '{}' } }];
       const turn = { choices: [{ delta: { tool_calls }, finish_reason: 'tool_calls' }] };
       return new Response(`data: ${JSON.stringify(turn)}\n\ndata: [DONE]\n\n`);

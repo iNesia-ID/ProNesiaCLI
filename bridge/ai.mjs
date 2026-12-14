@@ -12,7 +12,7 @@ import { atomic, readJSON, check, text, safeId, id } from './store.mjs';
 import { CATALOG, findProvider, listModels, streamTurn, PDF_PROVIDERS, EFFORTS, OUTPUTS } from './providers.mjs';
 import { TOOLS, callTool, SAVE_SKILL_RULE, cleanTasks } from './tools.mjs';
 import { shortDescription } from './skills.mjs';
-import { RobloxMCP } from './robloxmcp.mjs';
+import { RobloxMCP, SCRIPT_READ_RANGE_RULE } from './robloxmcp.mjs';
 import { BUILD_RULES, withBuildKit } from './buildkit.mjs';
 import { projectMemory } from './memory.mjs';
 import { AGENT_WORKFLOW, agentMemory } from './agent-context.mjs';
@@ -344,7 +344,8 @@ export class AI {
         delete schema.$schema;
         if (schema.properties) delete schema.properties.studio_id;
         if (Array.isArray(schema.required)) schema.required = schema.required.filter(r => r !== 'studio_id');
-        return { name: `roblox_${t.name}`.slice(0, 64), original: t.name, description: String(t.description || '').slice(0, 1500), inputSchema: schema };
+        const description = t.name === 'script_read' ? [SCRIPT_READ_RANGE_RULE, t.description].filter(Boolean).join(' ') : String(t.description || '');
+        return { name: `roblox_${t.name}`.slice(0, 64), original: t.name, description: description.slice(0, 1500), inputSchema: schema };
       });
     } catch { studio = []; this.studioFailedAt = Date.now(); }
     return this.finishToolset(mode, studio);
