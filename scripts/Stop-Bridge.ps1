@@ -31,7 +31,25 @@ function Stop-BridgeGracefully($Health) {
 }
 
 function Get-BridgeProcesses {
-    $processes = @(Get-CimInstance Win32_Process)
+    $nodes = @(Get-Process -Name 'node' -ErrorAction SilentlyContinue)
+    if (-not $nodes.Count) { return @() }
+    try {
+        $processes = @(Get-CimInstance Win32_Process -ErrorAction Stop)
+    } catch {
+        try {
+            $processes = @(Get-WmiObject Win32_Process -ErrorAction Stop)
+        } catch {
+            # With no command line or ancestry, require the owned executable and avoid the CLI's Node.
+            foreach ($node in $nodes) {
+                $exe = [string]$node.Path
+                if ($node.Id -ne $PID -and $exe -ine $env:PRONESIA_NODE -and
+                    $exe.StartsWith($portablePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+                    [pscustomobject]@{ ProcessId = $node.Id }
+                }
+            }
+            return
+        }
+    }
     # The packaged CLI (our parent) may itself be running on the portable Node.
     $ancestors = @{}
     $nextId = [uint32]$PID
