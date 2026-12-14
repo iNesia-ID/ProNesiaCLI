@@ -34,17 +34,33 @@ function Get-ProNesiaLegacyAutostart {
     return @(@('ProNesiaCLI.vbs', 'ProNesiaCLI.lnk') | ForEach-Object { Join-Path $startup $_ } | Where-Object { Test-Path -LiteralPath $_ })
 }
 
+function Test-ProNesiaAutostartTarget([string]$Content, [string]$InstallRoot) {
+    $targets = @((Get-ProNesiaLauncher $InstallRoot), (Join-Path $InstallRoot 'bridge\supervisor.mjs'),
+        (Join-Path $InstallRoot '.pronesia\start-hidden.vbs'))
+    foreach ($target in $targets) {
+        if ($Content.IndexOf($target, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
+    }
+    return $false
+}
+
+function Test-ProNesiaLegacyAutostart([string]$Path, [string]$InstallRoot) {
+    if ($Path -like '*.lnk') {
+        $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($Path)
+        $content = $shortcut.TargetPath + ' ' + $shortcut.Arguments
+    } else {
+        $content = [string](Get-Content -LiteralPath $Path -Raw)
+    }
+    return (Test-ProNesiaAutostartTarget $content $InstallRoot)
+}
+
 # True when login autostart (current or pre-0.5.13 Startup-folder kind) starts the bridge in this install folder.
 # Another install folder has its own token, so autostart is never moved over to it from here.
 function Test-ProNesiaAutostart([string]$InstallRoot) {
     $name = $script:ProNesiaRunName
     $value = [string](Get-ItemProperty -LiteralPath $script:ProNesiaRunKey -Name $name -ErrorAction SilentlyContinue).$name
-    if ($value -and $value.IndexOf((Get-ProNesiaLauncher $InstallRoot), [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
-    $supervisor = Join-Path $InstallRoot 'bridge\supervisor.mjs'
+    if (Test-ProNesiaAutostartTarget $value $InstallRoot) { return $true }
     foreach ($path in (Get-ProNesiaLegacyAutostart)) {
-        if ($path -notlike '*.vbs') { continue }
-        $content = [string](Get-Content -LiteralPath $path -Raw -ErrorAction SilentlyContinue)
-        if ($content.IndexOf($supervisor, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
+        if (Test-ProNesiaLegacyAutostart $path $InstallRoot) { return $true }
     }
     return $false
 }
@@ -62,7 +78,15 @@ function Enable-ProNesiaAutostart([string]$InstallRoot) {
     foreach ($path in (Get-ProNesiaLegacyAutostart)) { Remove-Item -LiteralPath $path -Force }
 }
 
-function Disable-ProNesiaAutostart {
-    Remove-ItemProperty -LiteralPath $script:ProNesiaRunKey -Name $script:ProNesiaRunName -ErrorAction SilentlyContinue
-    foreach ($path in (Get-ProNesiaLegacyAutostart)) { Remove-Item -LiteralPath $path -Force }
+function Disable-ProNesiaAutostart([string]$InstallRoot) {
+    $name = $script:ProNesiaRunName
+    $entry = Get-ItemProperty -LiteralPath $script:ProNesiaRunKey -Name $name -ErrorAction SilentlyContinue
+    $value = [string]$entry.$name
+    if (-not $InstallRoot -or -not $value -or (Test-ProNesiaAutostartTarget $value $InstallRoot)) {
+        Remove-ItemProperty -LiteralPath $script:ProNesiaApprovedKey -Name $name -ErrorAction SilentlyContinue
+        if ($entry) { Remove-ItemProperty -LiteralPath $script:ProNesiaRunKey -Name $name }
+    }
+    foreach ($path in (Get-ProNesiaLegacyAutostart)) {
+        if (-not $InstallRoot -or (Test-ProNesiaLegacyAutostart $path $InstallRoot)) { Remove-Item -LiteralPath $path -Force }
+    }
 }

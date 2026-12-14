@@ -37,8 +37,10 @@ if (['help', '--help', '-h'].includes(command)) {
   if (process.platform !== 'win32') fail('ProNesiaCLI requires Windows 10 (1809+) or Windows 11.');
   if (!process.env.LOCALAPPDATA) fail('LOCALAPPDATA is not set.');
   const installed = path.join(process.env.LOCALAPPDATA, 'ProNesiaCLI');
-  const script = path.join(command === 'install' ? root : installed, 'scripts', scripts[command]);
+  const packaged = command === 'install' || command === 'uninstall';
+  const script = path.join(packaged ? root : installed, 'scripts', scripts[command]);
   if (!fs.existsSync(script)) fail('ProNesiaCLI is not installed. Run: pronesia install');
+  if (command === 'uninstall') options.push('-InstallRoot', installed);
   // The scripts remember this Node.js for the login launcher (it still falls back to PATH when it moves).
   const env = { ...process.env, PRONESIA_NODE: process.execPath };
   const result = spawnSync('powershell.exe', ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...options], { stdio: 'inherit', windowsHide: true, env });

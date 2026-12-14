@@ -48,6 +48,15 @@ test('package ships the launcher with Windows line endings', () => {
   assert.match(read('.gitattributes'), /^\*\.vbs text eol=crlf$/m);
 });
 
+test('autostart resolves legacy shortcut targets and removes the StartupApproved value', () => {
+  const autostart = read('scripts/Autostart.ps1');
+  assert.match(autostart, /if \(\$Path -like '\*\.lnk'\)[\s\S]+?\.CreateShortcut\(\$Path\)[\s\S]+?\$shortcut\.TargetPath \+ ' ' \+ \$shortcut\.Arguments/);
+  assert.match(autostart, /function Test-ProNesiaAutostart\([\s\S]+?Test-ProNesiaLegacyAutostart \$path \$InstallRoot/);
+  const disable = autostart.split('function Disable-ProNesiaAutostart')[1];
+  assert.match(disable, /Remove-ItemProperty -LiteralPath \$script:ProNesiaApprovedKey -Name \$name -ErrorAction SilentlyContinue/);
+  assert.match(disable, /Test-ProNesiaLegacyAutostart \$path \$InstallRoot\)\) \{ Remove-Item/);
+});
+
 test('plugin points to pronesia start instead of reinstalling when the bridge is down', () => {
   const plugin = read('dist/ProNesiaCLI.rbxmx');
   assert.doesNotMatch(plugin, /Run \\"Install ProNesiaCLI\.cmd\\" once/);
