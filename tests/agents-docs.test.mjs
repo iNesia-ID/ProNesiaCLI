@@ -9,7 +9,7 @@ import { findProvider } from '../bridge/providers.mjs';
 import { Store } from '../bridge/store.mjs';
 import { TOOLS } from '../bridge/tools.mjs';
 import { BUILTIN_COMMANDS } from '../bridge/commands.mjs';
-import { Agents, parseAgent, agentAllows, agentTemplate } from '../bridge/agents.mjs';
+import { Agents, parseAgent, agentAllows, agentTemplate, AGENT_ALIASES } from '../bridge/agents.mjs';
 import { RobloxDocs, allowedUrl, parseYaml, referenceMembers, parseApiName, rankPaths, htmlText, queryTokens, siteUrl, DOCS_RAW, DOCS_TREE, FORUM } from '../bridge/robloxdocs.mjs';
 
 const project = 'place_1';
@@ -60,57 +60,85 @@ test('agent definitions: front matter is validated, tool patterns match, the tem
   assert.ok(!agentAllows(ok, 'run_luau'));
   assert.ok(!agentAllows({ tools: ['roblox_*'] }, 'xroblox_a'), 'a pattern matches the whole name');
   assert.ok(agentAllows({ tools: ['*'] }, 'anything'));
-  assert.equal(parseAgent(agentTemplate()).name, 'Script auditor');
+  assert.equal(parseAgent(agentTemplate()).name, 'Auditor script');
 });
 
 test('agents: built-ins ship, custom agents are saved, switched off and removed; built-ins are protected', async t => {
   const root = tempRoot(t, 'agents');
   const agents = new Agents(new Store(root));
   const builtIn = agents.list();
-  assert.deepEqual(builtIn.map(a => a.id), ['builder', 'explorer', 'reviewer']);
+  assert.deepEqual(builtIn.map(a => a.id), ['pembangun', 'peninjau', 'penjelajah']);
   assert.deepEqual(builtIn.map(a => a.access), ['write', 'read', 'read']);
-  assert.deepEqual(builtIn.find(a => a.id === 'reviewer').skills, ['roblox-code-review', 'roblox-security']);
+  assert.deepEqual(builtIn.map(a => a.name), ['Pembangun', 'Peninjau', 'Penjelajah']);
+  assert.deepEqual(builtIn.find(a => a.id === 'peninjau').skills, ['roblox-code-review', 'roblox-security']);
   assert.ok(builtIn.every(a => a.enabled && a.source === 'built-in'));
   const saved = agents.save({ content: agentTemplate() });
-  assert.equal(saved.id, 'script-auditor');
-  assert.equal(agents.save({ content: agentTemplate() }).id, 'script-auditor-2', 'a second agent with the same name gets a new id');
-  assert.ok(fs.existsSync(path.join(root, 'agents', 'script-auditor.md')));
-  assert.throws(() => agents.save({ id: 'explorer', content: agentTemplate() }), /Built-in agents cannot be edited/);
-  assert.throws(() => agents.remove('reviewer'), /switch them off/);
+  assert.equal(saved.id, 'auditor-script');
+  assert.equal(agents.save({ content: agentTemplate() }).id, 'auditor-script-2', 'a second agent with the same name gets a new id');
+  assert.ok(fs.existsSync(path.join(root, 'agents', 'auditor-script.md')));
+  assert.throws(() => agents.save({ id: 'penjelajah', content: agentTemplate() }), /Built-in agents cannot be edited/);
+  assert.throws(() => agents.remove('peninjau'), /switch them off/);
   assert.throws(() => agents.save({ content: 'broken' }), /front matter/);
-  assert.equal(agents.save({ id: 'script-auditor', content: agentTemplate().replace('Script auditor', 'Auditor v2') }).name, 'Auditor v2');
-  agents.toggle('explorer', false);
-  assert.equal(agents.list().find(a => a.id === 'explorer').enabled, false);
-  assert.throws(() => agents.get('explorer'), /switched off/);
+  assert.equal(agents.save({ id: 'auditor-script', content: agentTemplate().replace('Auditor script', 'Auditor v2') }).name, 'Auditor v2');
+  agents.toggle('penjelajah', false);
+  assert.equal(agents.list().find(a => a.id === 'penjelajah').enabled, false);
+  assert.throws(() => agents.get('penjelajah'), /switched off/);
   assert.throws(() => agents.get('nobody'), /No sub-agent "nobody"/);
-  assert.ok(!agents.index().some(line => line.startsWith('explorer')));
+  assert.ok(!agents.index().some(line => line.startsWith('penjelajah')));
   // A broken file on disk is listed (so the user can fix it) but never used.
   fs.writeFileSync(path.join(root, 'agents', 'bad.md'), 'nothing here');
   const bad = agents.list().find(a => a.id === 'bad');
   assert.equal(bad.broken, true); assert.equal(bad.enabled, false); assert.match(bad.description, /Not usable/);
-  assert.equal(agents.read('explorer').editable, false);
-  assert.match(agents.read('script-auditor').content, /Auditor v2/);
-  agents.remove('script-auditor');
-  assert.ok(!agents.list().some(a => a.id === 'script-auditor'));
+  assert.equal(agents.read('penjelajah').editable, false);
+  assert.match(agents.read('auditor-script').content, /Auditor v2/);
+  agents.remove('auditor-script');
+  assert.ok(!agents.list().some(a => a.id === 'auditor-script'));
+});
+
+test('agents: the old English ids and the names still find the Indonesian built-ins', async t => {
+  const root = tempRoot(t, 'agents-aliases');
+  assert.deepEqual(AGENT_ALIASES, { explorer: 'penjelajah', reviewer: 'peninjau', builder: 'pembangun' });
+  // agents.json written before the rename still switches the right agent off.
+  fs.writeFileSync(path.join(root, 'agents.json'), JSON.stringify({ disabled: ['reviewer'] }));
+  const agents = new Agents(new Store(root));
+  assert.equal(agents.list().find(a => a.id === 'peninjau').enabled, false);
+  assert.throws(() => agents.get('reviewer'), /"peninjau" is switched off/);
+  for (const id of ['explorer', 'Explorer', ' EXPLORER ', 'penjelajah', 'Penjelajah']) assert.equal(agents.get(id).id, 'penjelajah', id);
+  assert.equal(agents.get('builder').name, 'Pembangun');
+  assert.equal(agents.read('builder').id, 'pembangun');
+  assert.match(agents.read('explorer').content, /name: Penjelajah/);
+  // Toggling stores the new id and drops the old one from agents.json.
+  agents.toggle('reviewer', true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'agents.json'), 'utf8')).disabled, []);
+  agents.toggle('builder', false);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'agents.json'), 'utf8')).disabled, ['pembangun']);
+  // The old ids stay reserved: a custom agent cannot take them, and a stray explorer.md never hides the built-in.
+  assert.throws(() => agents.save({ id: 'explorer', content: agentTemplate() }), /Built-in agents cannot be edited/);
+  assert.throws(() => agents.remove('builder'), /switch them off/);
+  assert.equal(agents.save({ content: agentTemplate().replace('Auditor script', 'Explorer') }).id, 'explorer-2');
+  fs.mkdirSync(path.join(root, 'agents'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'agents', 'explorer.md'), agentTemplate().replace('Auditor script', 'Fake explorer'));
+  assert.ok(!agents.list().some(a => a.id === 'explorer'));
+  assert.equal(agents.get('explorer').source, 'built-in');
 });
 
 test('agents panel routes and the /agents command', async t => {
   const root = tempRoot(t, 'agents-routes');
   const bridge = new App(root);
   const list = await route(bridge, '/agents/list', { project, session: 's' });
-  assert.deepEqual(list.agents.map(a => a.id), ['builder', 'explorer', 'reviewer']);
+  assert.deepEqual(list.agents.map(a => a.id), ['pembangun', 'peninjau', 'penjelajah']);
   assert.equal(list.folder, path.join(root, 'agents'));
   assert.match(list.template, /^---\nname:/);
   assert.equal(list.agents[0].body, undefined, 'the list does not carry the instructions');
   const saved = await route(bridge, '/agents/save', { project, session: 's', content: agentTemplate() });
-  assert.equal(saved.agent.id, 'script-auditor');
-  assert.ok(saved.agents.some(a => a.id === 'script-auditor' && a.source === 'custom'));
-  const off = await route(bridge, '/agents/toggle', { project, session: 's', id: 'builder', enabled: false });
-  assert.equal(off.agents.find(a => a.id === 'builder').enabled, false);
-  const read = await route(bridge, '/agents/read', { project, session: 's', id: 'reviewer' });
+  assert.equal(saved.agent.id, 'auditor-script');
+  assert.ok(saved.agents.some(a => a.id === 'auditor-script' && a.source === 'custom'));
+  const off = await route(bridge, '/agents/toggle', { project, session: 's', id: 'pembangun', enabled: false });
+  assert.equal(off.agents.find(a => a.id === 'pembangun').enabled, false);
+  const read = await route(bridge, '/agents/read', { project, session: 's', id: 'peninjau' });
   assert.match(read.content, /roblox-security/); assert.equal(read.editable, false);
-  const removed = await route(bridge, '/agents/remove', { project, session: 's', id: 'script-auditor' });
-  assert.ok(!removed.agents.some(a => a.id === 'script-auditor'));
+  const removed = await route(bridge, '/agents/remove', { project, session: 's', id: 'auditor-script' });
+  assert.ok(!removed.agents.some(a => a.id === 'auditor-script'));
   assert.ok(BUILTIN_COMMANDS.some(c => c.name === 'agents' && c.where === 'panel'));
 });
 
@@ -364,12 +392,13 @@ test('docs tools are offered to the AI tab and to external CLIs, delegate only t
   assert.match(rpc.content[0].text, /reference \(enums\): Material/);
   const { tools } = await bridge.ai.finishToolset('direct', []);
   assert.ok(tools.some(x => x.name === 'delegate'));
-  assert.deepEqual(tools.find(x => x.name === 'delegate').inputSchema.properties.agent.enum, ['builder', 'explorer', 'reviewer']);
+  assert.deepEqual(tools.find(x => x.name === 'delegate').inputSchema.properties.agent.enum, ['pembangun', 'peninjau', 'penjelajah']);
   const plan = await bridge.ai.finishToolset('plan', []);
-  assert.deepEqual(plan.tools.find(x => x.name === 'delegate').inputSchema.properties.agent.enum, ['explorer', 'reviewer'], 'Plan offers read-only sub-agents only');
+  assert.deepEqual(plan.tools.find(x => x.name === 'delegate').inputSchema.properties.agent.enum, ['peninjau', 'penjelajah'], 'Plan offers read-only sub-agents only');
   assert.match(bridge.ai.system(project, 'direct', false), /Sub-agents: for broad reading/);
   assert.match(bridge.ai.system(project, 'direct', false), /Roblox docs: when you are not sure an engine API exists/);
-  for (const id of ['builder', 'explorer', 'reviewer']) bridge.agents.toggle(id, false);
+  assert.match(bridge.ai.system(project, 'plan', false), /Tinjau \(Review\)[\s\S]*"Jalankan rencana" \(Run plan\)|"Jalankan rencana" \(Run plan\)[\s\S]*Tinjau \(Review\)/, 'the AI names the Indonesian panel labels');
+  for (const id of ['pembangun', 'peninjau', 'penjelajah']) bridge.agents.toggle(id, false);
   assert.ok(!(await bridge.ai.finishToolset('direct', [])).tools.some(x => x.name === 'delegate'), 'no delegate tool when every sub-agent is off');
   assert.doesNotMatch(bridge.ai.system(project, 'direct', false), /Sub-agents: for broad reading/);
 });
@@ -380,7 +409,7 @@ test('delegate: a read-only sub-agent works in its own context and only its repo
   const root = tempRoot(t, 'delegate');
   const calls = []; const seen = [];
   const turns = [
-    toolTurn('m1', 'delegate', { agent: 'explorer', task: 'Map every script that handles coins.', context: 'The user calls them "koin".' }),
+    toolTurn('m1', 'delegate', { agent: 'penjelajah', task: 'Map every script that handles coins.', context: 'The user calls them "koin".' }),
     // Sub-agent: reads, then tries a write it does not have, then reports.
     toolTurn('s1', 'roblox_script_read', { target_file: 'ServerScriptService.Coins' }),
     toolTurn('s2', 'roblox_execute_luau', { code: 'workspace:ClearAllChildren()' }),
@@ -395,7 +424,7 @@ test('delegate: a read-only sub-agent works in its own context and only its repo
   assert.deepEqual(calls.map(c => c.name), ['script_read'], 'the write never reached Studio');
   // The child request: own system prompt and messages, read-only tools, no delegate.
   const child = seen[1];
-  assert.match(child.messages[0].content, /You are "Explorer", a sub-agent/);
+  assert.match(child.messages[0].content, /You are "Penjelajah", a sub-agent/);
   assert.match(child.messages[0].content, /You are read-only/);
   assert.equal(child.messages[1].content, 'Map every script that handles coins.\n\nContext from the main assistant:\nThe user calls them "koin".');
   assert.ok(!child.messages.some(m => m.content === 'Where are coins handled?'), 'the sub-agent never sees the chat');
@@ -406,12 +435,12 @@ test('delegate: a read-only sub-agent works in its own context and only its repo
   const tools = chat.messages.filter(m => m.role === 'tool');
   assert.equal(tools.length, 1);
   assert.equal(tools[0].name, 'delegate');
-  assert.match(tools[0].content, /^Report from the Explorer sub-agent \(2 tool calls\):\n\nCoins: ServerScriptService\/Coins:12/);
-  assert.match(tools[0].summary, /^explorer: Map every script/);
+  assert.match(tools[0].content, /^Report from the Penjelajah sub-agent \(2 tool calls\):\n\nCoins: ServerScriptService\/Coins:12/);
+  assert.match(tools[0].summary, /^penjelajah: Map every script/);
   // Its tool calls are shown in the chat, marked with the sub-agent.
-  const childEvents = run.events.filter(e => e.kind === 'tool' && e.agent === 'Explorer');
+  const childEvents = run.events.filter(e => e.kind === 'tool' && e.agent === 'Penjelajah');
   assert.ok(childEvents.some(e => e.name === 'roblox_script_read' && e.status === 'done'));
-  assert.ok(childEvents.some(e => e.name === 'roblox_execute_luau' && e.status === 'error' && /not available to the Explorer sub-agent/.test(e.error)));
+  assert.ok(childEvents.some(e => e.name === 'roblox_execute_luau' && e.status === 'error' && /not available to the Penjelajah sub-agent/.test(e.error)));
   // Usage of the sub-agent's requests counts toward the answer (5 requests, none report usage here: no crash).
   assert.equal(seen.length, 5);
   assert.equal(seen[4].messages.at(-1).role, 'tool');
@@ -421,33 +450,33 @@ test('delegate: a write sub-agent follows the mode, permissions and headless rul
   const root = tempRoot(t, 'delegate-write');
   const calls = []; const seen = [];
   const turns = [
-    toolTurn('m1', 'delegate', { agent: 'builder', task: 'Build a bridge.' }),
+    toolTurn('m1', 'delegate', { agent: 'pembangun', task: 'Build a bridge.' }),
     toolTurn('s1', 'roblox_execute_luau', { code: 'Instance.new("Part").Parent = workspace' }),
     textTurn('Built Model "Bridge".'),
     textTurn('Done.'),
   ];
   const bridge = bridgeWith(root, turns, calls, seen);
   bridge.connect(project, 'studio', 'Place');
-  // Direct mode: the builder's change runs.
+  // Direct mode: the Pembangun's change runs.
   let run = newRun('r1'); let chat = { id: 'chat', messages: [{ role: 'user', content: 'Build a bridge' }] };
   await bridge.ai.loop(run, chat, findProvider('9router'), 'model');
   assert.deepEqual(calls.map(c => c.name), ['execute_luau']);
-  assert.match(seen[1].messages[0].content, /You are "Builder"[\s\S]*applied immediately and recorded for Studio Undo/);
+  assert.match(seen[1].messages[0].content, /You are "Pembangun"[\s\S]*applied immediately and recorded for Studio Undo/);
   assert.ok(toolNames(seen[1]).includes('roblox_execute_luau'));
   // A place Deny rule applies inside the sub-agent too.
   bridge.permissions.save(project, { roblox_execute_luau: 'deny' });
-  turns.push(toolTurn('m2', 'delegate', { agent: 'builder', task: 'Build again.' }), toolTurn('s2', 'roblox_execute_luau', { code: 'print(1)' }), textTurn('Denied, nothing built.'), textTurn('Not built.'));
+  turns.push(toolTurn('m2', 'delegate', { agent: 'pembangun', task: 'Build again.' }), toolTurn('s2', 'roblox_execute_luau', { code: 'print(1)' }), textTurn('Denied, nothing built.'), textTurn('Not built.'));
   run = newRun('r2'); chat = { id: 'chat2', messages: [{ role: 'user', content: 'Again' }] };
   await bridge.ai.loop(run, chat, findProvider('9router'), 'model');
   assert.equal(calls.length, 1);
-  assert.ok(run.events.some(e => e.kind === 'tool' && e.agent === 'Builder' && e.status === 'error' && /set to Deny/.test(e.error)));
+  assert.ok(run.events.some(e => e.kind === 'tool' && e.agent === 'Pembangun' && e.status === 'error' && /set to Deny/.test(e.error)));
   bridge.permissions.save(project, {});
-  // pronesia ask (headless): the sub-agent's write is refused without --allow.
+  // pronesia ask (headless): the sub-agent's write is refused without --allow. The old English id still reaches the Pembangun.
   turns.push(toolTurn('m3', 'delegate', { agent: 'builder', task: 'Build headless.' }), toolTurn('s3', 'roblox_execute_luau', { code: 'print(2)' }), textTurn('Refused.'), textTurn('Refused.'));
   run = { ...newRun('r3'), headless: { allow: new Set(), allowWrites: false } }; chat = { id: 'chat3', messages: [{ role: 'user', content: 'x' }] };
   await bridge.ai.loop(run, chat, findProvider('9router'), 'model');
   assert.equal(calls.length, 1);
-  assert.ok(run.events.some(e => e.agent === 'Builder' && /pronesia ask/.test(e.error || '')));
+  assert.ok(run.events.some(e => e.agent === 'Pembangun' && /pronesia ask/.test(e.error || '')));
   // Step limit: a custom agent with 1 step is told to report, and gets no tools on that last request.
   bridge.agents.save({ content: '---\nname: Quick\ndescription: One look only.\naccess: read\nsteps: 1\n---\nLook once and report what you saw.' });
   const before = seen.length;
@@ -459,8 +488,8 @@ test('delegate: a write sub-agent follows the mode, permissions and headless rul
   assert.match(last.messages.at(-1).content, /Step limit reached/);
   assert.match(chat.messages.find(m => m.name === 'delegate').content, /\(1 tool call, stopped at its step limit\):\n\nSaw the tree\./);
   // Unknown or switched-off sub-agents and an empty task are tool errors the model can recover from.
-  bridge.agents.toggle('reviewer', false);
-  turns.push(toolTurn('m5', 'delegate', { agent: 'reviewer', task: 'Review.' }), toolTurn('m6', 'delegate', { agent: 'explorer', task: '  ' }), textTurn('ok'));
+  bridge.agents.toggle('peninjau', false);
+  turns.push(toolTurn('m5', 'delegate', { agent: 'peninjau', task: 'Review.' }), toolTurn('m6', 'delegate', { agent: 'penjelajah', task: '  ' }), textTurn('ok'));
   run = newRun('r5'); chat = { id: 'chat5', messages: [{ role: 'user', content: 'x' }] };
   await bridge.ai.loop(run, chat, findProvider('9router'), 'model');
   const errors = chat.messages.filter(m => m.role === 'tool').map(m => m.content);
@@ -471,24 +500,24 @@ test('delegate: a write sub-agent follows the mode, permissions and headless rul
 test('delegate in Review and Plan mode', async t => {
   const root = tempRoot(t, 'delegate-modes');
   const calls = []; const seen = [];
-  const turns = [toolTurn('m1', 'delegate', { agent: 'builder', task: 'Edit the script.' }), textTurn('Proposed.'), textTurn('Done.')];
+  const turns = [toolTurn('m1', 'delegate', { agent: 'pembangun', task: 'Edit the script.' }), textTurn('Proposed.'), textTurn('Done.')];
   const bridge = bridgeWith(root, turns, calls, seen);
   bridge.connect(project, 'studio', 'Place');
   let run = { ...newRun('r1'), forceMode: 'review' };
   await bridge.ai.loop(run, { id: 'c1', messages: [{ role: 'user', content: 'x' }] }, findProvider('9router'), 'model');
   assert.match(seen[1].messages[0].content, /Review mode: propose_change proposals wait for the user in the Changes tab/);
   // Plan: delegate is offered, but a write sub-agent is refused even if the model names it.
-  turns.push(toolTurn('m2', 'delegate', { agent: 'builder', task: 'Build.' }), textTurn('ok'));
+  turns.push(toolTurn('m2', 'delegate', { agent: 'pembangun', task: 'Build.' }), textTurn('ok'));
   run = { ...newRun('r2'), forceMode: 'plan' };
   const chat = { id: 'c2', messages: [{ role: 'user', content: 'x' }] };
   await bridge.ai.loop(run, chat, findProvider('9router'), 'model');
-  assert.match(chat.messages.find(m => m.role === 'tool').content, /Plan mode is read-only: the Builder sub-agent can change the place/);
+  assert.match(chat.messages.find(m => m.role === 'tool').content, /Plan mode is read-only: the Pembangun sub-agent can change the place/);
 });
 
 test('delegate: a sub-agent step that needs approval asks in the chat with the sub-agent named', async t => {
   const root = tempRoot(t, 'delegate-approval');
   const calls = [];
-  const turns = [toolTurn('m1', 'delegate', { agent: 'builder', task: 'Build.' }), toolTurn('s1', 'roblox_execute_luau', { code: 'print(1)' }), textTurn('Declined, nothing built.'), textTurn('ok')];
+  const turns = [toolTurn('m1', 'delegate', { agent: 'pembangun', task: 'Build.' }), toolTurn('s1', 'roblox_execute_luau', { code: 'print(1)' }), textTurn('Declined, nothing built.'), textTurn('ok')];
   const bridge = bridgeWith(root, turns, calls);
   bridge.connect(project, 'studio', 'Place');
   const run = { ...newRun('r1'), forceMode: 'review' };
@@ -497,10 +526,10 @@ test('delegate: a sub-agent step that needs approval asks in the chat with the s
   for (let i = 0; i < 200 && !run.approval; i++) await new Promise(resolve => setTimeout(resolve, 10));
   assert.ok(run.approval, 'the step waits for approval');
   const asked = run.events.find(e => e.kind === 'approval' && e.state === 'pending');
-  assert.equal(asked.agent, 'Builder'); assert.equal(asked.name, 'roblox_execute_luau');
+  assert.equal(asked.agent, 'Pembangun'); assert.equal(asked.name, 'roblox_execute_luau');
   run.approval.resolve('deny');
   await answering;
   assert.equal(calls.length, 0);
-  assert.ok(run.events.some(e => e.kind === 'tool' && e.agent === 'Builder' && /declined/.test(e.error || '')));
+  assert.ok(run.events.some(e => e.kind === 'tool' && e.agent === 'Pembangun' && /declined/.test(e.error || '')));
   assert.match(chat.messages.find(m => m.name === 'delegate').content, /Declined, nothing built\./);
 });
