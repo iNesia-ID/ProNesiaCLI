@@ -17,7 +17,7 @@ import { BUILD_RULES, withBuildKit } from './buildkit.mjs';
 import { projectMemory } from './memory.mjs';
 import { AGENT_WORKFLOW, agentMemory } from './agent-context.mjs';
 
-const MAX_STEPS = 30;
+const DEFAULT_MAX_STEPS = 60;
 export const DEFAULT_PROMPTS = [
   { label: 'Cari & perbaiki bug', text: 'Cari bug di {script} lalu perbaiki.' },
   { label: 'Rapikan script', text: 'Rapikan dan sederhanakan {script} tanpa mengubah perilakunya.' },
@@ -41,6 +41,8 @@ export class AI {
   constructor(app, options = {}) {
     this.app = app; this.runs = new Map(); this.fetch = options.fetch || fetch;
     this.studio = options.studio || new RobloxMCP();
+    const maxSteps = Number(process.env.PRONESIA_AI_MAX_STEPS);
+    this.maxSteps = Number.isSafeInteger(maxSteps) && maxSteps > 0 ? maxSteps : DEFAULT_MAX_STEPS;
   }
   // 'direct' = the AI builds/edits right away (Studio Undo reverts); 'review' = edits wait in the Changes tab.
   mode() { return this.config().defaults?.mode === 'review' ? 'review' : 'direct'; }
@@ -243,7 +245,7 @@ export class AI {
     try {
       const { tools, studioTools, mcpServers = [] } = await this.toolset(mode);
       const system = this.system(run.project, mode, studioTools, mcpServers);
-      for (let step = 0; step < MAX_STEPS; step++) {
+      for (let step = 0; step < this.maxSteps; step++) {
         const effort = this.effort(); const output = this.output();
         // Live status for the panel's activity line: waiting for the model, then "planning" while it reasons.
         let reasoning = false;
@@ -304,7 +306,7 @@ export class AI {
           if (tasks) this.emit(run, { kind: 'tasks', tasks });
         }
         this.store(run.project, chat);
-        if (step === MAX_STEPS - 1) this.emit(run, { kind: 'notice', text: `Stopped after ${MAX_STEPS} tool steps. Send "continue" to keep going.` });
+        if (step === this.maxSteps - 1) this.emit(run, { kind: 'notice', text: `Stopped after ${this.maxSteps} tool steps. Send "continue" to keep going.` });
       }
       run.status = 'completed';
       // Token use of the whole answer (all tool steps), kept on the last reply so reopened chats show it too.

@@ -69,16 +69,30 @@ export class RobloxMCP {
   // Text plus any images (e.g. screen_capture) from an MCP tool result.
   async callRich(name, args) {
     await this.start();
-    const result = await this.rpc('tools/call', { name, arguments: args || {} });
-    const images = []; const parts = [];
-    for (const c of result?.content || []) {
-      if (c.type === 'text') parts.push(c.text);
-      else if (c.type === 'image' && typeof c.data === 'string') { images.push({ mimeType: c.mimeType || 'image/png', data: c.data }); parts.push('[screenshot attached]'); }
-      else parts.push(`[${c.type}]`);
+    if (name === 'script_read' && args?.should_read_entire_file === undefined &&
+        (args?.start_line_one_indexed !== undefined || args?.end_line_one_indexed_inclusive !== undefined)) {
+      args = { ...args, should_read_entire_file: false };
     }
-    const text = parts.join('\n') || JSON.stringify(result?.structuredContent ?? '');
-    if (result?.isError) throw new Error(explainStudioError(text || 'Roblox Studio tool failed'));
-    return { text, images };
+    const images = [];
+    try {
+      const result = await this.rpc('tools/call', { name, arguments: args || {} });
+      const parts = [];
+      for (const c of result?.content || []) {
+        if (c.type === 'text') parts.push(c.text);
+        else if (c.type === 'image' && typeof c.data === 'string') { images.push({ mimeType: c.mimeType || 'image/png', data: c.data }); parts.push('[screenshot attached]'); }
+        else parts.push(`[${c.type}]`);
+      }
+      const text = parts.join('\n') || JSON.stringify(result?.structuredContent ?? '');
+      if (result?.isError) throw new Error(explainStudioError(text || 'Roblox Studio tool failed'));
+      return { text, images };
+    } catch (error) {
+      const limit = name === 'subagent' && /(?:^|:\d+:)\s*Subagent encountered an error:\s*token_limit(?:\s+Partial result:\s*([\s\S]*))?\s*$/i.exec(error.message);
+      if (!limit) throw error;
+      const next = 'Continue the remaining work with smaller, focused requests or use direct Studio tools. Do not repeat the same delegation.';
+      const partial = limit[1]?.trim();
+      if (!partial) throw new Error(`Roblox subagent reached its token limit without returning a partial result. ${next}`);
+      return { text: `Roblox subagent reached its token limit. The result below is incomplete. ${next}\n\nPartial result:\n${partial}`, images };
+    }
   }
   async call(name, args) { return (await this.callRich(name, args)).text; }
   // Studio instance whose name matches this project (place id or place name); falls back to the only/first one.
