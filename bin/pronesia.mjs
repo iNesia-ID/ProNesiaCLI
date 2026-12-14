@@ -16,7 +16,7 @@ const help = `ProNesiaCLI ${version}
   pronesia ask "<task>" [--place <name>] [--json] [--allow <tool,...>] [--allow-writes]
                [--mode direct|review|plan] [--provider <id>] [--model <name>]
   pronesia places         list the places connected in Roblox Studio
-  pronesia --version
+  pronesia --version     version and build id (the build id changes with every update)
 
 ask uses the built-in AI agent of the AI tab, without the panel. Studio must be open with the place connected.
 Tools that change the place are refused unless allowed with --allow run_luau,propose_change or --allow-writes.
@@ -30,7 +30,11 @@ function fail(message) { console.error(message); process.exit(1); }
 if (['help', '--help', '-h'].includes(command)) {
   console.log(help);
 } else if (['--version', '-v'].includes(command)) {
-  console.log(version);
+  // The build id changes with every change to the program, also when the version number stays the same.
+  const { buildId } = await import('../bridge/build.mjs');
+  let build = 'unknown';
+  try { build = buildId(root); } catch { /* incomplete package */ }
+  console.log(`${version} (build ${build})`);
 } else if (command === 'ask' || command === 'places') {
   const { runAsk, runPlaces } = await import('./ask.mjs');
   process.exitCode = await (command === 'ask' ? runAsk(args) : runPlaces(args));

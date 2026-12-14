@@ -55,12 +55,14 @@ Pilihan `--ai`: `1` Claude, `2` Codex, `3` Gemini, `4` ketiga CLI npm, `0` lewat
 
 <br />
 
-Jalankan dua perintah yang sama. Pengaturan dan data pribadi tidak ikut terhapus.
+Tutup Roblox Studio, lalu jalankan dua perintah yang sama. Tidak perlu uninstall dulu, dan pengaturan serta data pribadi tidak ikut terhapus.
 
 ```bat
 npm install --global github:iNesia-ID/ProNesiaCLI
 pronesia install
 ```
+
+Nomor versi bisa tetap sama di antara update, jadi pakai id build untuk memastikan kode baru sudah terpasang. `pronesia --version` menampilkan versi dan id build paket yang baru diunduh, misalnya `0.5.12 (build 4d492367d18d)`. `pronesia install` mengganti bridge yang masih berjalan dengan bridge baru, lalu menampilkan id build yang sama di baris `Bridge berjalan`. Setelah itu buka lagi Roblox Studio supaya plugin baru termuat.
 
 </details>
 
@@ -120,7 +122,7 @@ Plugin di Studio bicara ke bridge yang jalan di komputer kamu sendiri. Bridge ha
 | `pronesia uninstall` | Menghapus integrasi dan menanyakan penghapusan data |
 | `pronesia ask "<tugas>"` | Menjalankan tugas AI ke place yang terbuka di Studio tanpa panel. Opsi: `--place`, `--json`, `--allow`, `--allow-writes`, `--mode`, `--provider`, `--model` |
 | `pronesia places` | Menampilkan place Studio yang sedang tersambung ke bridge |
-| `pronesia --version` | Menampilkan versi paket perintah |
+| `pronesia --version` | Menampilkan versi dan id build paket perintah. Id build berubah setiap ada update, juga saat nomor versi tetap |
 
 ## Data dan uninstall
 

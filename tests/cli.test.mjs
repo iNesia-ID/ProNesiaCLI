@@ -15,7 +15,7 @@ test('CLI help and version do not launch installation', () => {
   assert.match(help.stdout, /pronesia install/);
   const version = run('--version');
   assert.equal(version.status, 0);
-  assert.match(version.stdout, /^0\.5\.12\s*$/);
+  assert.match(version.stdout, /^0\.5\.12 \(build [0-9a-f]{12}\)\s*$/);
 });
 
 test('CLI rejects unknown commands and unsafe arguments before dispatch', () => {

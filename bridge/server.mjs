@@ -10,6 +10,7 @@ import { EventEmitter } from 'node:events';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { VERSION } from './version.mjs';
+import { buildId } from './build.mjs';
 export { VERSION };
 import { Skills, shortDescription, BUNDLED_DIR } from './skills.mjs';
 import { SAVE_SKILL_RULE } from './tools.mjs';
@@ -38,6 +39,8 @@ export const LEASE_MS = 45000;
 // Another window may take the project over once the old one stops long-polling this long (Studio closed or plugin reloaded).
 export const TAKEOVER_MS = 15000;
 const SYNC_MAX_WAIT = 9000;
+// Id of the program files this bridge was started from; the installer compares it to tell an old bridge from a new one.
+const BUILD = (() => { try { return buildId(); } catch { return null; } })();
 
 export class App {
   constructor(root, options = {}) {
@@ -701,7 +704,7 @@ export class App {
         check(!req.headers.origin, 'Browser requests are not accepted');
         check(/^127\.0\.0\.1:\d+$/.test(req.headers.host || ''), 'Invalid host');
         const url = new URL(req.url, 'http://127.0.0.1');
-        if (req.method === 'GET' && url.pathname === '/health') { reply(200, { name: 'ProNesiaCLI', version: VERSION, data: this.store.root }); return; }
+        if (req.method === 'GET' && url.pathname === '/health') { reply(200, { name: 'ProNesiaCLI', version: VERSION, build: BUILD, data: this.store.root }); return; }
         // OAuth redirect from the browser after signing in to a remote MCP server (state-checked, one use).
         if (req.method === 'GET' && url.pathname === '/oauth/callback') {
           let title = 'Signed in'; let detail = '';

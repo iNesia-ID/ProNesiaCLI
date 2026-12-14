@@ -186,7 +186,7 @@ Map yang sudah dipublish memakai Place ID-nya. Map yang belum dipublish mendapat
 <p>Log untuk dilaporkan: <code>%LOCALAPPDATA%\ProNesiaCLI\.pronesia\bridge-error.log</code> dan <code>supervisor.log</code>.</p>
 
 <h2 id="update">9. Update &amp; uninstall</h2>
-<p><strong>Update:</strong> jalankan perintah berikut, lalu restart Studio. Data pengguna tetap tersimpan.</p><pre>npm install --global github:iNesia-ID/ProNesiaCLI
+<p><strong>Update:</strong> tutup Studio, jalankan perintah berikut, lalu buka lagi Studio. Tidak perlu uninstall dulu, dan data pengguna tetap tersimpan. Id build di <code>pronesia --version</code> dan di baris <em>Bridge berjalan</em> menandakan kode baru sudah terpasang, juga saat nomor versi tetap.</p><pre>npm install --global github:iNesia-ID/ProNesiaCLI
 pronesia install</pre>
 <p><strong>Uninstall:</strong> hapus integrasi Studio, lalu paket npm. Penghapusan data pribadi memerlukan konfirmasi.</p><pre>pronesia uninstall
 npm uninstall --global pronesia-cli</pre>
