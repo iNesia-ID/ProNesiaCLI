@@ -34,10 +34,14 @@ test('terminal detects Devin, sets up scoped MCP, and syncs rules and enabled sk
   assert.equal(pronesia.command, process.execPath);
   assert.equal(path.basename(pronesia.args[0]), 'mcp.mjs');
   assert.equal(pronesia.env.PRONESIA_RUN_TOKEN, 'fixture-token');
-  assert.deepEqual(Roblox_Studio, { command: 'studio-test', args: ['--stdio'] });
+  assert.equal(Roblox_Studio.command, process.execPath);
+  assert.equal(path.basename(Roblox_Studio.args[0]), 'robloxmcp-stdio.mjs');
+  assert.deepEqual(Roblox_Studio.args.slice(1), ['studio-test', '--stdio']);
+  assert.deepEqual(JSON.parse(read(cwd, 'pronesia.mcp.json')).mcpServers.Roblox_Studio, Roblox_Studio);
   assert.match(read(cwd, 'start-session.ps1'), /function global:devin/);
   assert.match(read(cwd, 'start-session.cmd'), /doskey devin=/);
   assert.match(read(cwd, 'AGENTS.md'), /check the current place map/);
+  assert.match(read(cwd, 'AGENTS.md'), /For a line range, set should_read_entire_file to false/);
   const skill = '.devin/skills/roblox-luau';
   assert.equal(read(cwd, `${skill}/SKILL.md`), app.skills.content(terminal.project, 'roblox-luau'));
   assert.ok(fs.existsSync(path.join(cwd, skill, 'references/type-system.md')));
