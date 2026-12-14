@@ -90,6 +90,8 @@ Plugin di Studio bicara ke bridge yang jalan di komputer kamu sendiri. Bridge ha
 3. Izinkan koneksi ke `127.0.0.1` saat Studio meminta izin.
 4. Buka tab **Terminal** dan jalankan CLI AI yang kamu pakai. Login pakai akunmu sendiri; tab AI memakai API key milikmu.
 
+**Tab AI:** Setiap jawaban dapat menjalankan hingga 60 putaran tool. Untuk mengubah batas ini, atur variabel lingkungan `PRONESIA_AI_MAX_STEPS` (bilangan bulat positif) sebelum menjalankan bridge. Batas yang lebih tinggi dapat menambah waktu dan pemakaian token. Jika batas tercapai, kirim `continue` untuk melanjutkan.
+
 **Devin CLI:** Pasang versi terbaru (v3000.3 atau lebih baru), lalu buka ulang Studio dan bridge agar PATH terbaru terbaca. Klik **▶ devin** atau ketik `devin` di Terminal, lalu ikuti petunjuk masuk dan izinkan folder sesi jika diminta. Bridge mendaftarkan MCP per sesi, menyiapkan `AGENTS.md`, dan menyalin skill proyek aktif; konfigurasi global Devin tidak diubah. Gunakan `devin --continue` untuk melanjutkan percakapan terakhir di place itu. Jika Devin tidak terdeteksi, isi path `devin.exe` di **Settings** dan mulai ulang Terminal.
 
 | Perintah | Fungsi |
