@@ -78,12 +78,12 @@ Studio perlu dibuka ulang hanya kalau plugin ikut berubah, dan `pronesia install
 
 ```mermaid
 flowchart LR
-    A["Roblox Studio<br/>plugin ProNesiaCLI"] <-->|"HTTP lokal"| B["Bridge<br/>127.0.0.1:38471"]
+    A["Roblox Studio<br/>plugin ProNesiaCLI"] <-->|"HTTP lokal"| B["Bridge<br/>localhost:38471"]
     B <--> C["CLI AI<br/>Claude, Codex, Gemini, Devin"]
     B <--> D["Data lokal<br/>memori, chat, skill"]
 ```
 
-Plugin di Studio bicara ke bridge yang jalan di komputer kamu sendiri. Bridge hanya mendengarkan `127.0.0.1`, jadi tidak ada server pihak ketiga di antaranya.
+Plugin di Studio bicara ke bridge yang jalan di komputer kamu sendiri. Bridge hanya mendengarkan alamat lokal PC ini (`localhost`), jadi tidak ada server pihak ketiga di antaranya.
 
 <a id="pemakaian"></a>
 
@@ -91,7 +91,7 @@ Plugin di Studio bicara ke bridge yang jalan di komputer kamu sendiri. Bridge ha
 
 1. Buka ulang Roblox Studio setelah instalasi.
 2. Buka place, lalu pilih **Plugins → ProNesiaCLI**.
-3. Izinkan koneksi ke `127.0.0.1` saat Studio meminta izin.
+3. Izinkan koneksi ke `localhost` saat Studio meminta izin.
 4. Buka tab **Terminal** dan jalankan CLI AI yang kamu pakai. Login pakai akunmu sendiri; tab AI memakai API key milikmu.
 
 **Tab AI:** Setiap jawaban dapat menjalankan hingga 60 putaran tool. Untuk mengubah batas ini, atur variabel lingkungan `PRONESIA_AI_MAX_STEPS` (bilangan bulat positif) sebelum menjalankan bridge. Batas yang lebih tinggi dapat menambah waktu dan pemakaian token. Jika batas tercapai, kirim `continue` untuk melanjutkan.

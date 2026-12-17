@@ -96,7 +96,7 @@ Program terpasang di <code>%LOCALAPPDATA%\ProNesiaCLI</code>, menyala otomatis s
 
 <h2 id="pertama">2. Pertama kali di Studio</h2>
 <ol class="steps">
-  <li><b>Izinkan koneksi lokal</b>Studio mungkin bertanya apakah ProNesiaCLI boleh menghubungi <code>127.0.0.1</code>. Klik <strong>Allow</strong>. Ini hanya koneksi ke PC kamu sendiri.</li>
+  <li><b>Izinkan koneksi lokal</b>Studio mungkin bertanya apakah ProNesiaCLI boleh menghubungi <code>localhost</code>. Klik <strong>Allow</strong>. Ini hanya koneksi ke PC kamu sendiri.</li>
   <li><b>Aktifkan MCP bawaan Studio (sangat disarankan)</b>Di Studio: <strong>Assistant → … → Manage MCP Servers → Enable Studio as MCP server</strong>. Dengan ini AI bisa langsung membuat model, mesh, memasukkan aset, menjalankan playtest, dan lainnya.</li>
   <li><b>Atur posisi panel</b>Seret judul panel <em>ProNesiaCLI</em> ke samping Explorer atau Output supaya jadi tab. Panel bisa dibuat kecil; tampilannya menyesuaikan.</li>
 </ol>
@@ -195,7 +195,7 @@ npm uninstall --global pronesia-cli</pre>
 <div class="note warn"><strong>Jangan bagikan folder <code>.pronesia</code>.</strong>
 Isinya token koneksi, API key, chat, dan memori project kamu. Kalau mau membagikan ProNesiaCLI ke teman, bagikan <a href="https://github.com/iNesia-ID/ProNesiaCLI#instalasi">tautan instalasi</a>.</div>
 <ul>
-  <li>Bridge hanya menerima koneksi dari PC kamu sendiri (<code>127.0.0.1</code>) dan menolak permintaan dari browser.</li>
+  <li>Bridge hanya menerima koneksi dari PC kamu sendiri (<code>localhost</code>) dan menolak permintaan dari browser.</li>
   <li>API key hanya disimpan di PC kamu dan tidak pernah dikirim ke Studio; di panel hanya terlihat 4 karakter terakhir.</li>
   <li>Saat merekam layar, hindari membuka tab <strong>Settings</strong> (menampilkan token koneksi).</li>
   <li>CLI dan AI dapat menjalankan perintah dan mengubah place kamu. Gunakan mode <strong>Review</strong> kalau ingin memeriksa dulu setiap perubahan.</li>

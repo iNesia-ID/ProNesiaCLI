@@ -318,7 +318,7 @@ elseif ($studioRunning) {
     Write-Host ("      Supaya update berikutnya tanpa buka ulang: File > Studio Settings, cari 'reload', nyalakan 'Reload plugin on file changes'.") -ForegroundColor Gray
 }
 else { Write-Host ("   $n. Buka Roblox Studio dan buka place/map kamu.") -ForegroundColor White; $n++ }
-Write-Host ("   $n. Klik tab Plugins > ProNesiaCLI. Kalau Studio minta izin koneksi ke 127.0.0.1, klik Allow.") -ForegroundColor White; $n++
+Write-Host ("   $n. Klik tab Plugins > ProNesiaCLI. Kalau Studio minta izin koneksi ke localhost, klik Allow.") -ForegroundColor White; $n++
 if (-not $studioMcp) {
     Write-Host ("   $n. (Disarankan) Di Studio: Assistant > ... > Manage MCP Servers > aktifkan 'Enable Studio as MCP server'.") -ForegroundColor White; $n++
 }
