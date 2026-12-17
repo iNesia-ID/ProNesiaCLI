@@ -103,6 +103,52 @@ pub fn load_for_model(store: &Store, project: &str, id: &str) -> Option<Value> {
     Some(json!({ "mimeType": mime_of(&name), "data": base64::engine::general_purpose::STANDARD.encode(bytes) }))
 }
 
+/// Pratinjau RGBA kecil (rata-rata kotak, lebar maks `max_width`, paling besar 1024) sebagai base64, sama dengan
+/// Screens.pixels v1. Dipakai connector untuk mengunggah gambar lampiran ke Roblox (ui_install).
+pub fn pixels(store: &Store, project: &str, id: &str, max_width: Option<f64>) -> R<Value> {
+    let bytes = read(store, project, id)?;
+    let png = bytes.starts_with(&[0x89, 0x50]);
+    let jpeg = bytes.starts_with(&[0xff, 0xd8]);
+    check(png || jpeg, "No preview for this image type (the AI still sees it)")?;
+    let format = if png { image::ImageFormat::Png } else { image::ImageFormat::Jpeg };
+    let decoded = image::load_from_memory_with_format(&bytes, format).map_err(|e| ApiError::bad(format!("Cannot read the image: {e}")))?.to_rgba8();
+    let (source_width, source_height) = (decoded.width() as usize, decoded.height() as usize);
+    let wanted = max_width.filter(|w| w.is_finite() && *w >= 1.0).map(|w| w.floor() as usize).unwrap_or(480);
+    let width = wanted.min(1024).min(source_width).max(1);
+    let (height, data) = box_resize(decoded.as_raw(), source_width, source_height, width);
+    Ok(json!({ "width": width, "height": height, "data": base64::engine::general_purpose::STANDARD.encode(data) }))
+}
+
+fn box_resize(data: &[u8], source_width: usize, source_height: usize, width: usize) -> (usize, Vec<u8>) {
+    let scale = source_width as f64 / width as f64;
+    let height = ((source_height as f64 / scale).round() as usize).max(1);
+    let mut out = vec![0u8; width * height * 4];
+    for y in 0..height {
+        let y0 = (y as f64 * scale).floor() as usize;
+        let y1 = source_height.min((y0 + 1).max(((y + 1) as f64 * scale).floor() as usize));
+        for x in 0..width {
+            let x0 = (x as f64 * scale).floor() as usize;
+            let x1 = source_width.min((x0 + 1).max(((x + 1) as f64 * scale).floor() as usize));
+            let mut sum = [0u64; 4];
+            let mut n = 0u64;
+            for yy in y0..y1 {
+                for xx in x0..x1 {
+                    let i = (yy * source_width + xx) * 4;
+                    for c in 0..4 {
+                        sum[c] += data[i + c] as u64;
+                    }
+                    n += 1;
+                }
+            }
+            let o = (y * width + x) * 4;
+            for c in 0..4 {
+                out[o + c] = (sum[c] / n.max(1)) as u8;
+            }
+        }
+    }
+    (height, out)
+}
+
 /// Ambil gambar jendela Roblox Studio (bukan seluruh layar) dengan PowerShell. Hanya Windows.
 pub async fn capture_window(root: &std::path::Path, title: &str) -> R<Image> {
     if !cfg!(windows) {
@@ -172,6 +218,29 @@ mod tests {
         assert_eq!(read(&store, "place_1", "abcDEF123").unwrap(), b"\xff\xd8\xff");
         assert_eq!(load_for_model(&store, "place_1", "abcDEF123").unwrap()["mimeType"], "image/jpeg");
         assert_eq!(load_for_model(&store, "place_1", &last).unwrap()["mimeType"], "image/png");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn pixels_box_filter_like_v1() {
+        let root = std::env::temp_dir().join(format!("pn2-pixels-{}", new_id()));
+        let store = Store::open(root.clone()).unwrap();
+        // 4x2: kiri merah, kanan biru (semi transparan).
+        let mut img = image::RgbaImage::new(4, 2);
+        for (x, _, p) in img.enumerate_pixels_mut() {
+            *p = if x < 2 { image::Rgba([255, 0, 0, 255]) } else { image::Rgba([0, 0, 255, 128]) };
+        }
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        save_attached(&store, "place_1", "imgPIXELS1", "image/png", &png).unwrap();
+        let out = pixels(&store, "place_1", "imgPIXELS1", Some(2.0)).unwrap();
+        assert_eq!((out["width"].as_u64(), out["height"].as_u64()), (Some(2), Some(1)));
+        let data = base64::engine::general_purpose::STANDARD.decode(out["data"].as_str().unwrap()).unwrap();
+        assert_eq!(data, vec![255, 0, 0, 255, 0, 0, 255, 128]);
+        // Lebar diminta lebih besar dari gambar: tetap lebar asli.
+        assert_eq!(pixels(&store, "place_1", "imgPIXELS1", Some(900.0)).unwrap()["width"], 4);
+        save_attached(&store, "place_1", "imgGIF0001", "image/gif", b"GIF89a").unwrap();
+        assert!(pixels(&store, "place_1", "imgGIF0001", None).unwrap_err().message.contains("No preview"));
         let _ = std::fs::remove_dir_all(root);
     }
 }

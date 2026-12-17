@@ -118,6 +118,13 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   kalau diatur). Sebelum tool bisa memblokir dengan Luau `return false, "alasan"` atau kode keluar 2; keluaran setelah
   perubahan dibaca AI (misalnya peringatan Selene). Berlaku juga untuk CLI di terminal dan `pronesia2 ask`. Lebih
   dari v1: tombol Uji, urutan bisa diubah, dan hasil terakhir tiap hook tampil di daftar.
+- **GUI dengan RbxUI** (tool `ui_check`, `ui_install`, `ui_pull`, `ui_list`, `ui_examples`, sama dengan v1): AI menulis
+  layar sebagai dokumen rbxui (pohon JSON Instance Roblox asli), dicek terhadap API resmi Roblox dan checklist desain,
+  lalu dipasang di StarterGui dalam satu langkah Undo (GUI lama bernama sama pindah ke `ServerStorage.RbxUI_Backup`)
+  beserta LocalScript `RbxUINative`. `ui_install` perlu izin di tab AI. Gambar lampiran (`attachment:<id>`) diunggah
+  ke Roblox sekali per place lewat connector dan dicatat di `rbxui-assets.json` (dipakai bersama v1). 15 contoh GUI
+  bawaan dari skill roblox-ui-studio. Hasil cek dan kode Luau sama persis dengan v1 (dites dengan keluaran v1); kartu
+  izin menampilkan nama layar dan berapa gambar yang akan diunggah.
 - **Bot Telegram** (Pengaturan > Telegram): perintah dari HP lewat bot sendiri (buat di @BotFather). Tidak membuka
   port; aplikasi yang menghubungi Telegram. Hanya satu chat pribadi yang dipasangkan dengan kode 6 angka dari PC
   (berlaku 10 menit, 5 kali salah) yang bisa memberi perintah. Token dan HP yang sudah dipasangkan di v1 ikut terpakai
@@ -130,8 +137,7 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 
 ## Belum ada di versi ini
 
-Animator UI (Nesia), hub MCP dan konektor (Figma dll.), plugin custom/hosted,
-tool `ui_*` (rbxui, termasuk `upload_image` untuk gambar lampiran), pencarian dokumentasi Roblox,
+Animator UI (Nesia), hub MCP dan konektor (Figma dll.), plugin custom/hosted, pencarian dokumentasi Roblox,
 pasang skill dari GitHub, konfigurasi MCP untuk Devin,
 pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.
 

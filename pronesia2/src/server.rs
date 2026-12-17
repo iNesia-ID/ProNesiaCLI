@@ -239,9 +239,10 @@ async fn logs_push(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value
     Ok(AxJson(app.hub.push_logs(&project, &body["entries"])?))
 }
 
-async fn screens_pixels(State(app): S, headers: HeaderMap) -> R<AxJson<Value>> {
+async fn screens_pixels(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
     connector_auth(&app, &headers)?;
-    Err(ApiError::bad("Image upload from attachments is not available in ProNesia CLI 2 yet."))
+    let project = project_of(&body)?;
+    Ok(AxJson(crate::screens::pixels(&app.store, &project, body["id"].as_str().unwrap_or(""), body["width"].as_f64())?))
 }
 
 // ---------- pronesia2 ask / places (token koneksi, rute sama dengan bridge v1) ----------
@@ -323,7 +324,7 @@ async fn rpc(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> 
                 Ok(mut value) => {
                     let images = tools::take_images(&mut value);
                     let value = if images.is_empty() { value } else { value["result"].clone() };
-                    let mut content = vec![json!({ "type": "text", "text": tools::result_text(&value) + &hook_text })];
+                    let mut content = vec![json!({ "type": "text", "text": tools::result_text_limit(&value, tools::result_limit(&name)) + &hook_text })];
                     content.extend(images.into_iter().map(|i| json!({ "type": "image", "mimeType": i.mime, "data": i.data })));
                     json!({ "content": content })
                 }

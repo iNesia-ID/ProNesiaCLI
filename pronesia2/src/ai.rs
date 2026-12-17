@@ -170,6 +170,7 @@ fn system_prompt(ctx: &ToolCtx) -> String {
          - Before project work, call get_context (section \"work\") and check the live map with project_tree. Never guess paths: search_scripts or project_tree first.\n\
          - Read a script with read_script before changing it, and pass its full original source as expectedSource.\n\
          - Use propose_change for script/instance/document edits; use run_luau only for builds or inspections the user asked for.\n\
+         - GUI work (ScreenGui, HUD, shop, inventory, menu, popup, loading screen, buttons, any interface): use the RbxUI pipeline, never hand-written Instance.new UI code. read_skill(\"roblox-ui-studio\") once per chat; write the whole screen as one rbxui document; ui_check it; ui_install it (needs the user's approval). Existing GUI: ui_pull first, edit that JSON, install again. ui_examples has complete templates: start from the full JSON and adapt names, texts, colours and content instead of writing a thinner version. A finished screen looks like a hit game, never a bare box: styled header, real content (cards with icon, name, price and a button), the player's currency, depth (UICorner, UIStroke, UIGradient) in one palette and one FontFace. Then screenshot the viewport (StarterGui shows in edit mode), compare with the request and the checklist, fix and install again (2-4 rounds is normal). Images: rbxassetid://… or attachment:<id> of an image the user attached (uploaded to Roblox for them); text stays in TextLabels.\n\
          - You CAN test and look: playtest (start, stop, or test = play a few seconds, read the Output, stop), studio_output for prints/warnings/errors, studio_screenshot to see the viewport. After changing scripts, verify with playtest action \"test\" and fix errors your change caused (at most 2 rounds). Take a screenshot when the user asks you to look or after visual builds.\n\
          - For a flowchart or diagram (game loop, player journey, UI/screen flow, state machine, client-server sequence, architecture) call draw_flow: it draws on the Flow tab. Read a board with read_flow before changing it with mode \"merge\". Never draw diagrams as text.\n\
          - For jobs with 3+ stages, keep update_tasks current. Load a matching skill with read_skill before specialised work.\n\
@@ -490,6 +491,19 @@ async fn ask_approval(app: &Arc<App>, run: &Arc<Run>, name: &str, args: &Value, 
     app.ai.approvals.lock().unwrap().insert(id.clone(), (run.id.clone(), tx));
     let preview = match name {
         "run_luau" => clip(args["code"].as_str().unwrap_or(""), 4000),
+        // Kartu izin GUI: nama layar dulu, lalu dokumennya (rapi) supaya pengguna tahu apa yang dipasang.
+        "ui_install" => match crate::rbxui::parse_doc(&args["rbxui"]) {
+            Ok((doc, _)) => {
+                let names: Vec<&str> = doc["screens"].as_array().map(|s| s.iter().filter_map(|g| g["Name"].as_str()).collect()).unwrap_or_default();
+                let images = crate::rbxui::image_refs(&doc).len();
+                let mut head = format!("ScreenGui di StarterGui: {}", names.join(", "));
+                if images > 0 {
+                    head.push_str(&format!("\n{images} gambar lampiran akan diunggah ke Roblox atas nama akun Studio."));
+                }
+                clip(&format!("{head}\n\n{}", serde_json::to_string_pretty(&doc).unwrap_or_default()), 4000)
+            }
+            Err(e) => clip(&format!("{}\n\n{}", e.message, args["rbxui"].as_str().map(String::from).unwrap_or_else(|| args["rbxui"].to_string())), 4000),
+        },
         _ => clip(&serde_json::to_string_pretty(args).unwrap_or_default(), 4000),
     };
     let mut event = json!({ "kind": "approval", "id": id, "tool": name, "preview": preview });
@@ -747,7 +761,7 @@ async fn execute_call(
                 }
             }
             let value = if images.is_empty() { value } else { value["result"].clone() };
-            (true, tools::result_text(&value))
+            (true, tools::result_text_limit(&value, tools::result_limit(&name)))
         }
         Err(error) => (false, format!("Error: {}", error.message)),
     };

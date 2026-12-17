@@ -49,6 +49,19 @@ fn split_body(content: &str) -> String {
     content.to_string()
 }
 
+/// Berkas teks yang dibundel (path relatif terhadap folder skills/ repo).
+pub fn bundled_text(path: &str) -> Option<&'static str> {
+    BUNDLED.get_file(path).and_then(|f| f.contents_utf8())
+}
+
+/// Nama berkas di satu folder bundel, urut.
+pub fn bundled_names(dir: &str) -> Vec<String> {
+    let mut names: Vec<String> =
+        BUNDLED.get_dir(dir).map(|d| d.files().filter_map(|f| f.path().file_name()?.to_str().map(String::from)).collect()).unwrap_or_default();
+    names.sort();
+    names
+}
+
 pub fn bundled() -> Vec<Value> {
     let mut rows = Vec::new();
     for dir in BUNDLED.dirs() {

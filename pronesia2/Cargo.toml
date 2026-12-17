@@ -27,6 +27,8 @@ vt100 = "0.15"
 bytes = "1"
 base64 = "0.22"
 sha2 = "0.10"
+# Gambar lampiran untuk ui_install (diunggah ke Roblox lewat connector): hanya PNG dan JPEG, seperti v1.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 
 [target.'cfg(windows)'.dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "native-tls"] }
