@@ -325,7 +325,8 @@ $("chat-new").addEventListener("click", guard(async () => { const c = await api(
 const TOOL_NAMES = { get_context: "Baca konteks", project_tree: "Lihat struktur", search_scripts: "Cari script", read_script: "Baca script", get_selection: "Lihat seleksi",
   list_docs: "Daftar dokumen", read_doc: "Baca dokumen", read_skill: "Baca skill", read_skill_file: "Baca berkas skill", save_skill: "Simpan skill", propose_change: "Usulkan perubahan",
   change_status: "Cek status perubahan", update_tasks: "Perbarui tugas", run_luau: "Jalankan Luau", anim_rig: "Baca rig", anim_build: "Bangun animasi", studio_output: "Baca Output",
-  save_checkpoint: "Simpan checkpoint", remember_work: "Catat pekerjaan", playtest: "Playtest", studio_screenshot: "Screenshot Studio", delegate: "Sub-agen" };
+  save_checkpoint: "Simpan checkpoint", remember_work: "Catat pekerjaan", playtest: "Playtest", studio_screenshot: "Screenshot Studio", delegate: "Sub-agen",
+  ui_install: "Pasang GUI", ui_check: "Cek GUI", ui_pull: "Baca GUI", ui_list: "Daftar GUI", ui_examples: "Contoh GUI", read_attachment: "Baca lampiran" };
 
 async function loadChat() {
   const log = $("ai-log"); log.textContent = ""; $("ai-tasks").classList.add("hidden");
@@ -447,7 +448,9 @@ function undoRow(id, summary, undone) {
 
 function approvalCard(ev) {
   const who = ev.agent ? "Sub-agen " + ev.agent : "AI";
-  const what = ev.tool === "run_luau" ? who + " ingin menjalankan kode Luau di Studio:" : who + " ingin menjalankan " + (TOOL_NAMES[ev.tool] || ev.tool) + ":";
+  const what = ev.tool === "run_luau" ? who + " ingin menjalankan kode Luau di Studio:"
+    : ev.tool === "ui_install" ? who + " ingin memasang GUI di Studio (bisa dibatalkan dengan Ctrl+Z):"
+    : who + " ingin menjalankan " + (TOOL_NAMES[ev.tool] || ev.tool) + ":";
   const answer = (decision) => guard(async () => { await api("/api/ai/approve", { id: ev.id, decision }); });
   return el("div", { class: "approval", id: "ap-" + ev.id }, el("b", {}, what), el("pre", {}, ev.preview),
     el("div", { class: "row" }, el("button", { class: "primary", onclick: answer("once") }, "Izinkan sekali"),

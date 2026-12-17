@@ -3,6 +3,7 @@
 use crate::app::App;
 use crate::changes::{normalize_path, validate};
 use crate::flow;
+use crate::rbxui;
 use crate::skills;
 use crate::studio_mcp::{self, Image};
 use crate::util::*;
@@ -30,9 +31,10 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
 }
 
 /// Tool yang mengubah sesuatu; diblokir di mode plan.
-pub const CHANGING: &[&str] = &["propose_change", "run_luau", "anim_build", "save_skill", "save_checkpoint", "remember_work", "playtest", "draw_flow"];
+pub const CHANGING: &[&str] =
+    &["propose_change", "run_luau", "ui_install", "anim_build", "save_skill", "save_checkpoint", "remember_work", "playtest", "draw_flow"];
 /// Tool yang perlu persetujuan pengguna di tab AI (kecuali sudah diizinkan untuk chat ini).
-pub const NEEDS_APPROVAL: &[&str] = &["run_luau", "anim_build"];
+pub const NEEDS_APPROVAL: &[&str] = &["run_luau", "ui_install", "anim_build"];
 
 pub fn definitions() -> Vec<Value> {
     vec![
@@ -59,6 +61,16 @@ pub fn definitions() -> Vec<Value> {
         draw_flow_definition(),
         tool("read_flow", "List flow boards, or read one board (nodes and links) before editing it with draw_flow mode \"merge\".", json!({ "board": s("Board name or id; omit to list boards") }), &[]),
         tool("run_luau", "Run Luau in the Studio edit DataModel to build or inspect things (one Undo step). print() output is returned. Needs the user's approval.", json!({ "code": s("Luau code") }), &["code"]),
+        // GUI (pipeline RbxUI Studio): layar ditulis sebagai dokumen rbxui, pohon JSON Instance Roblox asli. Sama dengan v1.
+        tool("ui_install", "Build a GUI in Studio from an rbxui document (format in read_skill(\"roblox-ui-studio\")): checks it against the Roblox API, uploads attached images, creates the ScreenGuis in StarterGui (old ones of the same name go to ServerStorage.RbxUI_Backup) and installs the RbxUINative LocalScript (auto-scale, open/close interactions, button effects). One Undo step. Image values: rbxassetid://… or attachment:<id> of an image the user attached (uploaded to Roblox automatically). After it, take a screenshot and compare with the request and the checklist. Needs the user's approval.",
+            json!({ "rbxui": s("The rbxui document as valid JSON text (double quotes, commas between items): {\"format\":\"rbxui\",\"version\":1,\"name\":…,\"screens\":[ScreenGui…]} (a bare ScreenGui also works)") }), &["rbxui"]),
+        tool("ui_check", "Check an rbxui document without installing it: official Roblox API (classes, properties, enum values, value types), duplicate names, and checklist rules (AnchorPoint, Scale vs Offset at the top level, text size, touch targets).",
+            json!({ "rbxui": s("The rbxui document as JSON text") }), &["rbxui"]),
+        tool("ui_pull", "Read existing ScreenGuis from StarterGui as one rbxui document — do this before redesigning or editing a GUI, change the JSON, then ui_install it. names omitted = the ScreenGui selected in Studio.",
+            json!({ "names": { "type": "array", "items": s("ScreenGui name in StarterGui") } }), &[]),
+        tool("ui_list", "List the ScreenGuis in StarterGui (instance count, whether they were made with rbxui).", json!({}), &[]),
+        tool("ui_examples", "Complete, validated example GUIs in rbxui format (shop, inventory, HUDs, daily reward, settings, loading screen, rebirth popup, codes, summon banner, crafting bench, collection index…). Omit id to list them; pass id to get one as a template to adapt (their design notes are in the roblox-ui-studio skill references).",
+            json!({ "id": s("Example id from the list, e.g. \"shop\"") }), &[]),
         tool("anim_rig", "Describe a rig's joints (Motor6D) for animation. path = rig model; omitted = the selected rig.", json!({ "path": path_schema("Rig path") }), &[]),
         tool("anim_build", "Build and save a KeyframeSequence animation on a rig from keyframes (poses per joint). Needs the user's approval.", json!({ "path": path_schema("Rig path"), "animation": { "type": "object", "description": "{ name, loop, priority, keyframes: [{ time, poses: { JointName: { rotation: [x,y,z], position: [x,y,z], easing } } }] }" } }), &["animation"]),
         tool("studio_output", "Read the Roblox Studio Output / console (edit and Play mode), newest last: prints, warnings and errors. Use it after a playtest or a change to check for errors.", json!({ "limit": { "type": "integer", "minimum": 1, "maximum": 300 }, "errorsOnly": { "type": "boolean" } }), &[]),
@@ -229,6 +241,94 @@ impl ToolCtx {
         self.app.hub.command(&self.project, name, args).await
     }
 
+    /// execute_luau tanpa langkah Undo; hasil = nilai yang dikembalikan kode (sama dengan v1: `returned`).
+    async fn luau_returned(&self, code: &str) -> R<Value> {
+        let result =
+            self.app.hub.command_with_timeout(&self.project, "execute_luau", json!({ "code": code, "noUndo": true }), Duration::from_secs(120)).await?;
+        Ok(match &result["returned"] {
+            Value::Null => json!(""),
+            returned => returned.clone(),
+        })
+    }
+
+    /// ui_install: cek dokumen, unggah gambar lampiran sekali per place, lalu bangun GUI lewat execute_luau.
+    async fn ui_install(&self, args: &Value) -> R<Value> {
+        let store = &self.app.store;
+        let project = self.project.as_str();
+        let (mut doc, mut warnings) = rbxui::parse_doc(&args["rbxui"])?;
+        let checked = rbxui::check_doc(&doc);
+        if !checked.errors.is_empty() {
+            return Ok(json!({ "installed": false, "errors": checked.errors, "warnings": checked.warnings,
+                "message": "Not installed: fix these errors and call ui_install again." }));
+        }
+        let mut map = rbxui::asset_map(store, project)?;
+        let (mut uploaded, mut failed) = (Vec::new(), Vec::new());
+        for reference in rbxui::image_refs(&doc) {
+            if map[&reference].as_str().map(|a| !a.is_empty()).unwrap_or(false) {
+                continue;
+            }
+            let Some(id) = rbxui::attachment_id_of(&reference) else { continue };
+            match self.upload_image(&id).await {
+                Ok((name, asset)) => {
+                    uploaded.push(format!("{name} → {asset}"));
+                    map[&reference] = json!(asset);
+                }
+                Err(e) => failed.push(format!("{reference}: {}", e.message)),
+            }
+        }
+        if !uploaded.is_empty() {
+            rbxui::save_asset_map(store, project, &map)?;
+        }
+        let missing = rbxui::resolve_images(&mut doc, &map);
+        let code = rbxui::install_code(&doc)?;
+        let result = self.app.hub.command_with_timeout(project, "execute_luau", json!({ "code": code }), Duration::from_secs(120)).await?;
+        let screens: Vec<Value> = doc["screens"].as_array().map(|s| s.iter().map(|g| g["Name"].clone()).collect()).unwrap_or_default();
+        let names: Vec<&str> = screens.iter().filter_map(Value::as_str).collect();
+        store.journal(project, json!({ "kind": "ui", "summary": format!("Installed GUI {}", names.join(", ")) }))?;
+        self.app.hub.wake();
+        warnings.extend(checked.warnings);
+        warnings.truncate(60);
+        let mut out = json!({ "installed": true, "result": if result["returned"].is_null() { json!("") } else { result["returned"].clone() },
+            "screens": screens, "warnings": warnings,
+            "message": "Installed in StarterGui (Ctrl+Z undoes it). StarterGui shows in the edit viewport: take a screenshot, compare with the request/reference and the checklist, fix and install again." });
+        if !uploaded.is_empty() {
+            out["uploaded"] = json!(uploaded);
+        }
+        if !failed.is_empty() {
+            out["uploadFailed"] = json!(failed);
+        }
+        if !missing.is_empty() {
+            out["imagesLeftEmpty"] = json!(missing.into_iter().take(20).collect::<Vec<_>>());
+            out["imageNote"] = json!("These images are not on Roblox: use rbxassetid://… or attachment:<id> of an image the user attached.");
+        }
+        Ok(out)
+    }
+
+    /// Unggah satu gambar (lampiran atau gambar yang disimpan tool) ke Roblox lewat connector. Hasil: (nama, rbxassetid).
+    async fn upload_image(&self, id: &str) -> R<(String, String)> {
+        let store = &self.app.store;
+        let meta = match crate::attachments::meta(store, &self.project, id) {
+            Ok(meta) => meta,
+            Err(_) => {
+                crate::screens::file_name(store, &self.project, id)?;
+                json!({ "id": id, "kind": "image", "name": "UI image" })
+            }
+        };
+        let name = meta["name"].as_str().unwrap_or("UI image").to_string();
+        check(meta["kind"] == "image", &format!("{name} is not an image"))?;
+        let stem = name.rsplit_once('.').map(|(s, _)| s).unwrap_or(&name);
+        let label: String = stem.chars().take(50).collect();
+        let label = if label.is_empty() { "UI image".to_string() } else { label };
+        let result =
+            self.app.hub.command_with_timeout(&self.project, "upload_image", json!({ "id": meta["id"], "name": label }), Duration::from_secs(120)).await?;
+        let asset = match &result["assetId"] {
+            Value::String(s) if !s.is_empty() => s.clone(),
+            Value::Number(n) => n.to_string(),
+            _ => return Err(ApiError::bad("Upload returned no asset id")),
+        };
+        Ok((name, format!("rbxassetid://{asset}")))
+    }
+
     pub fn context(&self, section: &str) -> R<Value> {
         let store = &self.app.store;
         let state = store.state(&self.project)?;
@@ -359,6 +459,28 @@ impl ToolCtx {
                 let code = text_arg(&args, "code", 600_000)?;
                 self.app.hub.command_with_timeout(project, "execute_luau", json!({ "code": code }), Duration::from_secs(120)).await
             }
+            "ui_examples" => match args["id"].as_str().filter(|id| !id.trim().is_empty()) {
+                Some(id) => Ok(json!(rbxui::read_example(id)?)),
+                None => Ok(json!({ "examples": rbxui::list_examples(),
+                    "message": "Call ui_examples with an id to get one. Design notes: read_skill_file(\"roblox-ui-studio\", \"references/example-<id>.md\")." })),
+            },
+            "ui_check" => {
+                let (doc, mut warnings) = rbxui::parse_doc(&args["rbxui"])?;
+                let checked = rbxui::check_doc(&doc);
+                warnings.extend(checked.warnings);
+                let message =
+                    if checked.errors.is_empty() { "No errors. Fix the warnings that matter, then ui_install." } else { "Fix the errors before ui_install." };
+                Ok(json!({ "errors": checked.errors, "warnings": warnings, "imageRefs": rbxui::image_refs(&doc), "message": message }))
+            }
+            "ui_list" => self.luau_returned(rbxui::LIST_CODE).await,
+            "ui_pull" => {
+                let names: Vec<String> = args["names"]
+                    .as_array()
+                    .map(|n| n.iter().take(20).map(|v| clip(v.as_str().map(String::from).unwrap_or_else(|| v.to_string()).as_str(), 80)).collect())
+                    .unwrap_or_default();
+                self.luau_returned(&rbxui::pull_code(&names)).await
+            }
+            "ui_install" => self.ui_install(&args).await,
             "anim_rig" => {
                 let path = studio_path(&args, "path");
                 self.studio("anim_rig", json!({ "path": path })).await
@@ -468,11 +590,24 @@ impl ToolCtx {
 
 /// Hasil tool sebagai teks untuk model (maks 20.000 karakter, sama dengan v1).
 pub fn result_text(value: &Value) -> String {
+    result_text_limit(value, 20_000)
+}
+
+/// ui_pull dan ui_examples mengembalikan dokumen GUI utuh: batasnya 160.000 karakter, sama dengan v1.
+pub fn result_limit(name: &str) -> usize {
+    if matches!(name, "ui_pull" | "ui_examples") {
+        160_000
+    } else {
+        20_000
+    }
+}
+
+pub fn result_text_limit(value: &Value, max: usize) -> String {
     let text = match value {
         Value::String(s) => s.clone(),
         other => serde_json::to_string(other).unwrap_or_default(),
     };
-    clip(&text, 20_000)
+    clip(&text, max)
 }
 
 #[cfg(test)]
