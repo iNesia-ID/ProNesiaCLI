@@ -86,6 +86,10 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   sebelum AI bekerja. Setiap jawaban AI yang mengubah place mendapat tombol "Batalkan jawaban ini" yang mengembalikan
   hanya script dan instance dari jawaban itu; yang diedit lagi sesudahnya dibiarkan dan disebutkan. Lebih baik dari v1:
   sebelum memulihkan atau membatalkan, jendela menunjukkan dulu script mana yang akan berubah.
+- **Flow** (tab Flow): papan diagram per place (format `boards` sama dengan v1, `flow` lama dipindah ke papan
+  "Main"), template, node dan panah, swimlane, tata letak otomatis TB/LR, Mermaid (lihat, salin, terapkan), impor
+  dan ekspor `.flow.json`/`.flows.json`/`.mmd`. AI menggambar dengan `draw_flow` dan membaca dengan `read_flow`.
+  Lebih dari v1: undo/redo di panel, dan simpanan panel tidak menimpa gambar AI yang lebih baru.
 - **Bot Telegram** (Pengaturan > Telegram): perintah dari HP lewat bot sendiri (buat di @BotFather). Tidak membuka
   port; aplikasi yang menghubungi Telegram. Hanya satu chat pribadi yang dipasangkan dengan kode 6 angka dari PC
   (berlaku 10 menit, 5 kali salah) yang bisa memberi perintah. Token dan HP yang sudah dipasangkan di v1 ikut terpakai
@@ -98,7 +102,7 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 
 ## Belum ada di versi ini
 
-Flow, Animator UI (Nesia), hub MCP dan konektor (Figma dll.), hooks, plugin custom/hosted,
+Animator UI (Nesia), hub MCP dan konektor (Figma dll.), hooks, plugin custom/hosted,
 tool `ui_*` (rbxui), pencarian dokumentasi Roblox, lampiran gambar dari pengguna (`upload_image`), ringkas
 chat, cabang dan antrean chat, `pronesia ask` dari terminal, pasang skill dari GitHub, konfigurasi MCP untuk Devin,
 pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.

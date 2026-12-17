@@ -3,6 +3,7 @@ pub mod agents;
 pub mod ai;
 pub mod app;
 pub mod changes;
+pub mod flow;
 pub mod install;
 pub mod mcp;
 pub mod providers;

@@ -4,6 +4,7 @@
 //! 3. /api/* untuk jendela UI, dengan cookie dari kode sekali pakai, cek Host dan Origin.
 use crate::ai::{self, SendOptions};
 use crate::app::App;
+use crate::flow;
 use crate::providers;
 use crate::skills;
 use crate::tools::{self, ToolCtx};
@@ -70,6 +71,16 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/changes", get(changes_list))
         .route("/api/changes/decide", post(changes_decide))
         .route("/api/history", get(history))
+        .route("/api/flow/boards", get(flow_boards))
+        .route("/api/flow/get", post(flow_api))
+        .route("/api/flow/save", post(flow_api))
+        .route("/api/flow/layout", post(flow_api))
+        .route("/api/flow/create", post(flow_api))
+        .route("/api/flow/rename", post(flow_api))
+        .route("/api/flow/delete", post(flow_api))
+        .route("/api/flow/export", post(flow_api))
+        .route("/api/flow/export-file", post(flow_api))
+        .route("/api/flow/import", post(flow_api))
         .route("/api/snapshots", get(snapshots_list))
         .route("/api/snapshot/save", post(snapshot_save))
         .route("/api/snapshot/restore", post(snapshot_restore))
@@ -524,6 +535,78 @@ async fn changes_decide(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<
 async fn history(State(app): S, query: Q) -> R<AxJson<Value>> {
     let project = safe_id(q(&query, "project")?)?;
     Ok(AxJson(json!({ "history": app.store.history(&project, 200)? })))
+}
+
+async fn flow_boards(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    Ok(AxJson(json!({ "boards": flow::list_boards(&app.store, &project)?, "templates": flow::templates(), "folder": flow::default_folder() })))
+}
+
+/// Tab Flow: papan, simpan, tata letak, templat, ekspor/impor (rute sama dengan /flow/* di v1).
+async fn flow_api(State(app): S, uri: axum::http::Uri, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    let store = &app.store;
+    let board = body["board"].as_str().unwrap_or("");
+    let brief = |b: &Value| json!({ "id": b["id"], "name": b["name"], "rev": b["rev"], "by": b["by"], "flow": b["flow"] });
+    let out = match uri.path().trim_start_matches("/api/flow/") {
+        "get" => brief(&flow::get_board(store, &project, board)?),
+        "save" => {
+            let mermaid = body["format"] == "mermaid";
+            // Panel mengirim rev yang ia lihat; kalau AI sudah menggambar di papan ini sejak itu, jangan ditimpa.
+            if let Some(rev) = body["rev"].as_i64() {
+                let current = flow::get_board(store, &project, board)?;
+                if current["rev"].as_i64() != Some(rev) {
+                    return Err(ApiError::new(
+                        StatusCode::CONFLICT,
+                        "This board changed since you opened it (for example the AI drew on it). Reload the board.",
+                    ));
+                }
+            }
+            let clean = if mermaid { flow::from_mermaid(&text_arg(&body, "content", 200_000)?)? } else { flow::validate(&body["flow"])? };
+            let saved = flow::save_board(store, &project, board, &clean, "panel")?;
+            if mermaid {
+                store.journal(
+                    &project,
+                    json!({ "kind": "flow", "summary": format!("Imported flow \"{}\" ({} nodes)", saved["name"].as_str().unwrap_or(""), clean.nodes.len()) }),
+                )?;
+            }
+            brief(&saved)
+        }
+        "layout" => json!({ "flow": flow::layout(&flow::validate(&body["flow"])?, body["direction"].as_str()) }),
+        "create" => {
+            let created = flow::create_board(store, &project, &body["name"], body["template"].as_str().filter(|t| !t.is_empty()).unwrap_or("blank"), "panel")?;
+            let mut out = brief(&created);
+            out["boards"] = json!(flow::list_boards(store, &project)?);
+            out
+        }
+        "rename" => {
+            let renamed = flow::rename_board(store, &project, board, &body["name"])?;
+            let mut out = brief(&renamed);
+            out["boards"] = json!(flow::list_boards(store, &project)?);
+            out
+        }
+        "delete" => json!({ "boards": flow::delete_board(store, &project, board)? }),
+        "export" => flow::export_text(store, &project, board, body["format"] == "mermaid")?,
+        "export-file" => {
+            let result = flow::export_boards(store, &project, &body)?;
+            #[cfg(windows)]
+            if body["reveal"] == true {
+                if let Some(file) = result["file"].as_str() {
+                    let _ = std::process::Command::new("explorer.exe").arg(format!("/select,{file}")).spawn();
+                }
+            }
+            result
+        }
+        "import" => {
+            let files = match body["paths"].as_array() {
+                Some(paths) => flow::read_paths(paths)?,
+                None => body["files"].as_array().cloned().unwrap_or_default(),
+            };
+            flow::import_files(store, &project, &files)?
+        }
+        _ => return Err(ApiError::new(StatusCode::NOT_FOUND, "Not found")),
+    };
+    Ok(AxJson(out))
 }
 
 async fn docs_list(State(app): S, query: Q) -> R<AxJson<Value>> {
