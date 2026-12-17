@@ -59,6 +59,12 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 - **Tool Studio untuk AI dan CLI**: struktur place, cari dan baca script, seleksi, usul perubahan script/instance/dokumen,
   status perubahan, jalankan Luau, baca rig dan bangun animasi, Output Studio, checkpoint dan catatan kerja, dokumen,
   skill.
+- **Uji dan lihat (baru)**: AI dan CLI di terminal bisa menekan Play/Stop (`playtest`, termasuk `test`: main beberapa
+  detik, baca Output, lalu berhenti), membaca Output Studio (`studio_output`) dan mengambil screenshot viewport
+  (`studio_screenshot`, tampil di tab AI dan dilihat model). Semua tool bawaan Roblox Studio ikut tersedia sebagai
+  `roblox_*` (yang mengubah place memakai kartu persetujuan). Ini memakai server MCP bawaan Studio, bukan plugin
+  penghubung, jadi plugin tetap ringan. Aktifkan sekali di Studio: Assistant > ... > Manage MCP Servers >
+  **Enable Studio as MCP server**. Tanpa itu, screenshot memakai gambar jendela Studio.
 - **Perubahan**: usulan menunggu dengan diff, Terapkan atau Tolak, cek bentrok lewat `expectedSource`, cadangan
   sebelum menerapkan, riwayat.
 - **Dokumen**: `document.md` dan dokumen tambahan, sematkan, hapus (salinan ke backups).
@@ -70,7 +76,7 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 ## Belum ada di versi ini
 
 Flow, Animator UI (Nesia), hub MCP dan konektor (Figma dll.), hooks, sub-agen, bot Telegram, plugin custom/hosted,
-tool `ui_*` (rbxui), pencarian dokumentasi Roblox, lampiran dan screenshot (`upload_image`), snapshot/undo, ringkas
+tool `ui_*` (rbxui), pencarian dokumentasi Roblox, lampiran gambar dari pengguna (`upload_image`), snapshot/undo, ringkas
 chat, cabang dan antrean chat, `pronesia ask` dari terminal, pasang skill dari GitHub, konfigurasi MCP untuk Devin,
 pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.
 

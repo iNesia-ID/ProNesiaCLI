@@ -2,6 +2,7 @@
 use crate::ai::Ai;
 use crate::store::Store;
 use crate::studio::Hub;
+use crate::studio_mcp::StudioMcp;
 use crate::terminal::Terminals;
 use crate::util::*;
 use serde_json::Value;
@@ -18,6 +19,8 @@ pub struct App {
     pub hub: Arc<Hub>,
     pub terminals: Terminals,
     pub ai: Ai,
+    /// Server MCP bawaan Roblox Studio (Play/Stop, Output, screenshot).
+    pub studio_mcp: StudioMcp,
     pub proposals: Mutex<HashMap<String, Value>>,
     pub proposals_loaded: Mutex<HashSet<String>>,
     /// Token sesi jendela UI (cookie). Berbeda dari token plugin.
@@ -38,6 +41,7 @@ impl App {
             hub: Arc::new(Hub::new()),
             terminals: Terminals::default(),
             ai: Ai::default(),
+            studio_mcp: StudioMcp::default(),
             proposals: Mutex::new(HashMap::new()),
             proposals_loaded: Mutex::new(HashSet::new()),
             ui_token: random_hex(32),

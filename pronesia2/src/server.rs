@@ -78,6 +78,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/doc/pin", post(doc_pin))
         .route("/api/studio/command", post(studio_command))
         .route("/api/logs", get(logs_list))
+        .route("/api/screen", get(screen_get))
         .route("/api/logs/clear", post(logs_clear))
         .route("/api/skills", get(skills_list))
         .route("/api/skill", get(skill_read))
@@ -218,14 +219,20 @@ async fn api_quit(State(app): S) -> R<AxJson<Value>> {
 async fn rpc(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
     let terminal = app.terminals.by_token(&bearer(&headers)).ok_or_else(|| ApiError::unauthorized("Invalid or expired MCP task token"))?;
     match body["method"].as_str().unwrap_or("") {
-        "tools/list" => Ok(AxJson(json!({ "tools": tools::definitions() }))),
+        "tools/list" => Ok(AxJson(json!({ "tools": tools::public(&tools::all_definitions(&app).await) }))),
         "tools/call" => {
             let name = body["params"]["name"].as_str().unwrap_or("").to_string();
             let args = body["params"]["arguments"].clone();
             // CLI luar tidak punya kartu persetujuan: perubahan selalu lewat tab Changes (mode review).
             let ctx = ToolCtx { app: app.clone(), project: terminal.project.clone(), mode: "review".into(), chat: None };
             let reply = match ctx.execute(&name, &args).await {
-                Ok(value) => json!({ "content": [{ "type": "text", "text": tools::result_text(&value) }] }),
+                Ok(mut value) => {
+                    let images = tools::take_images(&mut value);
+                    let value = if images.is_empty() { value } else { value["result"].clone() };
+                    let mut content = vec![json!({ "type": "text", "text": tools::result_text(&value) })];
+                    content.extend(images.into_iter().map(|i| json!({ "type": "image", "mimeType": i.mime, "data": i.data })));
+                    json!({ "content": content })
+                }
                 Err(error) => json!({ "isError": true, "content": [{ "type": "text", "text": error.message }] }),
             };
             Ok(AxJson(reply))
@@ -515,6 +522,16 @@ async fn history(State(app): S, query: Q) -> R<AxJson<Value>> {
 async fn docs_list(State(app): S, query: Q) -> R<AxJson<Value>> {
     let project = safe_id(q(&query, "project")?)?;
     Ok(AxJson(json!({ "docs": app.store.list_docs(&project)? })))
+}
+
+async fn screen_get(State(app): S, query: Q) -> R<Response> {
+    let project = safe_id(q(&query, "project")?)?;
+    let id = q(&query, "id")?;
+    let bytes = crate::screens::read(&app.store, &project, id)?;
+    let mut response = Response::new(Body::from(bytes));
+    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(crate::screens::mime_of(id)));
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
+    Ok(security_headers(response))
 }
 
 async fn doc_read(State(app): S, query: Q) -> R<AxJson<Value>> {
