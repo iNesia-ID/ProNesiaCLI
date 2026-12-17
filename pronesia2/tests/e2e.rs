@@ -456,3 +456,27 @@ async fn screenshots_are_served_to_the_window_only() {
     assert!(!bad.status().is_success());
     let _ = std::fs::remove_dir_all(&env.root);
 }
+
+#[tokio::test]
+async fn github_skills_from_the_window() {
+    let env = start().await;
+    let project = "place-skill";
+    let sha = "89abcdef0123456789abcdef0123456789abcdef";
+    *env.app.skill_github.fake.lock().unwrap() = Some(Arc::new(move |url: &str| match url {
+        "https://api.github.com/repos/acme/skills/commits/HEAD" => Ok((200, format!("{{\"sha\":\"{sha}\"}}"))),
+        u if u == format!("https://raw.githubusercontent.com/acme/skills/{sha}/SKILL.md") => {
+            Ok((200, "---\nname: Inventory\ndescription: Use for inventories\n---\nBody".into()))
+        }
+        _ => Ok((404, String::new())),
+    }));
+    let bad = env.post("/api/skill/preview", json!({ "project": project, "source": "https://example.com/acme/skills" })).await;
+    assert_eq!(bad.status().as_u16(), 400);
+    let preview = env.post_ok("/api/skill/preview", json!({ "project": project, "source": "https://github.com/acme/skills" })).await;
+    assert_eq!(preview["name"], "Inventory");
+    let entry = env.post_ok("/api/skill/install", json!({ "project": project, "previewId": preview["id"] })).await;
+    assert_eq!(entry["enabled"], false);
+    let list = env.get(&format!("/api/skills?project={project}")).await;
+    assert!(list["skills"].as_array().unwrap().iter().any(|s| s["id"] == entry["id"] && s["commit"] == sha));
+    let again = env.post("/api/skill/install", json!({ "project": project, "previewId": preview["id"] })).await;
+    assert_eq!(again.status().as_u16(), 400, "pratinjau sekali pakai");
+}

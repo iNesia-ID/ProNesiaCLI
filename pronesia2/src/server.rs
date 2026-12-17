@@ -113,6 +113,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/skill/save", post(skill_save))
         .route("/api/skill/toggle", post(skill_toggle))
         .route("/api/skill/remove", post(skill_remove))
+        .route("/api/skill/preview", post(skill_preview))
+        .route("/api/skill/install", post(skill_install))
         .route("/api/agents", get(agents_list))
         .route("/api/agent", get(agent_read))
         .route("/api/agent/save", post(agent_save))
@@ -917,6 +919,22 @@ async fn skill_toggle(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Va
         skills::toggle(&app.store, &project, body["id"].as_str().unwrap_or(""), enabled)?;
     }
     Ok(AxJson(json!({ "ok": true })))
+}
+
+async fn skill_preview(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    let existing = match body["existingId"].as_str() {
+        Some(id) if !id.is_empty() => Some(safe_id(id)?),
+        _ => None,
+    };
+    let preview = app.skill_github.preview(&app.store, &project, body["source"].as_str().unwrap_or(""), existing.as_deref()).await?;
+    Ok(AxJson(preview))
+}
+
+async fn skill_install(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let entry = app.skill_github.install(&app.store, &project_of(&body)?, body["previewId"].as_str().unwrap_or(""))?;
+    app.hub.wake();
+    Ok(AxJson(entry))
 }
 
 async fn skill_remove(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {

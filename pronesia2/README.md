@@ -75,7 +75,8 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 - **Dokumen**: `document.md` dan dokumen tambahan, sematkan, hapus (salinan ke backups).
 - **Explorer** (baru): telusuri instance place, baca script, pilih atau buka script di Studio.
 - **Output**: Output Studio (mode edit dan Play) terkirim ke aplikasi.
-- **Skill**: skill bawaan dan skill buatan sendiri, nyala/mati per place.
+- **Skill**: skill bawaan, skill buatan sendiri, dan skill dari GitHub (Impor GitHub: pratinjau dulu, dipatok ke satu commit,
+  dipasang dalam keadaan mati, Cek pembaruan dari sumber yang sama), nyala/mati per place.
 - **Sub-agen** (sama seperti v1): AI bisa menyerahkan tugas besar ke Penjelajah (membaca), Peninjau (mengulas) atau
   Pembangun (membangun) lewat `delegate`. Sub-agen punya konteks dan batas langkah sendiri, langkahnya tampil di chat
   dengan namanya, dan persetujuan tetap ditanyakan ke kamu. Buat, matikan atau hapus sub-agen sendiri di tab Skill;
@@ -158,8 +159,7 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 
 ## Belum ada di versi ini
 
-Hub MCP dan konektor (Figma dll.),
-pasang skill dari GitHub, konfigurasi MCP untuk Devin,
+Hub MCP dan konektor (Figma dll.), konfigurasi MCP untuk Devin,
 pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.
 
 ## Keamanan

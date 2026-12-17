@@ -777,20 +777,47 @@ async function loadSkills() {
     toggle.addEventListener("click", (e) => e.stopPropagation());
     toggle.addEventListener("change", guard(async () => { await api("/api/skill/toggle", { project: S.project, id: s.id, enabled: toggle.checked }); }));
     const item = el("div", { class: "item", onclick: guard(async () => { const r = await api("/api/skill?" + P({ id: s.id })); $("skill-view").textContent = r.content; $("skill-form").classList.add("hidden"); }) },
-      el("div", { class: "row" }, toggle, el("b", {}, s.name || s.id), el("span", { class: "spacer" }), el("span", { class: "meta" }, s.bundled ? "bawaan" : "lokal")),
+      el("div", { class: "row" }, toggle, el("b", {}, s.name || s.id), el("span", { class: "spacer" }), el("span", { class: "meta" }, s.bundled ? "bawaan" : s.local ? (s.source === "ai" ? "buatan AI" : "lokal") : "GitHub")),
       el("div", { class: "meta" }, s.description || ""));
+    const github = !s.bundled && !s.local;
+    if (github) item.append(el("div", { class: "meta" }, s.source + " @ " + String(s.commit || "").slice(0, 10)));
     if (!s.bundled) item.append(el("div", { class: "row" },
-      el("button", { class: "small", onclick: guard(async (e) => { e.stopPropagation(); const src = await api("/api/skill/source?" + P({ id: s.id })); S.skillEditing = s.id; $("sk-name").value = src.name || s.name || ""; $("sk-desc").value = src.description || ""; $("sk-body").value = src.instructions || ""; $("skill-form").classList.remove("hidden"); }) }, "Ubah"),
+      github ? el("button", { class: "small", onclick: guard(async (e) => { e.stopPropagation(); openSkillGithub(s.source); await previewSkill(s.source, s.id); }) }, "Cek pembaruan") : null,
+      s.local ? el("button", { class: "small", onclick: guard(async (e) => { e.stopPropagation(); const src = await api("/api/skill/source?" + P({ id: s.id })); S.skillEditing = s.id; $("sk-name").value = src.name || s.name || ""; $("sk-desc").value = src.description || ""; $("sk-body").value = src.instructions || ""; $("skill-form").classList.remove("hidden"); }) }, "Ubah") : null,
       el("button", { class: "small danger", onclick: guard(async (e) => { e.stopPropagation(); if (!confirm("Hapus skill " + (s.name || s.id) + "?")) return; await api("/api/skill/remove", { project: S.project, id: s.id }); loadSkills(); }) }, "Hapus")));
     list.append(item);
   }
 }
-$("skill-new").addEventListener("click", () => { S.skillEditing = null; $("sk-name").value = ""; $("sk-desc").value = ""; $("sk-body").value = ""; $("skill-form").classList.remove("hidden"); });
+$("skill-new").addEventListener("click", () => { $("skill-github-form").classList.add("hidden"); S.skillEditing = null; $("sk-name").value = ""; $("sk-desc").value = ""; $("sk-body").value = ""; $("skill-form").classList.remove("hidden"); });
 $("sk-cancel").addEventListener("click", () => $("skill-form").classList.add("hidden"));
 $("sk-save").addEventListener("click", guard(async () => {
   const body = { project: S.project, name: $("sk-name").value, description: $("sk-desc").value, instructions: $("sk-body").value };
   if (S.skillEditing) body.id = S.skillEditing;
   await api("/api/skill/save", body); $("skill-form").classList.add("hidden"); toast("Skill disimpan."); loadSkills();
+}));
+function openSkillGithub(url) {
+  $("skill-form").classList.add("hidden"); $("skill-github-form").classList.remove("hidden");
+  if (url !== undefined) $("sk-url").value = url;
+  S.skillPreview = null; $("sk-install").disabled = true; $("sk-install").textContent = "Pasang";
+  $("sk-preview-box").textContent = "Pratinjau muncul di sini.";
+}
+async function previewSkill(source, existingId) {
+  $("sk-preview-box").textContent = "Mengambil pratinjau dari GitHub…";
+  try {
+    const r = await api("/api/skill/preview", { project: S.project, source, existingId: existingId || null });
+    S.skillPreview = r.id;
+    $("sk-preview-box").textContent = r.name + "\nCommit " + r.commit + "\n" + r.source + "\n\n" + r.content;
+    $("sk-install").disabled = false; $("sk-install").textContent = existingId ? "Pasang pembaruan" : "Pasang";
+  } catch (e) { $("sk-preview-box").textContent = ""; throw e; }
+}
+$("skill-github").addEventListener("click", () => openSkillGithub());
+$("sk-github-cancel").addEventListener("click", () => $("skill-github-form").classList.add("hidden"));
+$("sk-preview").addEventListener("click", guard(async () => { await previewSkill($("sk-url").value.trim()); }));
+$("sk-install").addEventListener("click", guard(async () => {
+  if (!S.skillPreview) throw new Error("Pratinjau skill GitHub dulu.");
+  await api("/api/skill/install", { project: S.project, previewId: S.skillPreview });
+  S.skillPreview = null; $("sk-install").disabled = true; $("skill-github-form").classList.add("hidden");
+  toast("Skill dipasang (mati). Nyalakan di daftar setelah dibaca."); loadSkills();
 }));
 $("skill-all-on").addEventListener("click", guard(async () => { await api("/api/skill/toggle", { project: S.project, all: true, enabled: true }); loadSkills(); }));
 $("skill-all-off").addEventListener("click", guard(async () => { await api("/api/skill/toggle", { project: S.project, all: true, enabled: false }); loadSkills(); }));

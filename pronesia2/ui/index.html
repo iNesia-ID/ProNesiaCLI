@@ -170,12 +170,17 @@
 
   <section id="tab-skills" class="tab">
     <div class="split">
-      <aside><div class="bar"><button id="skill-new">Skill baru</button><button id="skill-all-on">Nyalakan semua</button><button id="skill-all-off">Matikan semua</button></div><div id="skill-list" class="list"></div></aside>
+      <aside><div class="bar"><button id="skill-new">Skill baru</button><button id="skill-github">Impor GitHub</button><button id="skill-all-on">Nyalakan semua</button><button id="skill-all-off">Matikan semua</button></div><div id="skill-list" class="list"></div></aside>
       <div class="grow">
         <div id="skill-form" class="card hidden">
           <div class="row"><input id="sk-name" placeholder="Nama skill"><input id="sk-desc" placeholder="Kapan dipakai (deskripsi)"></div>
           <textarea id="sk-body" class="editor" placeholder="Isi instruksi skill (Markdown)"></textarea>
           <div class="row"><button id="sk-save" class="primary">Simpan skill</button><button id="sk-cancel">Batal</button></div>
+        </div>
+        <div id="skill-github-form" class="card hidden">
+          <div class="row"><input id="sk-url" class="grow" placeholder="https://github.com/owner/repo/tree/main/skills/nama"><button id="sk-preview">Pratinjau</button><button id="sk-install" class="primary" disabled>Pasang</button><button id="sk-github-cancel">Batal</button></div>
+          <div class="meta">Skill dari GitHub dipasang dalam keadaan mati. Baca dulu isinya, lalu nyalakan. Script di dalam skill tidak pernah dijalankan otomatis.</div>
+          <pre id="sk-preview-box" class="code"></pre>
         </div>
         <pre id="skill-view" class="code"></pre>
       </div>

@@ -27,6 +27,8 @@ pub struct App {
     pub docs: crate::robloxdocs::RobloxDocs,
     /// Perintah Luau kustom per place (custom-plugins.json, sama dengan v1).
     pub plugins: crate::plugins::Plugins,
+    /// Skill dari GitHub: pratinjau, pasang, unduhan berkas pendukung (sama dengan v1).
+    pub skill_github: crate::skills::GitHub,
     pub proposals: Mutex<HashMap<String, Value>>,
     pub proposals_loaded: Mutex<HashSet<String>>,
     /// Token sesi jendela UI (cookie). Berbeda dari token plugin.
@@ -53,6 +55,7 @@ impl App {
             telegram: Default::default(),
             docs: Default::default(),
             plugins: Default::default(),
+            skill_github: Default::default(),
             proposals: Mutex::new(HashMap::new()),
             proposals_loaded: Mutex::new(HashSet::new()),
             ui_token: random_hex(32),
