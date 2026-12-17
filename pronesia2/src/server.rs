@@ -539,13 +539,19 @@ async fn flow_api(State(app): S, uri: axum::http::Uri, AxJson(body): AxJson<Valu
             if let Some(rev) = body["rev"].as_i64() {
                 let current = flow::get_board(store, &project, board)?;
                 if current["rev"].as_i64() != Some(rev) {
-                    return Err(ApiError::new(StatusCode::CONFLICT, "This board changed since you opened it (for example the AI drew on it). Reload the board."));
+                    return Err(ApiError::new(
+                        StatusCode::CONFLICT,
+                        "This board changed since you opened it (for example the AI drew on it). Reload the board.",
+                    ));
                 }
             }
             let clean = if mermaid { flow::from_mermaid(&text_arg(&body, "content", 200_000)?)? } else { flow::validate(&body["flow"])? };
             let saved = flow::save_board(store, &project, board, &clean, "panel")?;
             if mermaid {
-                store.journal(&project, json!({ "kind": "flow", "summary": format!("Imported flow \"{}\" ({} nodes)", saved["name"].as_str().unwrap_or(""), clean.nodes.len()) }))?;
+                store.journal(
+                    &project,
+                    json!({ "kind": "flow", "summary": format!("Imported flow \"{}\" ({} nodes)", saved["name"].as_str().unwrap_or(""), clean.nodes.len()) }),
+                )?;
             }
             brief(&saved)
         }

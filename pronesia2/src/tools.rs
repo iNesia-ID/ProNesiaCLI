@@ -422,9 +422,14 @@ impl ToolCtx {
             "draw_flow" => {
                 let board = flow::draw_on_board(store, project, &args)?;
                 let (nodes, links) = (board["flow"]["nodes"].as_array().map_or(0, |n| n.len()), board["flow"]["edges"].as_array().map_or(0, |n| n.len()));
-                store.journal(project, json!({ "kind": "flow", "summary": format!("AI drew flow \"{}\" ({nodes} nodes)", board["name"].as_str().unwrap_or("")) }))?;
+                store.journal(
+                    project,
+                    json!({ "kind": "flow", "summary": format!("AI drew flow \"{}\" ({nodes} nodes)", board["name"].as_str().unwrap_or("")) }),
+                )?;
                 self.app.hub.wake();
-                Ok(json!({ "board": board["name"], "nodes": nodes, "links": links, "message": "Drawn on the Flow tab. Report it in one short line; do not repeat the diagram as text." }))
+                Ok(
+                    json!({ "board": board["name"], "nodes": nodes, "links": links, "message": "Drawn on the Flow tab. Report it in one short line; do not repeat the diagram as text." }),
+                )
             }
             "read_flow" => match args["board"].as_str().filter(|b| !b.trim().is_empty()) {
                 Some(board) => Ok(flow::compact_board(&flow::get_board(store, project, board)?)),

@@ -258,7 +258,10 @@ pub fn validate(flow: &Value) -> R<Flow> {
     for (index, e) in edges_in.iter().enumerate() {
         let from = e["from"].as_str().unwrap_or("");
         let to = e["to"].as_str().unwrap_or("");
-        check(e.is_object() && ids.contains(from) && ids.contains(to), &format!("Link refers to a missing node ({} → {})", js_string(&e["from"]), js_string(&e["to"])))?;
+        check(
+            e.is_object() && ids.contains(from) && ids.contains(to),
+            &format!("Link refers to a missing node ({} → {})", js_string(&e["from"]), js_string(&e["to"])),
+        )?;
         let mut key = e["id"].as_str().filter(|k| edge_key_ok(k)).map(String::from).unwrap_or_else(|| format!("e{}", index + 1));
         let mut n = 2;
         while edge_ids.contains(&key) {
@@ -317,10 +320,16 @@ pub fn layout(input: &Flow, direction: Option<&str>) -> Flow {
     let cross = |n: &Node| if tb { n.w } else { n.h };
     let linked: HashSet<&str> = flow.edges.iter().flat_map(|e| [e.from.as_str(), e.to.as_str()]).collect();
     // Node yang ikut graf (indeks ke flow.nodes).
-    let graph: Vec<usize> = (0..flow.nodes.len()).filter(|&i| flow.nodes[i].kind != "lane" && (flow.nodes[i].kind != "note" || linked.contains(flow.nodes[i].id.as_str()))).collect();
+    let graph: Vec<usize> = (0..flow.nodes.len())
+        .filter(|&i| flow.nodes[i].kind != "lane" && (flow.nodes[i].kind != "note" || linked.contains(flow.nodes[i].id.as_str())))
+        .collect();
     let by_id: HashMap<String, usize> = graph.iter().map(|&i| (flow.nodes[i].id.clone(), i)).collect();
-    let links: Vec<(usize, usize)> =
-        flow.edges.iter().filter(|e| e.from != e.to && by_id.contains_key(&e.from) && by_id.contains_key(&e.to)).map(|e| (by_id[&e.from], by_id[&e.to])).collect();
+    let links: Vec<(usize, usize)> = flow
+        .edges
+        .iter()
+        .filter(|e| e.from != e.to && by_id.contains_key(&e.from) && by_id.contains_key(&e.to))
+        .map(|e| (by_id[&e.from], by_id[&e.to]))
+        .collect();
     let mut outs: HashMap<usize, Vec<usize>> = graph.iter().map(|&i| (i, vec![])).collect();
     for (k, &(from, _)) in links.iter().enumerate() {
         outs.get_mut(&from).unwrap().push(k);
@@ -337,7 +346,14 @@ pub fn layout(input: &Flow, direction: Option<&str>) -> Flow {
     let mut seen: HashMap<usize, u8> = HashMap::new();
     let mut back: HashSet<usize> = HashSet::new();
     let mut discovery: Vec<usize> = vec![];
-    fn visit(id: usize, outs: &HashMap<usize, Vec<usize>>, links: &[(usize, usize)], seen: &mut HashMap<usize, u8>, back: &mut HashSet<usize>, discovery: &mut Vec<usize>) {
+    fn visit(
+        id: usize,
+        outs: &HashMap<usize, Vec<usize>>,
+        links: &[(usize, usize)],
+        seen: &mut HashMap<usize, u8>,
+        back: &mut HashSet<usize>,
+        discovery: &mut Vec<usize>,
+    ) {
         seen.insert(id, 1);
         discovery.push(id);
         for &k in &outs[&id] {
@@ -432,7 +448,17 @@ pub fn layout(input: &Flow, direction: Option<&str>) -> Flow {
 
     // 4. Koordinat. Sumbu utama = arah lapisan (y untuk TB), sumbu silang = sepanjang lapisan.
     let lanes_used = lane_order.len() > 1 && graph.iter().any(|&i| !flow.nodes[i].lane.is_empty());
-    let layer_main: Vec<f64> = layers.iter().map(|layer| { let m = max_of(layer.iter().map(|&i| main(&flow.nodes[i]))); if m.is_finite() { m } else { 0.0 } }).collect();
+    let layer_main: Vec<f64> = layers
+        .iter()
+        .map(|layer| {
+            let m = max_of(layer.iter().map(|&i| main(&flow.nodes[i])));
+            if m.is_finite() {
+                m
+            } else {
+                0.0
+            }
+        })
+        .collect();
     let mut main_start = vec![];
     let mut cursor = if lanes_used && tb { LANE_HEAD } else { 0.0 };
     for size in &layer_main {
@@ -594,7 +620,15 @@ pub fn place_new(mut flow: Flow, fresh: &HashSet<String>) -> Flow {
         let neighbour = flow
             .edges
             .iter()
-            .filter_map(|e| if e.from == id { Some(&e.to) } else if e.to == id { Some(&e.from) } else { None })
+            .filter_map(|e| {
+                if e.from == id {
+                    Some(&e.to)
+                } else if e.to == id {
+                    Some(&e.from)
+                } else {
+                    None
+                }
+            })
             .find_map(|other| placed.iter().copied().find(|&p| flow.nodes[p].id == *other));
         let t = target[id.as_str()];
         if let Some(p) = neighbour {
@@ -743,7 +777,8 @@ const SHAPES: [(&str, &str, &str); 13] = [
     ("{", "}", "decision"),
     (">", "]", "note"),
 ];
-const END_WORDS: [&str; 17] = ["end", "selesai", "finish", "done", "stop", "exit", "keluar", "tamat", "berhenti", "leave", "quit", "die", "mati", "kalah", "menang", "win", "lose"];
+const END_WORDS: [&str; 17] =
+    ["end", "selesai", "finish", "done", "stop", "exit", "keluar", "tamat", "berhenti", "leave", "quit", "die", "mati", "kalah", "menang", "win", "lose"];
 
 fn word_char(c: Option<char>) -> bool {
     c.map(|c| c.is_ascii_alphanumeric() || c == '_').unwrap_or(false)
@@ -1064,16 +1099,12 @@ pub fn parse_mermaid(source: &str) -> R<Parsed> {
             }
             if let Some(spec) = s.strip_prefix("subgraph").filter(|r| r.starts_with(char::is_whitespace)).map(str::trim).filter(|r| !r.is_empty()) {
                 let len = id_prefix(spec);
-                let with_id = (len > 0)
-                    .then(|| spec[len..].trim_start())
-                    .and_then(|r| r.strip_prefix('['))
-                    .and_then(|r| r.strip_suffix(']'))
-                    .map(|inner| {
-                        let inner = inner.trim_start();
-                        let inner = inner.strip_prefix('"').unwrap_or(inner);
-                        let inner = inner.trim_end();
-                        inner.strip_suffix('"').unwrap_or(inner).to_string()
-                    });
+                let with_id = (len > 0).then(|| spec[len..].trim_start()).and_then(|r| r.strip_prefix('[')).and_then(|r| r.strip_suffix(']')).map(|inner| {
+                    let inner = inner.trim_start();
+                    let inner = inner.strip_prefix('"').unwrap_or(inner);
+                    let inner = inner.trim_end();
+                    inner.strip_suffix('"').unwrap_or(inner).to_string()
+                });
                 let (mut key, title) = match with_id {
                     Some(title) => (spec[..len].to_string(), title),
                     None => {
@@ -1120,9 +1151,7 @@ pub fn parse_mermaid(source: &str) -> R<Parsed> {
         let out = edges.iter().any(|e| e["from"] == id);
         let kind = if !into && out {
             "start"
-        } else if into && !out {
-            "end"
-        } else if ends_journey(node["label"].as_str().unwrap_or("")) {
+        } else if (into && !out) || ends_journey(node["label"].as_str().unwrap_or("")) {
             "end"
         } else {
             "start"
@@ -1308,7 +1337,10 @@ fn find(boards: &[Value], reference: &str) -> Option<usize> {
         return None;
     }
     let key = reference.trim().to_lowercase();
-    boards.iter().position(|b| b["id"] == reference).or_else(|| boards.iter().position(|b| b["name"].as_str().map(|n| n.to_lowercase() == key).unwrap_or(false)))
+    boards
+        .iter()
+        .position(|b| b["id"] == reference)
+        .or_else(|| boards.iter().position(|b| b["name"].as_str().map(|n| n.to_lowercase() == key).unwrap_or(false)))
 }
 
 fn clean_name(value: &Value) -> R<String> {
@@ -1647,7 +1679,11 @@ pub fn read_paths(paths: &[Value]) -> R<Vec<Value>> {
         let resolved = Path::new(raw);
         check(!raw.is_empty() && resolved.exists(), &format!("Not found: {raw}"))?;
         let list: Vec<PathBuf> = if resolved.is_dir() {
-            let mut list: Vec<PathBuf> = std::fs::read_dir(resolved)?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_file() && wanted(&p.file_name().unwrap_or_default().to_string_lossy())).collect();
+            let mut list: Vec<PathBuf> = std::fs::read_dir(resolved)?
+                .filter_map(|e| e.ok())
+                .map(|e| e.path())
+                .filter(|p| p.is_file() && wanted(&p.file_name().unwrap_or_default().to_string_lossy()))
+                .collect();
             list.sort();
             list
         } else {
@@ -1744,7 +1780,10 @@ mod tests {
         .unwrap();
         assert_eq!(parsed.direction, "LR");
         let kinds: Vec<(&str, &str)> = parsed.nodes.iter().map(|n| (n["id"].as_str().unwrap(), n["kind"].as_str().unwrap())).collect();
-        assert_eq!(kinds, vec![("a", "start"), ("b", "decision"), ("c", "screen"), ("d", "event"), ("srv", "lane"), ("e", "data"), ("f", "system"), ("g", "end")]);
+        assert_eq!(
+            kinds,
+            vec![("a", "start"), ("b", "decision"), ("c", "screen"), ("d", "event"), ("srv", "lane"), ("e", "data"), ("f", "system"), ("g", "end")]
+        );
         assert_eq!(parsed.nodes[4]["label"], "Server & DB");
         assert_eq!(parsed.nodes[5]["lane"], "srv");
         assert_eq!(parsed.edges.len(), 6);
@@ -1798,7 +1837,11 @@ mod tests {
 
     #[test]
     fn draw_merge_keeps_positions() {
-        let first = apply_draw(&Flow::empty(), &json!({ "nodes": [{ "id": "a", "label": "A", "kind": "start" }, { "id": "b", "label": "B" }], "edges": [{ "from": "a", "to": "b" }] })).unwrap();
+        let first = apply_draw(
+            &Flow::empty(),
+            &json!({ "nodes": [{ "id": "a", "label": "A", "kind": "start" }, { "id": "b", "label": "B" }], "edges": [{ "from": "a", "to": "b" }] }),
+        )
+        .unwrap();
         assert_eq!(first.nodes[0].y, 40.0);
         let mut moved = first.clone();
         moved.nodes[1].x = 900.0;

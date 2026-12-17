@@ -58,12 +58,14 @@ async fn flow_tab_and_ai_tools() {
     assert_eq!(boards["boards"][0]["name"], "Main");
     assert_eq!(boards["templates"].as_array().unwrap().len(), 5);
 
-    let created: Value = post("/api/flow/create", json!({ "project": project, "name": "Core loop", "template": "core_loop" })).await.unwrap().json().await.unwrap();
+    let created: Value =
+        post("/api/flow/create", json!({ "project": project, "name": "Core loop", "template": "core_loop" })).await.unwrap().json().await.unwrap();
     assert_eq!(created["id"], "core_loop");
     assert_eq!(created["boards"].as_array().unwrap().len(), 2);
     let mut flow_value = created["flow"].clone();
     flow_value["nodes"][0]["x"] = json!(1234);
-    let saved: Value = post("/api/flow/save", json!({ "project": project, "board": "core_loop", "flow": flow_value, "rev": 1 })).await.unwrap().json().await.unwrap();
+    let saved: Value =
+        post("/api/flow/save", json!({ "project": project, "board": "core_loop", "flow": flow_value, "rev": 1 })).await.unwrap().json().await.unwrap();
     assert_eq!(saved["rev"], 2);
     assert_eq!(saved["flow"]["nodes"][0]["x"], 1234);
     // Rev lama: ditolak supaya gambar AI tidak tertimpa.
@@ -71,12 +73,24 @@ async fn flow_tab_and_ai_tools() {
     assert_eq!(stale.status(), 409);
     let laid: Value = post("/api/flow/layout", json!({ "project": project, "flow": flow_value, "direction": "LR" })).await.unwrap().json().await.unwrap();
     assert_eq!(laid["flow"]["direction"], "LR");
-    let mermaid: Value = post("/api/flow/export", json!({ "project": project, "board": "Core loop", "format": "mermaid" })).await.unwrap().json().await.unwrap();
+    let mermaid: Value =
+        post("/api/flow/export", json!({ "project": project, "board": "Core loop", "format": "mermaid" })).await.unwrap().json().await.unwrap();
     assert!(mermaid["content"].as_str().unwrap().starts_with("flowchart TD\n"));
-    let imported: Value = post("/api/flow/import", json!({ "project": project, "files": [{ "name": "toko.mmd", "content": "flowchart LR\n a[Beli] --> b{Koin cukup?}" }] })).await.unwrap().json().await.unwrap();
+    let imported: Value =
+        post("/api/flow/import", json!({ "project": project, "files": [{ "name": "toko.mmd", "content": "flowchart LR\n a[Beli] --> b{Koin cukup?}" }] }))
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
     assert_eq!(imported["imported"], json!(["toko"]));
     let folder = root.join("ekspor");
-    let exported: Value = post("/api/flow/export-file", json!({ "project": project, "all": true, "folder": folder.to_string_lossy(), "label": "Semua" })).await.unwrap().json().await.unwrap();
+    let exported: Value = post("/api/flow/export-file", json!({ "project": project, "all": true, "folder": folder.to_string_lossy(), "label": "Semua" }))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
     assert_eq!(exported["count"], 3);
     assert!(folder.join("Semua.flows.json").exists());
     let renamed: Value = post("/api/flow/rename", json!({ "project": project, "board": "toko", "name": "Toko" })).await.unwrap().json().await.unwrap();
