@@ -76,10 +76,14 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 - **Output**: Output Studio (mode edit dan Play) terkirim ke aplikasi.
 - **Skill**: skill bawaan dan skill buatan sendiri, nyala/mati per place.
 - **Aturan global** dari `global-rules.md` ikut dibaca AI.
+- **Flow** (tab Flow): papan diagram per place (format `boards` sama dengan v1, `flow` lama dipindah ke papan
+  "Main"), template, node dan panah, swimlane, tata letak otomatis TB/LR, Mermaid (lihat, salin, terapkan), impor
+  dan ekspor `.flow.json`/`.flows.json`/`.mmd`. AI menggambar dengan `draw_flow` dan membaca dengan `read_flow`.
+  Lebih dari v1: undo/redo di panel, dan simpanan panel tidak menimpa gambar AI yang lebih baru.
 
 ## Belum ada di versi ini
 
-Flow, Animator UI (Nesia), hub MCP dan konektor (Figma dll.), hooks, sub-agen, bot Telegram, plugin custom/hosted,
+Animator UI (Nesia), hub MCP dan konektor (Figma dll.), hooks, sub-agen, bot Telegram, plugin custom/hosted,
 tool `ui_*` (rbxui), pencarian dokumentasi Roblox, lampiran gambar dari pengguna (`upload_image`), snapshot/undo, ringkas
 chat, cabang dan antrean chat, `pronesia ask` dari terminal, pasang skill dari GitHub, konfigurasi MCP untuk Devin,
 pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.

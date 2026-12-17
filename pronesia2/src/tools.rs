@@ -2,6 +2,7 @@
 //! Nama dan argumen mengikuti tools.mjs v1 supaya prompt dan kebiasaan model tetap sama.
 use crate::app::App;
 use crate::changes::{normalize_path, validate};
+use crate::flow;
 use crate::skills;
 use crate::studio_mcp::{self, Image};
 use crate::util::*;
@@ -29,13 +30,13 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
 }
 
 /// Tool yang mengubah sesuatu; diblokir di mode plan.
-pub const CHANGING: &[&str] = &["propose_change", "run_luau", "anim_build", "save_skill", "save_checkpoint", "remember_work", "playtest"];
+pub const CHANGING: &[&str] = &["propose_change", "run_luau", "anim_build", "save_skill", "save_checkpoint", "remember_work", "playtest", "draw_flow"];
 /// Tool yang perlu persetujuan pengguna di tab AI (kecuali sudah diizinkan untuk chat ini).
 pub const NEEDS_APPROVAL: &[&str] = &["run_luau", "anim_build"];
 
 pub fn definitions() -> Vec<Value> {
     vec![
-        tool("get_context", "Project memory: document.md, pinned docs, checkpoint, work notes and the list of enabled skills. Read it (section \"work\") before project work.", json!({ "section": s("Optional: \"work\", \"docs\" or \"skills\"") }), &[]),
+        tool("get_context", "Project memory: document.md, pinned docs, checkpoint, work notes and the list of enabled skills. Read it (section \"work\") before project work.", json!({ "section": s("Optional: \"work\", \"docs\", \"skills\" or \"flow\"") }), &[]),
         tool("project_tree", "Live instance tree of the open place in Roblox Studio. Without path: all main services. depth 1-4.", json!({ "path": path_schema("Optional start path, e.g. [\"Workspace\",\"Map\"]"), "depth": { "type": "integer", "minimum": 1, "maximum": 4 } }), &[]),
         tool("search_scripts", "Find scripts whose name or source contains text (case-insensitive). Returns path, line and a snippet.", json!({ "query": s("Text to find") }), &["query"]),
         tool("read_script", "Read a script's source (max 200 lines per call). Read before proposing a change; keep the full original for expectedSource.", json!({ "path": path_schema("Script path, e.g. [\"ServerScriptService\",\"Main\"]"), "startLine": { "type": "integer" }, "lineCount": { "type": "integer" } }), &["path"]),
@@ -54,6 +55,8 @@ pub fn definitions() -> Vec<Value> {
         }), &["kind", "reason"]),
         tool("change_status", "Status of a proposal you staged (pending, applying, applied, rejected, failed).", json!({ "id": s("Proposal id") }), &["id"]),
         tool("update_tasks", "Show the user a live task checklist for the current job. Send the full list each time a task starts (active) or finishes (done).", json!({ "tasks": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": { "title": s("Short task title"), "status": { "type": "string", "enum": ["pending", "active", "done"] } }, "required": ["title", "status"] } } }), &["tasks"]),
+        draw_flow_definition(),
+        tool("read_flow", "List flow boards, or read one board (nodes and links) before editing it with draw_flow mode \"merge\".", json!({ "board": s("Board name or id; omit to list boards") }), &[]),
         tool("run_luau", "Run Luau in the Studio edit DataModel to build or inspect things (one Undo step). print() output is returned. Needs the user's approval.", json!({ "code": s("Luau code") }), &["code"]),
         tool("anim_rig", "Describe a rig's joints (Motor6D) for animation. path = rig model; omitted = the selected rig.", json!({ "path": path_schema("Rig path") }), &[]),
         tool("anim_build", "Build and save a KeyframeSequence animation on a rig from keyframes (poses per joint). Needs the user's approval.", json!({ "path": path_schema("Rig path"), "animation": { "type": "object", "description": "{ name, loop, priority, keyframes: [{ time, poses: { JointName: { rotation: [x,y,z], position: [x,y,z], easing } } }] }" } }), &["animation"]),
@@ -67,6 +70,43 @@ pub fn definitions() -> Vec<Value> {
         tool("save_checkpoint", "Save a short checkpoint of where the work stands (replaces the previous one).", json!({ "text": s("What is done, what is next") }), &["text"]),
         tool("remember_work", "Save a short handoff note for the next session (kept: last 20 notes).", json!({ "note": s("Short note") }), &["note"]),
     ]
+}
+
+/// draw_flow sama dengan v1: menggambar langsung di tab Flow.
+fn draw_flow_definition() -> Value {
+    let description = [
+        "Draw a professional flowchart / game-design diagram directly on the Flow tab (applied immediately; the user can edit it there).",
+        "Use it whenever the user asks for a flow, flowchart, alur, diagram, game loop, player journey, UI/screen flow, state machine, client-server sequence or system architecture. Do not draw diagrams as text instead.",
+        "Design like a senior game designer: one clear start, end/exit points, decisions phrased as questions with labelled outgoing links (Yes/No), loops drawn back explicitly, lanes for actors (Player / Client / Server), data tables for stats and economy.",
+        "Node kinds: start, end, process (action/step), decision, screen (UI screen), system (server system/module/service), event (RemoteEvent/signal/trigger), data (table or DataStore; rows like \"Sword | 25 dmg | 100 coins\"), note (annotation), lane (swimlane; put nodes in it with node.lane = lane id).",
+        "Labels: short (max ~40 chars); explanations go in detail. Never give coordinates; layout is automatic. Use one board per topic (board name, created if missing).",
+        "mode \"replace\" (default) draws the whole board; \"merge\" adds/updates nodes and links by id and deletes ids listed in remove. A Mermaid flowchart may be given in mermaid instead of nodes/edges.",
+    ]
+    .join(" ");
+    tool(
+        "draw_flow",
+        &description,
+        json!({
+            "board": s("Board name, e.g. \"Core loop\" or \"Shop purchase\". Created if it does not exist. Default: the first board."),
+            "mode": { "type": "string", "enum": ["replace", "merge"] },
+            "direction": { "type": "string", "enum": ["TB", "LR"], "description": "TB = top to bottom (default), LR = left to right (good for swimlanes/timelines)" },
+            "nodes": { "type": "array", "items": { "type": "object", "properties": {
+                "id": s("Short unique id: letters, digits, _ or -"), "label": s("Short text shown in the shape"), "kind": { "type": "string", "enum": flow::KINDS },
+                "lane": s("Id of the lane node this node belongs to"), "detail": s("Longer explanation shown in the inspector"),
+                "rows": { "type": "array", "items": s("Table row; separate columns with |") }, "color": { "type": "string", "enum": flow::COLORS },
+                "path": s("Optional linked Studio script path as a JSON array string"),
+            }, "required": ["id", "label"] } },
+            "edges": { "type": "array", "items": { "type": "object", "properties": {
+                "from": s("Node id"), "to": s("Node id"), "label": s("Condition or data, e.g. Yes / No / \"on touch\""),
+                "style": { "type": "string", "enum": ["solid", "dashed", "dotted"], "description": "dashed = async/optional/background" },
+                "arrow": { "type": "string", "enum": ["end", "both", "none"] },
+            }, "required": ["from", "to"] } },
+            "remove": { "type": "array", "items": s("Node id, link id, or \"from->to\"") },
+            "mermaid": s("Optional Mermaid flowchart source (shapes, subgraph lanes, |labels|, -.-> dashed)"),
+            "layout": { "type": "string", "enum": ["auto", "keep"], "description": "auto = re-arrange everything; keep = keep current positions (default for merge)" },
+        }),
+        &[],
+    )
 }
 
 fn studio_path(args: &Value, key: &str) -> Option<Vec<String>> {
@@ -210,6 +250,9 @@ impl ToolCtx {
             out["checkpoint"] = state["checkpoint"].clone();
             out["workNotes"] = state["workNotes"].clone();
             out["pendingChanges"] = json!(self.app.pending_count(&self.project));
+        }
+        if section == "flow" {
+            out["boards"] = json!(flow::list_boards(store, &self.project)?);
         }
         if section.is_empty() || section == "skills" || section == "work" {
             out["skills"] = json!(skills::index(store, &self.project)?);
@@ -376,6 +419,17 @@ impl ToolCtx {
                 _ => Err(ApiError::bad("playtest needs action: start, stop or test")),
             },
             "studio_screenshot" => self.screenshot(args["target"].as_str().unwrap_or("viewport")).await,
+            "draw_flow" => {
+                let board = flow::draw_on_board(store, project, &args)?;
+                let (nodes, links) = (board["flow"]["nodes"].as_array().map_or(0, |n| n.len()), board["flow"]["edges"].as_array().map_or(0, |n| n.len()));
+                store.journal(project, json!({ "kind": "flow", "summary": format!("AI drew flow \"{}\" ({nodes} nodes)", board["name"].as_str().unwrap_or("")) }))?;
+                self.app.hub.wake();
+                Ok(json!({ "board": board["name"], "nodes": nodes, "links": links, "message": "Drawn on the Flow tab. Report it in one short line; do not repeat the diagram as text." }))
+            }
+            "read_flow" => match args["board"].as_str().filter(|b| !b.trim().is_empty()) {
+                Some(board) => Ok(flow::compact_board(&flow::get_board(store, project, board)?)),
+                None => Ok(json!({ "boards": flow::list_boards(store, project)? })),
+            },
             "save_checkpoint" => {
                 let text = text_arg(&args, "text", 4000)?;
                 store.update(project, |s| {

@@ -24,6 +24,7 @@
   <button data-tab="ai">AI</button>
   <button data-tab="changes">Perubahan</button>
   <button data-tab="docs">Dokumen</button>
+  <button data-tab="flow">Flow</button>
   <button data-tab="explorer">Explorer</button>
   <button data-tab="logs">Output</button>
   <button data-tab="skills">Skill</button>
@@ -104,6 +105,34 @@
     </div>
   </section>
 
+  <section id="tab-flow" class="tab">
+    <div class="bar">
+      <select id="flow-board" title="Papan"></select>
+      <button id="flow-rename">Ganti nama</button><button id="flow-delete">Hapus papan</button>
+      <span class="sep"></span>
+      <select id="flow-template" title="Templat papan baru"></select><button id="flow-new">Papan baru</button>
+      <span class="spacer"></span><span id="flow-status" class="muted small"></span>
+    </div>
+    <div class="bar">
+      <select id="flow-kind" title="Jenis node"></select><button id="flow-add">+ Node</button>
+      <button id="flow-connect">Hubungkan</button><button id="flow-remove">Hapus pilihan</button>
+      <button id="flow-undo" title="Ctrl+Z">Urungkan</button><button id="flow-redo" title="Ctrl+Y">Ulangi</button>
+      <span class="sep"></span>
+      <select id="flow-dir" title="Arah"><option value="TB">Atas ke bawah</option><option value="LR">Kiri ke kanan</option></select><button id="flow-layout">Rapikan</button><button id="flow-fit">Pas layar</button>
+      <span class="spacer"></span>
+      <button id="flow-mermaid">Mermaid</button><button id="flow-import">Impor</button><button id="flow-export">Ekspor papan</button><button id="flow-export-all">Ekspor semua</button>
+      <input type="file" id="flow-file" class="hidden" multiple accept=".json,.mmd,.mermaid,.md,.txt">
+    </div>
+    <div id="flow-mermaid-box" class="card hidden">
+      <textarea id="flow-mermaid-text" class="editor small" spellcheck="false"></textarea>
+      <div class="row"><button id="flow-mermaid-apply" class="primary">Terapkan ke papan</button><button id="flow-mermaid-copy">Salin</button><button id="flow-mermaid-close">Tutup</button></div>
+    </div>
+    <div class="split">
+      <div id="flow-canvas" class="flow-canvas"><svg id="flow-svg"></svg><div id="flow-empty" class="empty flow-empty hidden">Papan ini masih kosong. Tambah node, pilih templat saat membuat papan baru, atau minta AI menggambar alurnya.</div></div>
+      <aside id="flow-inspect" class="card flow-inspect"></aside>
+    </div>
+  </section>
+
   <section id="tab-explorer" class="tab">
     <div class="bar"><button id="ex-refresh">Muat ulang</button><button id="ex-selection">Dari seleksi Studio</button><input id="ex-search" placeholder="Cari di script…"><button id="ex-search-go">Cari</button></div>
     <div class="split">
@@ -159,5 +188,6 @@
 </main>
 <div id="toast" class="toast hidden"></div>
 <script src="/assets/app.js"></script>
+<script src="/assets/flow.js"></script>
 </body>
 </html>

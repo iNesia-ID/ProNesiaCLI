@@ -109,7 +109,7 @@ impl Store {
         if !state.is_object() {
             state = json!({});
         }
-        let defaults = [("checkpoint", json!("")), ("flow", json!({ "version": 1, "nodes": [], "edges": [] })), ("skills", json!([])), ("runs", json!([]))];
+        let defaults = [("checkpoint", json!("")), ("skills", json!([])), ("runs", json!([]))];
         for (key, value) in defaults {
             if state.get(key).is_none() {
                 state[key] = value;

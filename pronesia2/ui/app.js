@@ -99,6 +99,7 @@ async function onChange(st, pendingChanged) {
   if (S.run) await pollRun();
   if (S.tab === "changes" && pendingChanged) await loadChanges();
   if (S.tab === "logs") await loadLogs();
+  if (S.tab === "flow") await flowChanged();
 }
 
 async function refreshTab() {
@@ -108,6 +109,7 @@ async function refreshTab() {
     case "ai": return loadAi();
     case "changes": return loadChanges();
     case "docs": return loadDocs();
+    case "flow": return loadFlow();
     case "explorer": return S.exLoaded ? null : loadExplorer();
     case "logs": return loadLogs();
     case "skills": return loadSkills();

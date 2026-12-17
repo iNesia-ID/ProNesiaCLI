@@ -140,6 +140,7 @@ fn system_prompt(ctx: &ToolCtx) -> String {
          - Read a script with read_script before changing it, and pass its full original source as expectedSource.\n\
          - Use propose_change for script/instance/document edits; use run_luau only for builds or inspections the user asked for.\n\
          - You CAN test and look: playtest (start, stop, or test = play a few seconds, read the Output, stop), studio_output for prints/warnings/errors, studio_screenshot to see the viewport. After changing scripts, verify with playtest action \"test\" and fix errors your change caused (at most 2 rounds). Take a screenshot when the user asks you to look or after visual builds.\n\
+         - For a flowchart or diagram (game loop, player journey, UI/screen flow, state machine, client-server sequence, architecture) call draw_flow: it draws on the Flow tab. Read a board with read_flow before changing it with mode \"merge\". Never draw diagrams as text.\n\
          - For jobs with 3+ stages, keep update_tasks current. Load a matching skill with read_skill before specialised work.\n\
          - Keep client and server responsibilities separate; validate everything the client sends to the server.\n\
          - After the work, save a short handoff with remember_work.\n\n\
@@ -279,6 +280,7 @@ fn summary(name: &str, args: &Value) -> String {
         "read_doc" => args["name"].as_str().unwrap_or("").to_string(),
         "read_skill" | "read_skill_file" => args["id"].as_str().unwrap_or("").to_string(),
         "playtest" => args["action"].as_str().unwrap_or("").to_string(),
+        "draw_flow" | "read_flow" => args["board"].as_str().unwrap_or("").to_string(),
         _ => String::new(),
     }
 }

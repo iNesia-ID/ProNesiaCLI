@@ -25,6 +25,8 @@ jobs:
         run: cargo fmt --check
       - name: Tes
         run: cargo test
+      - name: Uji asap panel Flow
+        run: node tests/ui/flow_smoke.cjs ui tests/fixtures/v1_flow.json
       - name: Build rilis
         run: cargo build --release
       - uses: actions/upload-artifact@v4

@@ -81,3 +81,21 @@ main{flex:1;min-height:0;position:relative}
 h3{margin:8px 0 0}
 .notice{margin:8px 12px 0;padding:8px 12px;border:1px solid var(--ok);border-radius:8px;color:var(--ok);display:flex;gap:10px;align-items:center;justify-content:space-between}
 .notice.err{border-color:var(--warn);color:var(--warn)}
+.sep{width:1px;height:22px;background:var(--line)}
+button.active{border-color:var(--accent);color:var(--accent)}
+.flow-canvas{flex:1;min-width:0;position:relative;background:#0b0e17;border:1px solid var(--line);border-radius:8px;overflow:hidden;touch-action:none;user-select:none}
+.flow-canvas svg{width:100%;height:100%;display:block}
+.flow-empty{position:absolute;inset:auto 0 40% 0;pointer-events:none}
+.flow-inspect{width:280px;overflow:auto}
+.flow-inspect textarea{resize:vertical}
+.fl-field{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:12px}
+.fl-grid{fill:#2a3150}.fl-bg{cursor:grab}
+.fl-node{cursor:pointer}.fl-node.sel>*:first-child{stroke:#fff;stroke-width:3}.fl-node.from>*:first-child{stroke:var(--warn);stroke-width:3}
+.fl-text{fill:var(--text);font-size:13px}.fl-text.small{font-size:11.5px}.fl-text.b{font-weight:600}.fl-text.mono{font-family:var(--mono)}
+.fl-lane{fill:var(--text);font-size:13px;font-weight:600}
+.fl-dot{fill:var(--muted)}
+.fl-line{fill:none;stroke:#8a93ad;stroke-width:2}.fl-line.dashed{stroke-dasharray:7 5}.fl-line.dotted{stroke-dasharray:2 4}
+.fl-hit{fill:none;stroke:transparent;stroke-width:12;cursor:pointer}
+.fl-edge.sel .fl-line{stroke:var(--accent);stroke-width:3}
+.fl-head{fill:#8a93ad}
+.fl-tag{fill:var(--panel2);stroke:var(--line)}

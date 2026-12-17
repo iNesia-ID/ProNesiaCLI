@@ -1,0 +1,2067 @@
+{
+ "templates": {
+  "blank": {
+   "version": 2,
+   "direction": "TB",
+   "nodes": [],
+   "edges": []
+  },
+  "core_loop": {
+   "version": 2,
+   "direction": "TB",
+   "nodes": [
+    {
+     "id": "join",
+     "label": "Player joins",
+     "kind": "start",
+     "x": 356,
+     "y": 40,
+     "w": 168,
+     "h": 48,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "lobby",
+     "label": "Lobby",
+     "kind": "screen",
+     "x": 340,
+     "y": 160,
+     "w": 200,
+     "h": 112,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "round",
+     "label": "Start round",
+     "kind": "process",
+     "x": 348,
+     "y": 344,
+     "w": 184,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "play",
+     "label": "Play: collect / fight / build",
+     "kind": "process",
+     "x": 348,
+     "y": 480,
+     "w": 184,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "win",
+     "label": "Round won?",
+     "kind": "decision",
+     "x": 372,
+     "y": 616,
+     "w": 136,
+     "h": 136,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "reward",
+     "label": "Earn coins & XP",
+     "kind": "process",
+     "x": 230,
+     "y": 824,
+     "w": 184,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "respawn",
+     "label": "Respawn",
+     "kind": "process",
+     "x": 466,
+     "y": 824,
+     "w": 184,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "shop",
+     "label": "Shop",
+     "kind": "screen",
+     "x": 81,
+     "y": 960,
+     "w": 200,
+     "h": 112,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "upgrade",
+     "label": "Buy upgrade",
+     "kind": "process",
+     "x": 40,
+     "y": 1144,
+     "w": 184,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "save",
+     "label": "Save profile (DataStore)",
+     "kind": "data",
+     "x": 333,
+     "y": 984,
+     "w": 260,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "leave",
+     "label": "Leave game",
+     "kind": "end",
+     "x": 276,
+     "y": 1152,
+     "w": 168,
+     "h": 48,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    }
+   ],
+   "edges": [
+    {
+     "id": "e1",
+     "from": "join",
+     "to": "lobby",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e2",
+     "from": "lobby",
+     "to": "round",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e3",
+     "from": "round",
+     "to": "play",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e4",
+     "from": "play",
+     "to": "win",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e5",
+     "from": "win",
+     "to": "reward",
+     "label": "Yes",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e6",
+     "from": "win",
+     "to": "respawn",
+     "label": "No",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e7",
+     "from": "respawn",
+     "to": "play",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e8",
+     "from": "reward",
+     "to": "shop",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e9",
+     "from": "shop",
+     "to": "upgrade",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e10",
+     "from": "upgrade",
+     "to": "round",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e11",
+     "from": "reward",
+     "to": "save",
+     "label": "",
+     "style": "dashed",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e12",
+     "from": "shop",
+     "to": "leave",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    }
+   ]
+  },
+  "onboarding": {
+   "version": 2,
+   "direction": "TB",
+   "nodes": [
+    {
+     "id": "first",
+     "label": "First join",
+     "kind": "start",
+     "x": 162,
+     "y": 40,
+     "w": 168,
+     "h": 48,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "load",
+     "label": "Load profile",
+     "kind": "process",
+     "x": 154,
+     "y": 160,
+     "w": 184,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "isNew",
+     "label": "New player?",
+     "kind": "decision",
+     "x": 178,
+     "y": 296,
+     "w": 136,
+     "h": 136,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "tutorial",
+     "label": "Tutorial screen",
+     "kind": "screen",
+     "x": 146,
+     "y": 504,
+     "w": 200,
+     "h": 112,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "hub",
+     "label": "Main hub",
+     "kind": "screen",
+     "x": 146,
+     "y": 1096,
+     "w": 200,
+     "h": 112,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "task1",
+     "label": "Task 1: move & jump",
+     "kind": "process",
+     "x": 154,
+     "y": 688,
+     "w": 184,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "task2",
+     "label": "Task 2: first collectible",
+     "kind": "process",
+     "x": 154,
+     "y": 824,
+     "w": 184,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "gift",
+     "label": "Starter reward",
+     "kind": "process",
+     "x": 154,
+     "y": 960,
+     "w": 184,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "quests",
+     "label": "Daily quests",
+     "kind": "process",
+     "x": 40,
+     "y": 1280,
+     "w": 184,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "play",
+     "label": "Play",
+     "kind": "end",
+     "x": 276,
+     "y": 1288,
+     "w": 168,
+     "h": 48,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    }
+   ],
+   "edges": [
+    {
+     "id": "e1",
+     "from": "first",
+     "to": "load",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e2",
+     "from": "load",
+     "to": "isNew",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e3",
+     "from": "isNew",
+     "to": "tutorial",
+     "label": "Yes",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e4",
+     "from": "isNew",
+     "to": "hub",
+     "label": "No",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e5",
+     "from": "tutorial",
+     "to": "task1",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e6",
+     "from": "task1",
+     "to": "task2",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e7",
+     "from": "task2",
+     "to": "gift",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e8",
+     "from": "gift",
+     "to": "hub",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e9",
+     "from": "hub",
+     "to": "quests",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e10",
+     "from": "hub",
+     "to": "play",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    }
+   ]
+  },
+  "client_server": {
+   "version": 2,
+   "direction": "LR",
+   "nodes": [
+    {
+     "id": "client",
+     "label": "Client",
+     "kind": "lane",
+     "x": 40,
+     "y": 40,
+     "w": 1804,
+     "h": 208,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "press",
+     "label": "Player presses Buy",
+     "kind": "process",
+     "x": 72,
+     "y": 128,
+     "w": 184,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "client",
+     "rows": []
+    },
+    {
+     "id": "fire",
+     "label": "BuyItem RemoteEvent",
+     "kind": "event",
+     "x": 328,
+     "y": 134,
+     "w": 160,
+     "h": 52,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "client",
+     "rows": []
+    },
+    {
+     "id": "ui",
+     "label": "Update shop UI",
+     "kind": "screen",
+     "x": 1612,
+     "y": 104,
+     "w": 200,
+     "h": 112,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "client",
+     "rows": []
+    },
+    {
+     "id": "server",
+     "label": "Server",
+     "kind": "lane",
+     "x": 40,
+     "y": 276,
+     "w": 1804,
+     "h": 276,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "check",
+     "label": "Enough coins?",
+     "kind": "decision",
+     "x": 560,
+     "y": 362,
+     "w": 136,
+     "h": 136,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "server",
+     "rows": []
+    },
+    {
+     "id": "deduct",
+     "label": "Deduct coins",
+     "kind": "process",
+     "x": 768,
+     "y": 340,
+     "w": 184,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "server",
+     "rows": []
+    },
+    {
+     "id": "grant",
+     "label": "Give item",
+     "kind": "process",
+     "x": 1024,
+     "y": 340,
+     "w": 184,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "server",
+     "rows": []
+    },
+    {
+     "id": "save",
+     "label": "Save profile",
+     "kind": "data",
+     "x": 1280,
+     "y": 340,
+     "w": 260,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "server",
+     "rows": []
+    },
+    {
+     "id": "deny",
+     "label": "Send error message",
+     "kind": "process",
+     "x": 768,
+     "y": 456,
+     "w": 184,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "server",
+     "rows": []
+    }
+   ],
+   "edges": [
+    {
+     "id": "e1",
+     "from": "press",
+     "to": "fire",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e2",
+     "from": "deduct",
+     "to": "grant",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e3",
+     "from": "grant",
+     "to": "save",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e4",
+     "from": "fire",
+     "to": "check",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e5",
+     "from": "check",
+     "to": "deduct",
+     "label": "Yes",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e6",
+     "from": "check",
+     "to": "deny",
+     "label": "No",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e7",
+     "from": "save",
+     "to": "ui",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e8",
+     "from": "deny",
+     "to": "ui",
+     "label": "",
+     "style": "dashed",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    }
+   ]
+  },
+  "npc_states": {
+   "version": 2,
+   "direction": "TB",
+   "nodes": [
+    {
+     "id": "spawn",
+     "label": "Spawn",
+     "kind": "start",
+     "x": 154,
+     "y": 40,
+     "w": 168,
+     "h": 48,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "idle",
+     "label": "Idle",
+     "kind": "process",
+     "x": 146,
+     "y": 160,
+     "w": 184,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "patrol",
+     "label": "Patrol waypoints",
+     "kind": "process",
+     "x": 146,
+     "y": 296,
+     "w": 184,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "sees",
+     "label": "Player in range?",
+     "kind": "decision",
+     "x": 170,
+     "y": 432,
+     "w": 136,
+     "h": 136,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "chase",
+     "label": "Chase player",
+     "kind": "process",
+     "x": 146,
+     "y": 640,
+     "w": 184,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "close",
+     "label": "Within 5 studs?",
+     "kind": "decision",
+     "x": 170,
+     "y": 776,
+     "w": 136,
+     "h": 136,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "attack",
+     "label": "Attack",
+     "kind": "process",
+     "x": 40,
+     "y": 1020,
+     "w": 184,
+     "h": 64,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "lost",
+     "label": "Lost sight?",
+     "kind": "decision",
+     "x": 276,
+     "y": 984,
+     "w": 136,
+     "h": 136,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "dead",
+     "label": "NPC health 0?",
+     "kind": "decision",
+     "x": 117,
+     "y": 1192,
+     "w": 136,
+     "h": 136,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    },
+    {
+     "id": "die",
+     "label": "Die & drop loot",
+     "kind": "end",
+     "x": 101,
+     "y": 1400,
+     "w": 168,
+     "h": 48,
+     "color": "",
+     "detail": "",
+     "path": "",
+     "lane": "",
+     "rows": []
+    }
+   ],
+   "edges": [
+    {
+     "id": "e1",
+     "from": "spawn",
+     "to": "idle",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e2",
+     "from": "idle",
+     "to": "patrol",
+     "label": "timer",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e3",
+     "from": "patrol",
+     "to": "sees",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e4",
+     "from": "sees",
+     "to": "patrol",
+     "label": "No",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e5",
+     "from": "sees",
+     "to": "chase",
+     "label": "Yes",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e6",
+     "from": "chase",
+     "to": "close",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e7",
+     "from": "close",
+     "to": "attack",
+     "label": "Yes",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e8",
+     "from": "close",
+     "to": "lost",
+     "label": "No",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e9",
+     "from": "lost",
+     "to": "idle",
+     "label": "Yes",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e10",
+     "from": "lost",
+     "to": "chase",
+     "label": "No",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e11",
+     "from": "attack",
+     "to": "dead",
+     "label": "",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e12",
+     "from": "dead",
+     "to": "chase",
+     "label": "No",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    },
+    {
+     "id": "e13",
+     "from": "dead",
+     "to": "die",
+     "label": "Yes",
+     "style": "solid",
+     "route": "ortho",
+     "arrow": "end",
+     "fromSide": "auto",
+     "toSide": "auto",
+     "bend": 0
+    }
+   ]
+  }
+ },
+ "cases": [
+  {
+   "current": null,
+   "args": {
+    "nodes": [
+     {
+      "id": "a",
+      "label": "A",
+      "kind": "start"
+     },
+     {
+      "id": "b",
+      "label": "B"
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b"
+     }
+    ]
+   },
+   "flow": {
+    "version": 2,
+    "direction": "TB",
+    "nodes": [
+     {
+      "id": "a",
+      "label": "A",
+      "kind": "start",
+      "x": 48,
+      "y": 40,
+      "w": 168,
+      "h": 48,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     },
+     {
+      "id": "b",
+      "label": "B",
+      "kind": "process",
+      "x": 40,
+      "y": 160,
+      "w": 184,
+      "h": 64,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     }
+    ],
+    "edges": [
+     {
+      "id": "e1",
+      "from": "a",
+      "to": "b",
+      "label": "",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     }
+    ]
+   }
+  },
+  {
+   "current": {
+    "version": 2,
+    "direction": "TB",
+    "nodes": [
+     {
+      "id": "a",
+      "label": "A",
+      "kind": "start",
+      "x": 48,
+      "y": 40,
+      "w": 168,
+      "h": 48,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     },
+     {
+      "id": "b",
+      "label": "B",
+      "kind": "process",
+      "x": 900,
+      "y": 160,
+      "w": 184,
+      "h": 64,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     }
+    ],
+    "edges": [
+     {
+      "id": "e1",
+      "from": "a",
+      "to": "b",
+      "label": "",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     }
+    ]
+   },
+   "args": {
+    "mode": "merge",
+    "nodes": [
+     {
+      "id": "b",
+      "label": "B2"
+     },
+     {
+      "id": "c",
+      "label": "C"
+     },
+     {
+      "id": "d",
+      "label": "D"
+     }
+    ],
+    "edges": [
+     {
+      "from": "b",
+      "to": "c",
+      "label": "lanjut"
+     },
+     {
+      "from": "d",
+      "to": "d"
+     }
+    ],
+    "remove": [
+     "a"
+    ]
+   },
+   "flow": {
+    "version": 2,
+    "direction": "TB",
+    "nodes": [
+     {
+      "id": "b",
+      "label": "B2",
+      "kind": "process",
+      "x": 900,
+      "y": 160,
+      "w": 184,
+      "h": 64,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     },
+     {
+      "id": "c",
+      "label": "C",
+      "kind": "process",
+      "x": 900,
+      "y": 296,
+      "w": 184,
+      "h": 64,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     },
+     {
+      "id": "d",
+      "label": "D",
+      "kind": "process",
+      "x": 1132,
+      "y": 320,
+      "w": 184,
+      "h": 64,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     }
+    ],
+    "edges": [
+     {
+      "id": "e1",
+      "from": "b",
+      "to": "c",
+      "label": "lanjut",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     },
+     {
+      "id": "e2",
+      "from": "d",
+      "to": "d",
+      "label": "",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     }
+    ]
+   }
+  },
+  {
+   "current": null,
+   "args": {
+    "direction": "LR",
+    "nodes": [
+     {
+      "id": "cl",
+      "label": "Client",
+      "kind": "lane"
+     },
+     {
+      "id": "sv",
+      "label": "Server",
+      "kind": "lane"
+     },
+     {
+      "id": "empty",
+      "label": "Kosong",
+      "kind": "lane"
+     },
+     {
+      "id": "p",
+      "label": "Press",
+      "lane": "cl",
+      "kind": "start"
+     },
+     {
+      "id": "r",
+      "label": "Remote",
+      "kind": "event",
+      "lane": "cl"
+     },
+     {
+      "id": "k",
+      "label": "Cek?",
+      "kind": "decision",
+      "lane": "sv"
+     },
+     {
+      "id": "ok",
+      "label": "OK",
+      "lane": "sv"
+     },
+     {
+      "id": "no",
+      "label": "Tolak",
+      "lane": "sv"
+     },
+     {
+      "id": "n1",
+      "label": "Catatan",
+      "kind": "note"
+     },
+     {
+      "id": "t",
+      "label": "Tabel",
+      "kind": "data",
+      "rows": [
+       "a | 1",
+       "b | 2"
+      ]
+     }
+    ],
+    "edges": [
+     {
+      "from": "p",
+      "to": "r"
+     },
+     {
+      "from": "r",
+      "to": "k"
+     },
+     {
+      "from": "k",
+      "to": "ok",
+      "label": "Ya"
+     },
+     {
+      "from": "k",
+      "to": "no",
+      "label": "Tidak"
+     },
+     {
+      "from": "no",
+      "to": "p",
+      "style": "dashed"
+     },
+     {
+      "from": "ok",
+      "to": "t"
+     }
+    ]
+   },
+   "flow": {
+    "version": 2,
+    "direction": "LR",
+    "nodes": [
+     {
+      "id": "cl",
+      "label": "Client",
+      "kind": "lane",
+      "x": 40,
+      "y": 180,
+      "w": 1260,
+      "h": 148,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     },
+     {
+      "id": "sv",
+      "label": "Server",
+      "kind": "lane",
+      "x": 40,
+      "y": 356,
+      "w": 1260,
+      "h": 276,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     },
+     {
+      "id": "empty",
+      "label": "Kosong",
+      "kind": "lane",
+      "x": 40,
+      "y": 660,
+      "w": 1260,
+      "h": 336,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     },
+     {
+      "id": "p",
+      "label": "Press",
+      "kind": "start",
+      "x": 72,
+      "y": 246,
+      "w": 168,
+      "h": 48,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "cl",
+      "rows": []
+     },
+     {
+      "id": "r",
+      "label": "Remote",
+      "kind": "event",
+      "x": 312,
+      "y": 244,
+      "w": 160,
+      "h": 52,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "cl",
+      "rows": []
+     },
+     {
+      "id": "k",
+      "label": "Cek?",
+      "kind": "decision",
+      "x": 544,
+      "y": 442,
+      "w": 136,
+      "h": 136,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "sv",
+      "rows": []
+     },
+     {
+      "id": "ok",
+      "label": "OK",
+      "kind": "process",
+      "x": 752,
+      "y": 420,
+      "w": 184,
+      "h": 64,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "sv",
+      "rows": []
+     },
+     {
+      "id": "no",
+      "label": "Tolak",
+      "kind": "process",
+      "x": 752,
+      "y": 536,
+      "w": 184,
+      "h": 64,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "sv",
+      "rows": []
+     },
+     {
+      "id": "n1",
+      "label": "Catatan",
+      "kind": "note",
+      "x": 1364,
+      "y": 40,
+      "w": 210,
+      "h": 96,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     },
+     {
+      "id": "t",
+      "label": "Tabel",
+      "kind": "data",
+      "x": 1008,
+      "y": 40,
+      "w": 260,
+      "h": 88,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": [
+       "a | 1",
+       "b | 2"
+      ]
+     }
+    ],
+    "edges": [
+     {
+      "id": "e1",
+      "from": "p",
+      "to": "r",
+      "label": "",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     },
+     {
+      "id": "e2",
+      "from": "r",
+      "to": "k",
+      "label": "",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     },
+     {
+      "id": "e3",
+      "from": "k",
+      "to": "ok",
+      "label": "Ya",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     },
+     {
+      "id": "e4",
+      "from": "k",
+      "to": "no",
+      "label": "Tidak",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     },
+     {
+      "id": "e5",
+      "from": "no",
+      "to": "p",
+      "label": "",
+      "style": "dashed",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     },
+     {
+      "id": "e6",
+      "from": "ok",
+      "to": "t",
+      "label": "",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     }
+    ]
+   }
+  },
+  {
+   "current": null,
+   "args": {
+    "mermaid": "graph LR\n A -- teks panjang --> B & C\n B ==> D; C -.-> D\n D --o E\n E <-.-> A\n subgraph Grup Satu\n  F{{Sys}} --- G>Catatan]\n end\n F --x A"
+   },
+   "flow": {
+    "version": 2,
+    "direction": "LR",
+    "nodes": [
+     {
+      "id": "A",
+      "label": "A",
+      "kind": "process",
+      "x": 353,
+      "y": 98,
+      "w": 184,
+      "h": 64,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     },
+     {
+      "id": "B",
+      "label": "B",
+      "kind": "process",
+      "x": 622,
+      "y": 40,
+      "w": 184,
+      "h": 64,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     },
+     {
+      "id": "C",
+      "label": "C",
+      "kind": "process",
+      "x": 622,
+      "y": 156,
+      "w": 184,
+      "h": 64,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     },
+     {
+      "id": "D",
+      "label": "D",
+      "kind": "process",
+      "x": 878,
+      "y": 98,
+      "w": 184,
+      "h": 64,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     },
+     {
+      "id": "E",
+      "label": "E",
+      "kind": "process",
+      "x": 1134,
+      "y": 98,
+      "w": 184,
+      "h": 64,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     },
+     {
+      "id": "grup_satu",
+      "label": "Grup Satu",
+      "kind": "lane",
+      "x": 40,
+      "y": 272,
+      "w": 1310,
+      "h": 192,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     },
+     {
+      "id": "F",
+      "label": "Sys",
+      "kind": "system",
+      "x": 72,
+      "y": 346,
+      "w": 196,
+      "h": 76,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "grup_satu",
+      "rows": []
+     },
+     {
+      "id": "G",
+      "label": "Catatan",
+      "kind": "note",
+      "x": 340,
+      "y": 336,
+      "w": 210,
+      "h": 96,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "grup_satu",
+      "rows": []
+     }
+    ],
+    "edges": [
+     {
+      "id": "e1",
+      "from": "A",
+      "to": "B",
+      "label": "teks panjang",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     },
+     {
+      "id": "e2",
+      "from": "A",
+      "to": "C",
+      "label": "teks panjang",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     },
+     {
+      "id": "e3",
+      "from": "B",
+      "to": "D",
+      "label": "",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     },
+     {
+      "id": "e4",
+      "from": "C",
+      "to": "D",
+      "label": "",
+      "style": "dashed",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     },
+     {
+      "id": "e5",
+      "from": "D",
+      "to": "E",
+      "label": "",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     },
+     {
+      "id": "e6",
+      "from": "E",
+      "to": "A",
+      "label": "",
+      "style": "dashed",
+      "route": "ortho",
+      "arrow": "both",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     },
+     {
+      "id": "e7",
+      "from": "F",
+      "to": "G",
+      "label": "",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "none",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     },
+     {
+      "id": "e8",
+      "from": "F",
+      "to": "A",
+      "label": "",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     }
+    ]
+   }
+  },
+  {
+   "current": null,
+   "args": {
+    "nodes": [
+     {
+      "id": "x",
+      "label": "X"
+     },
+     {
+      "id": "y",
+      "label": "Y"
+     },
+     {
+      "id": "z",
+      "label": "Z"
+     },
+     {
+      "id": "w",
+      "label": "W"
+     }
+    ],
+    "edges": [
+     {
+      "from": "x",
+      "to": "y"
+     },
+     {
+      "from": "y",
+      "to": "z"
+     },
+     {
+      "from": "z",
+      "to": "x"
+     },
+     {
+      "from": "x",
+      "to": "w"
+     },
+     {
+      "from": "w",
+      "to": "z"
+     }
+    ]
+   },
+   "flow": {
+    "version": 2,
+    "direction": "TB",
+    "nodes": [
+     {
+      "id": "x",
+      "label": "X",
+      "kind": "process",
+      "x": 158,
+      "y": 40,
+      "w": 184,
+      "h": 64,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     },
+     {
+      "id": "y",
+      "label": "Y",
+      "kind": "process",
+      "x": 40,
+      "y": 176,
+      "w": 184,
+      "h": 64,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     },
+     {
+      "id": "z",
+      "label": "Z",
+      "kind": "process",
+      "x": 158,
+      "y": 312,
+      "w": 184,
+      "h": 64,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     },
+     {
+      "id": "w",
+      "label": "W",
+      "kind": "process",
+      "x": 276,
+      "y": 176,
+      "w": 184,
+      "h": 64,
+      "color": "",
+      "detail": "",
+      "path": "",
+      "lane": "",
+      "rows": []
+     }
+    ],
+    "edges": [
+     {
+      "id": "e1",
+      "from": "x",
+      "to": "y",
+      "label": "",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     },
+     {
+      "id": "e2",
+      "from": "y",
+      "to": "z",
+      "label": "",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     },
+     {
+      "id": "e3",
+      "from": "z",
+      "to": "x",
+      "label": "",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     },
+     {
+      "id": "e4",
+      "from": "x",
+      "to": "w",
+      "label": "",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     },
+     {
+      "id": "e5",
+      "from": "w",
+      "to": "z",
+      "label": "",
+      "style": "solid",
+      "route": "ortho",
+      "arrow": "end",
+      "fromSide": "auto",
+      "toSide": "auto",
+      "bend": 0
+     }
+    ]
+   }
+  }
+ ]
+}
