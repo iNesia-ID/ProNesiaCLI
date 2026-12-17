@@ -10,6 +10,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { atomic, check } from './store.mjs';
 import { changeDiff } from './diff.mjs';
+import { captureStudio } from './screenshot.mjs';
 
 export const TELEGRAM_FILE = 'telegram.json';
 export const PAIR_TTL_MS = 10 * 60000;
@@ -44,6 +45,11 @@ export const HELP = [
   '/ai  kembali mengirim pesan ke agen AI',
   '/tutup  tutup terminal',
   '',
+  'Layar Studio',
+  '/foto  gambar jendela Roblox Studio',
+  '/foto auto [detik]  perbarui gambar otomatis (tiap 5 detik, berhenti sendiri setelah 10 menit)',
+  '/foto stop  hentikan pembaruan otomatis',
+  '',
   'Lainnya',
   '/docs  daftar dokumen, /doc <nama> baca dokumen',
   '/status  ringkasan keadaan',
@@ -63,6 +69,13 @@ export const SCREEN_LINES = 45;
 export const LIVE_TICK_MS = 500;
 export const LIVE_EDIT_MS = 1500;
 export const LIVE_NEW_MESSAGE_MS = 15000;
+// Gambar Studio: pembaruan otomatis mengedit foto yang sama, hanya kalau gambarnya berubah, dan berhenti sendiri.
+export const SHOT_INTERVAL_S = 5;
+export const SHOT_MIN_S = 3;
+export const SHOT_MAX_S = 60;
+export const SHOT_AUTO_MS = 10 * 60000;
+const shotButtons = auto => ({ inline_keyboard: [[{ text: 'Perbarui', callback_data: 'fs:now' },
+  auto ? { text: 'Berhenti', callback_data: 'fs:stop' } : { text: 'Otomatis', callback_data: 'fs:auto' }]] });
 const escapeHtml = value => String(value).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 // Layar dalam <pre>, tetap di bawah batas panjang Telegram setelah karakter HTML di-escape.
 export function screenHtml(screenText) {
@@ -108,6 +121,11 @@ export class TelegramBot {
     this.liveTickMs = options.liveTickMs ?? LIVE_TICK_MS;
     this.liveEditMs = options.liveEditMs ?? LIVE_EDIT_MS;
     this.liveNewMessageMs = options.liveNewMessageMs ?? LIVE_NEW_MESSAGE_MS;
+    // Gambar jendela Studio; bisa diganti di tes (Windows saja di PC sungguhan).
+    this.capture = options.capture || (title => captureStudio({ root: app.store.root, title }));
+    this.shot = null; // { chatId, messageId, hash, auto: { interval, until } | null, pausedUntil }
+    this.shotAutoMs = options.shotAutoMs ?? SHOT_AUTO_MS;
+    this.shotUnitMs = options.shotUnitMs ?? 1000; // satu "detik" dari /foto auto <detik>; diperkecil di tes
   }
 
   config() {
@@ -148,7 +166,7 @@ export class TelegramBot {
     this.pairing = { code: String(crypto.randomInt(0, 1000000)).padStart(6, '0'), expires: this.now() + PAIR_TTL_MS, tries: 0 };
     return { code: this.pairing.code, expiresAt: new Date(this.pairing.expires).toISOString() };
   }
-  unpair() { const c = this.config(); this.save({ ...c, chatId: null, userName: '' }); this.pairing = null; this.current = null; this.stopLive(); return this.status(); }
+  unpair() { const c = this.config(); this.save({ ...c, chatId: null, userName: '' }); this.pairing = null; this.current = null; this.stopLive(); this.stopShot(); return this.status(); }
 
   // start/stop ikut bridge (listen/close); perubahan pengaturan hanya memulai ulang bot bila bridge sedang berjalan.
   start() { this.wanted = true; this.launch(); }
@@ -162,7 +180,7 @@ export class TelegramBot {
     this.loop = this.run(signal).catch(() => {}).finally(() => { if (this.abort?.signal === signal) this.loop = null; });
   }
   async halt() {
-    this.stopLive();
+    this.stopLive(); this.stopShot();
     const loop = this.loop; this.abort?.abort(); this.loop = null;
     if (loop) await loop;
   }
@@ -172,8 +190,10 @@ export class TelegramBot {
 
   async api(method, body = {}, signal) {
     const { token } = this.config();
+    // FormData untuk mengirim file (foto Studio); selain itu JSON.
+    const form = body instanceof FormData;
     const response = await this.fetch(`https://api.telegram.org/bot${token}/${method}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+      method: 'POST', ...(form ? {} : { headers: { 'Content-Type': 'application/json' } }), body: form ? body : JSON.stringify(body), signal });
     const data = await response.json().catch(() => ({}));
     if (!data.ok) {
       const error = new Error(data.description || `Telegram menjawab ${response.status}`); error.code = data.error_code || response.status;
@@ -235,6 +255,7 @@ export class TelegramBot {
       if (name === '/layar') return await this.sendScreen(chatId);
       if (name === '/ai') { if (this.current) this.current.input = 'ai'; this.stopLive(); return await this.send(chatId, 'Pesan biasa sekarang dikirim ke agen AI. Kembali ke terminal dengan /terminal.'); }
       if (name === '/tutup') return await this.closeTerminal(chatId);
+      if (name === '/foto' || name === '/screenshot' || name === '/ss') return await this.shotCommand(chatId, rest);
       if (name === '/docs') return await this.docsCommand(chatId);
       if (name === '/doc') return await this.docCommand(chatId, arg);
       if (name === '/restart') return await this.restartBridge(chatId);
@@ -372,6 +393,16 @@ export class TelegramBot {
         await answer();
         return await this.sendScreen(c.chatId, { settle: true });
       } catch (error) { return answer(error.message.slice(0, 190)); }
+    }
+    const shot = /^fs:(now|auto|stop)$/.exec(data);
+    if (shot) {
+      await answer(shot[1] === 'stop' ? 'Dihentikan' : 'Mengambil gambar...');
+      const messageId = query.message?.message_id;
+      try {
+        if (shot[1] === 'stop') return await this.stopShotAuto(c.chatId, messageId);
+        if (shot[1] === 'auto') return await this.startShotAuto(c.chatId, null, messageId);
+        return await this.refreshShot(c.chatId, messageId);
+      } catch (error) { return this.send(c.chatId, error.message); }
     }
     const change = /^ch:([\w-]{1,64}):(apply|reject)$/.exec(data);
     if (change) {
@@ -547,6 +578,115 @@ export class TelegramBot {
     this.app.terminals.close(terminal);
     this.current.terminal = null; this.current.input = 'ai';
     return this.send(chatId, 'Terminal ditutup. Pesan biasa kembali ke agen AI.');
+  }
+
+  // Gambar jendela Studio (bukan seluruh layar). Satu foto; pembaruan otomatis mengedit foto itu.
+  placeTitle() { try { return this.place().name || ''; } catch { return ''; } }
+  shotCaption(title, auto) {
+    const time = new Date(this.now()).toLocaleTimeString('id-ID', { hour12: false });
+    const head = `${title || 'Roblox Studio'} · ${time}`;
+    if (!auto) return head;
+    const minutes = Math.max(1, Math.round((auto.until - this.now()) / 60000));
+    return `${head}\nDiperbarui otomatis tiap ${Math.round(auto.interval / this.shotUnitMs)} detik, berhenti sendiri dalam ${minutes} menit.`;
+  }
+  async takeShot() {
+    const result = await this.capture(this.placeTitle());
+    return { ...result, hash: crypto.createHash('sha256').update(result.image).digest('hex') };
+  }
+  // sendPhoto menerima file di field "photo"; editMessageMedia lewat "attach://shot".
+  photoForm(fields, image, field = 'shot') {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(fields)) form.append(key, typeof value === 'string' ? value : JSON.stringify(value));
+    form.append(field, new Blob([image], { type: 'image/jpeg' }), 'studio.jpg');
+    return form;
+  }
+  async sendShot(chatId, auto = null) {
+    const shot = await this.takeShot();
+    const form = this.photoForm({ chat_id: String(chatId), caption: this.shotCaption(shot.title, auto), reply_markup: shotButtons(Boolean(auto)) }, shot.image, 'photo');
+    const sent = await this.api('sendPhoto', form);
+    this.shot = { chatId, messageId: sent?.message_id ?? null, hash: shot.hash, auto, pausedUntil: 0 };
+    return sent;
+  }
+  // Ganti foto yang sudah ada. false bila pesannya sudah tidak ada (dihapus di HP).
+  async editShot(chatId, messageId, shot, auto) {
+    try {
+      await this.api('editMessageMedia', this.photoForm({ chat_id: String(chatId), message_id: String(messageId),
+        media: { type: 'photo', media: 'attach://shot', caption: this.shotCaption(shot.title, auto) }, reply_markup: shotButtons(Boolean(auto)) }, shot.image));
+      return true;
+    } catch (error) {
+      if (/not modified/i.test(error.message)) return true;
+      if (error.code === 429) throw error;
+      if (/not found|can't be edited/i.test(error.message)) return false;
+      throw error;
+    }
+  }
+  async shotCommand(chatId, args = []) {
+    const word = String(args[0] || '').toLowerCase();
+    if (['stop', 'berhenti', 'off'].includes(word)) {
+      const running = Boolean(this.shot?.auto);
+      await this.stopShotAuto(chatId, this.shot?.messageId);
+      return this.send(chatId, running ? 'Pembaruan otomatis dihentikan.' : 'Tidak ada pembaruan otomatis yang berjalan.');
+    }
+    if (['auto', 'otomatis', 'live'].includes(word)) return this.startShotAuto(chatId, args[1]);
+    return this.sendShot(chatId);
+  }
+  async refreshShot(chatId, messageId) {
+    const auto = this.shot?.messageId === messageId ? this.shot.auto : null;
+    const shot = await this.takeShot();
+    if (messageId && await this.editShot(chatId, messageId, shot, auto)) {
+      this.shot = { ...(this.shot?.messageId === messageId ? this.shot : { chatId, messageId, auto: null, pausedUntil: 0 }), hash: shot.hash };
+      return;
+    }
+    return this.sendShot(chatId, auto);
+  }
+  async startShotAuto(chatId, seconds, messageId = null) {
+    const wanted = seconds === undefined || seconds === null || seconds === '' ? SHOT_INTERVAL_S : Number(seconds);
+    check(Number.isFinite(wanted), `Tulis jedanya dalam detik, misalnya /foto auto ${SHOT_INTERVAL_S}`);
+    const interval = Math.min(SHOT_MAX_S, Math.max(SHOT_MIN_S, Math.round(wanted))) * this.shotUnitMs;
+    this.stopShotTimer();
+    const auto = { interval, until: this.now() + this.shotAutoMs };
+    const shot = await this.takeShot();
+    if (!(messageId && await this.editShot(chatId, messageId, shot, auto))) return this.sendShot(chatId, auto).then(sent => { this.scheduleShot(); return sent; });
+    this.shot = { chatId, messageId, hash: shot.hash, auto, pausedUntil: 0 };
+    this.scheduleShot();
+  }
+  async stopShotAuto(chatId, messageId) {
+    const shot = this.shot; this.stopShotTimer();
+    if (shot) shot.auto = null;
+    if (messageId) await this.api('editMessageReplyMarkup', { chat_id: chatId, message_id: messageId, reply_markup: shotButtons(false) }).catch(() => {});
+  }
+  stopShotTimer() { clearTimeout(this.shotTimer); this.shotTimer = null; }
+  stopShot() { this.stopShotTimer(); this.shot = null; }
+  scheduleShot() {
+    this.stopShotTimer();
+    const timer = setTimeout(() => {
+      void this.shotTick().catch(error => { this.lastError = this.clean(error.message); })
+        .finally(() => { if (this.shotTimer === timer && this.shot?.auto) this.scheduleShot(); });
+    }, this.shot?.auto?.interval ?? SHOT_INTERVAL_S * 1000);
+    timer.unref?.(); this.shotTimer = timer;
+  }
+  async shotTick() {
+    const state = this.shot; const auto = state?.auto; if (!auto) return;
+    const now = this.now();
+    if (now >= auto.until) {
+      state.auto = null; this.stopShotTimer();
+      await this.api('editMessageCaption', { chat_id: state.chatId, message_id: state.messageId,
+        caption: 'Pembaruan otomatis berhenti setelah 10 menit. Tekan Otomatis untuk lanjut.', reply_markup: shotButtons(false) }).catch(() => {});
+      return;
+    }
+    if (now < state.pausedUntil) return;
+    let shot;
+    try { shot = await this.takeShot(); }
+    catch (error) { state.auto = null; this.stopShotTimer(); return this.send(state.chatId, `Pembaruan otomatis berhenti: ${error.message}`); }
+    if (this.shot !== state || !state.auto) return;
+    if (shot.hash === state.hash) return; // gambar sama: tidak perlu mengirim ulang
+    try {
+      if (await this.editShot(state.chatId, state.messageId, shot, state.auto)) state.hash = shot.hash;
+      else { state.auto = null; this.stopShotTimer(); } // fotonya dihapus di HP: berhenti
+    } catch (error) {
+      if (error.code === 429) { state.pausedUntil = this.now() + Math.max(1, error.retryAfter) * 1000; return; }
+      throw error;
+    }
   }
 
   // Dokumen place (sama dengan tab Docs).
