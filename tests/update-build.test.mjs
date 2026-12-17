@@ -99,3 +99,20 @@ test('README and the guide give the update without uninstall and how to check th
   assert.match(readme, /`pronesia --version` menampilkan versi dan id build/);
   assert.match(read('Panduan ProNesiaCLI.html'), /Tidak perlu uninstall dulu/);
 });
+
+test('an update needs no Studio restart unless the plugin itself changed', () => {
+  // The writer leaves an identical plugin file alone and tells the installer whether it changed.
+  const writer = read('scripts/Plugin-Xml.ps1');
+  assert.match(writer, /ToBase64String\(\$old\) -ceq \[Convert\]::ToBase64String\(\$new\)\) \{ return \$false \}/);
+  assert.match(writer, /else \{ \[System\.IO\.File\]::Move\(\$temporary, \$fullPath\) \}\s+return \$true/);
+  const install = read('scripts/Install-ProNesiaCLI.ps1');
+  assert.match(install, /\$pluginChanged = \[bool\]\(Write-ProNesiaPluginXml /);
+  // Studio's reload setting is only read, never written.
+  assert.match(install, /'name="ReloadLocalPluginsOnChange">true<'/);
+  assert.doesNotMatch(install, /Set-Content[^\n]*GlobalSettings|GlobalSettings[^\n]*Set-Content/);
+  const done = install.split("Write-Host '  SELESAI!")[1];
+  assert.match(done, /if \(\$studioRunning -and -not \$pluginChanged\)[\s\S]+?Studio tidak perlu dibuka ulang/);
+  assert.match(done, /elseif \(\$studioRunning -and \$studioReloads\)/);
+  assert.match(done, /elseif \(\$studioRunning\) \{[\s\S]+?Reload plugin on file changes/);
+  assert.match(read('README.md'), /Studio boleh tetap terbuka/);
+});
