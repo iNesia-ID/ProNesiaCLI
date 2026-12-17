@@ -39,6 +39,7 @@ export const HELP = [
   '',
   'Terminal',
   '/terminal [powershell|cmd]  buka terminal; pesan biasa lalu masuk ke terminal',
+  '   output terminal (PowerShell, cmd, CLI AI) dikirim langsung ke sini selama terminal terbuka',
   '/layar  lihat layar terminal',
   '/ai  kembali mengirim pesan ke agen AI',
   '/tutup  tutup terminal',
@@ -57,7 +58,18 @@ const KEYBOARD = { inline_keyboard: [
   [{ text: 'y', callback_data: 'tk:y' }, { text: 'n', callback_data: 'tk:n' }, { text: 'Muat ulang layar', callback_data: 'tk:screen' }],
 ] };
 export const SCREEN_LINES = 45;
+// Layar langsung: pesan yang sama diedit paling cepat tiap 1,5 detik (batas Telegram sekitar 1 pesan per detik per chat).
+// Output baru setelah layar diam 15 detik dikirim sebagai pesan baru supaya HP berbunyi.
+export const LIVE_TICK_MS = 500;
+export const LIVE_EDIT_MS = 1500;
+export const LIVE_NEW_MESSAGE_MS = 15000;
 const escapeHtml = value => String(value).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+// Layar dalam <pre>, tetap di bawah batas panjang Telegram setelah karakter HTML di-escape.
+export function screenHtml(screenText) {
+  let body = escapeHtml(screenTail(screenText));
+  while (body.length > MESSAGE_LIMIT - 20) { const cut = body.indexOf('\n'); body = cut === -1 ? body.slice(-(MESSAGE_LIMIT - 20)) : body.slice(cut + 1); }
+  return `<pre>${body}</pre>`;
+}
 // Akhir layar terminal: baris kosong di ujung dibuang, lalu baris terakhir sebanyak muat di satu pesan.
 export function screenTail(screenText, lines = SCREEN_LINES, limit = MESSAGE_LIMIT - 100) {
   const rows = String(screenText || '').split('\n').map(line => line.trimEnd());
@@ -92,6 +104,10 @@ export class TelegramBot {
     this.pairing = null; // { code, expires, tries } hanya di memori
     this.current = null; // { place, chatId } untuk chat yang dipasangkan
     this.active = null; // { runId, project, chatId } jawaban yang sedang berjalan
+    this.live = null; // { terminal, chatId, messageId, html, revision, changedAt, editedAt, pausedUntil } layar terminal langsung
+    this.liveTickMs = options.liveTickMs ?? LIVE_TICK_MS;
+    this.liveEditMs = options.liveEditMs ?? LIVE_EDIT_MS;
+    this.liveNewMessageMs = options.liveNewMessageMs ?? LIVE_NEW_MESSAGE_MS;
   }
 
   config() {
@@ -132,7 +148,7 @@ export class TelegramBot {
     this.pairing = { code: String(crypto.randomInt(0, 1000000)).padStart(6, '0'), expires: this.now() + PAIR_TTL_MS, tries: 0 };
     return { code: this.pairing.code, expiresAt: new Date(this.pairing.expires).toISOString() };
   }
-  unpair() { const c = this.config(); this.save({ ...c, chatId: null, userName: '' }); this.pairing = null; this.current = null; return this.status(); }
+  unpair() { const c = this.config(); this.save({ ...c, chatId: null, userName: '' }); this.pairing = null; this.current = null; this.stopLive(); return this.status(); }
 
   // start/stop ikut bridge (listen/close); perubahan pengaturan hanya memulai ulang bot bila bridge sedang berjalan.
   start() { this.wanted = true; this.launch(); }
@@ -146,6 +162,7 @@ export class TelegramBot {
     this.loop = this.run(signal).catch(() => {}).finally(() => { if (this.abort?.signal === signal) this.loop = null; });
   }
   async halt() {
+    this.stopLive();
     const loop = this.loop; this.abort?.abort(); this.loop = null;
     if (loop) await loop;
   }
@@ -158,7 +175,10 @@ export class TelegramBot {
     const response = await this.fetch(`https://api.telegram.org/bot${token}/${method}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
     const data = await response.json().catch(() => ({}));
-    if (!data.ok) { const error = new Error(data.description || `Telegram menjawab ${response.status}`); error.code = data.error_code || response.status; throw error; }
+    if (!data.ok) {
+      const error = new Error(data.description || `Telegram menjawab ${response.status}`); error.code = data.error_code || response.status;
+      error.retryAfter = Number(data.parameters?.retry_after) || 0; throw error;
+    }
     return data.result;
   }
   async send(chatId, value, extra = {}) {
@@ -213,7 +233,7 @@ export class TelegramBot {
       if (name === '/perubahan') return await this.changesCommand(chatId);
       if (name === '/terminal') return await this.openTerminal(chatId, arg || 'powershell');
       if (name === '/layar') return await this.sendScreen(chatId);
-      if (name === '/ai') { if (this.current) this.current.input = 'ai'; return await this.send(chatId, 'Pesan biasa sekarang dikirim ke agen AI. Kembali ke terminal dengan /terminal.'); }
+      if (name === '/ai') { if (this.current) this.current.input = 'ai'; this.stopLive(); return await this.send(chatId, 'Pesan biasa sekarang dikirim ke agen AI. Kembali ke terminal dengan /terminal.'); }
       if (name === '/tutup') return await this.closeTerminal(chatId);
       if (name === '/docs') return await this.docsCommand(chatId);
       if (name === '/doc') return await this.docCommand(chatId, arg);
@@ -460,11 +480,70 @@ export class TelegramBot {
   async sendScreen(chatId, { settle = false } = {}) {
     const { terminal } = this.terminal();
     if (settle) await this.settle(terminal);
-    const body = screenTail(terminal.screen.snapshot().text);
-    return this.api('sendMessage', { chat_id: chatId, text: `<pre>${escapeHtml(body)}</pre>`, parse_mode: 'HTML', reply_markup: KEYBOARD });
+    const revision = terminal.screen.revision; const html = screenHtml(terminal.screen.snapshot().text);
+    const sent = await this.api('sendMessage', { chat_id: chatId, text: html, parse_mode: 'HTML', reply_markup: KEYBOARD });
+    // Pesan layar terakhir menjadi layar langsung: output berikutnya mengedit pesan ini.
+    this.watch(terminal, chatId, sent?.message_id, html, revision);
+    return sent;
+  }
+
+  // Layar langsung: selama terminal terbuka, output yang datang (dari HP maupun dari Studio) diteruskan ke chat.
+  // Output beruntun mengedit pesan layar yang sama; output baru setelah layar lama diam dikirim sebagai pesan baru.
+  watch(terminal, chatId, messageId, html, revision) {
+    const now = this.now();
+    const same = this.live?.terminal === terminal;
+    // changedAt: kapan layar terakhir berubah; editedAt: kapan pesan terakhir dikirim atau diedit.
+    this.live = { terminal, chatId, messageId: messageId ?? null, html, revision, changedAt: now, editedAt: now, pausedUntil: same ? this.live.pausedUntil : 0 };
+    if (!this.liveTimer) this.scheduleLive();
+  }
+  stopLive() { clearTimeout(this.liveTimer); this.liveTimer = null; this.live = null; }
+  scheduleLive() {
+    // Satu putaran saja: putaran lama yang selesai setelah stopLive/watch baru tidak menjadwalkan dirinya lagi.
+    const timer = setTimeout(() => { void this.liveTick().catch(error => { this.lastError = this.clean(error.message); }).finally(() => { if (this.liveTimer === timer) this.scheduleLive(); }); }, this.liveTickMs);
+    timer.unref?.(); this.liveTimer = timer;
+  }
+  async liveTick() {
+    const live = this.live; if (!live || this.liveBusy) return;
+    const { terminal } = live; const now = this.now();
+    if (terminal.status === 'closed') {
+      this.stopLive();
+      if (this.current?.terminal === terminal.id) { this.current.terminal = null; this.current.input = 'ai'; }
+      await this.flushLive(live, screenHtml(terminal.screen.snapshot().text), false).catch(() => {});
+      return this.send(live.chatId, 'Terminal ditutup. Pesan biasa kembali ke agen AI.');
+    }
+    if (now < live.pausedUntil) return;
+    if (terminal.screen.revision !== live.revision) {
+      // Layar diam lama lalu berubah lagi (jawaban CLI AI, perintah yang lama selesai): pesan baru supaya ada notifikasi.
+      if (now - live.changedAt >= this.liveNewMessageMs) live.fresh = true;
+      live.revision = terminal.screen.revision; live.changedAt = now; live.pending = true;
+    }
+    if (!live.pending || now - live.editedAt < this.liveEditMs) return;
+    const html = screenHtml(terminal.screen.snapshot().text);
+    live.pending = false;
+    if (html === live.html) return;
+    await this.flushLive(live, html, live.fresh === true);
+  }
+  async flushLive(live, html, fresh) {
+    this.liveBusy = true;
+    try {
+      if (!fresh && live.messageId) {
+        try { await this.api('editMessageText', { chat_id: live.chatId, message_id: live.messageId, text: html, parse_mode: 'HTML', reply_markup: KEYBOARD }); }
+        catch (error) {
+          if (/not modified/i.test(error.message)) { /* sama persis, tidak apa-apa */ }
+          else if (error.code === 429) { live.pausedUntil = this.now() + Math.max(1, error.retryAfter) * 1000; live.pending = true; return; }
+          else fresh = true; // pesan dihapus di HP atau terlalu lama: kirim layar baru
+        }
+      }
+      if (fresh || !live.messageId) {
+        try { const sent = await this.api('sendMessage', { chat_id: live.chatId, text: html, parse_mode: 'HTML', reply_markup: KEYBOARD }); live.messageId = sent?.message_id ?? null; }
+        catch (error) { if (error.code === 429) { live.pausedUntil = this.now() + Math.max(1, error.retryAfter) * 1000; live.pending = true; return; } throw error; }
+      }
+      live.html = html; live.editedAt = this.now(); live.fresh = false;
+    } finally { this.liveBusy = false; }
   }
   async closeTerminal(chatId) {
     const { terminal } = this.terminal();
+    this.stopLive();
     this.app.terminals.close(terminal);
     this.current.terminal = null; this.current.input = 'ai';
     return this.send(chatId, 'Terminal ditutup. Pesan biasa kembali ke agen AI.');
