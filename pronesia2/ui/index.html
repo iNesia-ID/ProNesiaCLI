@@ -145,6 +145,22 @@
       <span id="set-install-status" class="muted"></span>
     </div>
     <div class="card">
+      <h3>Telegram</h3>
+      <p class="muted">Perintah ProNesia CLI 2 dari HP: agen AI, terminal, perubahan, gambar dan Output Studio. Buat bot di @BotFather, tempel tokennya di sini, nyalakan, lalu pasangkan HP. Token dan HP yang dipasangkan di ProNesiaCLI v1 ikut terpakai.</p>
+      <pre id="tg-status" class="code small"></pre>
+      <div class="row">
+        <input id="tg-token" type="password" autocomplete="off" placeholder="Token bot dari BotFather" style="flex:1;min-width:220px">
+        <button id="tg-token-save">Simpan token</button>
+      </div>
+      <div class="row">
+        <button id="tg-enable" class="primary">Nyalakan</button>
+        <button id="tg-pair">Buat kode pasangan</button>
+        <button id="tg-unpair">Lepas HP</button>
+        <label class="row"><input id="tg-notify" type="checkbox"> Kirim permintaan izin dari agen di PC ke HP</label>
+      </div>
+      <p id="tg-code" class="muted"></p>
+    </div>
+    <div class="card">
       <h3>Lokasi CLI (opsional)</h3>
       <p class="muted">Kosongkan kalau <code>claude</code>, <code>codex</code>, <code>gemini</code> sudah ada di PATH.</p>
       <div class="grid2">

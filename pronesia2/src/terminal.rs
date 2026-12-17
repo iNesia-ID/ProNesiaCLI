@@ -323,6 +323,21 @@ fn ps_quote(value: &str) -> String {
 /// Siapkan folder terminal: konfigurasi MCP untuk Claude Code, Codex dan Gemini CLI, plus skrip start-session
 /// yang membuat alias claude/codex/gemini memakai tool ProNesia. Token di sini adalah token sesi terminal,
 /// bukan token utama.
+/// Buka terminal untuk satu place: shell di folder projects/<id>/terminal dengan alias CLI AI yang tersambung ke
+/// tool ProNesia. Dipakai tab Terminal di PC dan bot Telegram.
+pub fn open(app: &crate::app::App, project: &str, shell: &str, cols: u16, rows: u16) -> R<Arc<Terminal>> {
+    let cwd = app.store.project_dir(project)?.join("terminal");
+    let run_token = random_hex(24);
+    let url = app.base_url();
+    prepare_shell(&cwd, &app.exe, &url, &run_token, &app.store.config()["cliPaths"])?;
+    let env = vec![
+        ("PRONESIA_RUN_TOKEN".to_string(), run_token.clone()),
+        ("PRONESIA_BRIDGE_URL".to_string(), url),
+        ("PRONESIA_PROJECT".to_string(), project.to_string()),
+    ];
+    app.terminals.start(app.hub.clone(), Spawn { project, shell, cwd, cols, rows, env, run_token })
+}
+
 pub fn prepare_shell(cwd: &Path, exe: &Path, url: &str, run_token: &str, cli_paths: &Value) -> R<()> {
     std::fs::create_dir_all(cwd)?;
     let exe_text = exe.to_string_lossy().to_string();

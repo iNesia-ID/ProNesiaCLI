@@ -21,6 +21,8 @@ pub struct App {
     pub ai: Ai,
     /// Server MCP bawaan Roblox Studio (Play/Stop, Output, screenshot).
     pub studio_mcp: StudioMcp,
+    /// Bot Telegram: perintah dari HP.
+    pub telegram: crate::telegram::Telegram,
     pub proposals: Mutex<HashMap<String, Value>>,
     pub proposals_loaded: Mutex<HashSet<String>>,
     /// Token sesi jendela UI (cookie). Berbeda dari token plugin.
@@ -44,6 +46,7 @@ impl App {
             terminals: Terminals::default(),
             ai: Ai::default(),
             studio_mcp: StudioMcp::default(),
+            telegram: Default::default(),
             proposals: Mutex::new(HashMap::new()),
             proposals_loaded: Mutex::new(HashSet::new()),
             ui_token: random_hex(32),
