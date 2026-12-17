@@ -12,6 +12,7 @@ pub mod install;
 pub mod mcp;
 pub mod providers;
 pub mod rbxui;
+pub mod robloxdocs;
 pub mod screens;
 pub mod server;
 pub mod skills;

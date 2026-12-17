@@ -125,6 +125,12 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   ke Roblox sekali per place lewat connector dan dicatat di `rbxui-assets.json` (dipakai bersama v1). 15 contoh GUI
   bawaan dari skill roblox-ui-studio. Hasil cek dan kode Luau sama persis dengan v1 (dites dengan keluaran v1); kartu
   izin menampilkan nama layar dan berapa gambar yang akan diunggah.
+- **Dokumentasi Roblox bawaan** (tool `search_roblox_docs` dan `read_roblox_doc`, sama dengan v1): referensi API resmi
+  (misalnya `TweenService:Create`, `Part.Anchored` termasuk anggota turunan dari `BasePart`, `Enum.Material`,
+  `task.wait`), halaman `create.roblox.com/docs`, dan topik DevForum. Diambil dari repo `Roblox/creator-docs` di GitHub
+  dan JSON publik DevForum; host lain ditolak. Daftar halaman disimpan sehari di `cache/roblox-docs-index.json` (file
+  yang sama dengan v1). Bisa dipakai di mode Rencana, oleh sub-agen, dan oleh CLI di terminal. Keluarannya sama persis
+  dengan v1 (dites pada file referensi Roblox asli).
 - **Bot Telegram** (Pengaturan > Telegram): perintah dari HP lewat bot sendiri (buat di @BotFather). Tidak membuka
   port; aplikasi yang menghubungi Telegram. Hanya satu chat pribadi yang dipasangkan dengan kode 6 angka dari PC
   (berlaku 10 menit, 5 kali salah) yang bisa memberi perintah. Token dan HP yang sudah dipasangkan di v1 ikut terpakai
@@ -137,7 +143,7 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 
 ## Belum ada di versi ini
 
-Animator UI (Nesia), hub MCP dan konektor (Figma dll.), plugin custom/hosted, pencarian dokumentasi Roblox,
+Animator UI (Nesia), hub MCP dan konektor (Figma dll.), plugin custom/hosted,
 pasang skill dari GitHub, konfigurasi MCP untuk Devin,
 pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.
 
