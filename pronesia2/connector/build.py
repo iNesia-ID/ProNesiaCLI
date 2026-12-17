@@ -21,7 +21,7 @@ SOURCE = os.path.join(REPO, "dist", "ProNesiaCLI.rbxmx")
 OUT = os.path.join(HERE, "ProNesiaConnector.rbxmx")
 ANIMATOR_OUT = os.path.join(HERE, "ProNesiaAnimator.rbxmx")
 ANIMATOR_MODULES = ["AnimatorNative", "AnimatorWorkspace"]
-FROM_V1 = ["Bridge", "StudioTools", "Attach", "Animation", "AnimationEase", "LogForwarder", "Version", "ScriptIndex", "Snapshot", "AnswerUndo"]
+FROM_V1 = ["Bridge", "StudioTools", "Attach", "Animation", "AnimationEase", "LogForwarder", "Version", "ScriptIndex", "Snapshot", "AnswerUndo", "HostedPlugins"]
 PATCHES = {
     "Bridge": [
         ('self.url = "http://localhost:38471"', 'self.url = "http://localhost:38475"'),

@@ -137,6 +137,15 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   Studio dan di Pengaturan. Animasi dari `anim_build` langsung terbuka di editor, dan AI bisa memakai editor lewat
   `anim_nesia` (status, buka, aksi editor; perlu persetujuan). Kalau sudah terpasang, ikut diperbarui saat aplikasi
   dibuka. Dari terminal: `pronesia2 install --animator`. Jangan aktifkan editor animasi di plugin v1 bersamaan.
+- **Plugin kustom** (tab Plugin, sama dengan v1): pustaka plugin Studio lengkap `nesia-plugin-v1` (beberapa modul, panel,
+  pengaturan, Undo) yang dipasang, dibuka, dihentikan, dinonaktifkan, dipulihkan ke versi sebelumnya, diekspor dan
+  dihapus dari jendela, termasuk impor dan simpan file `.json` untuk berbagi. Paket disimpan di pengaturan plugin Studio
+  dan dijalankan oleh plugin penghubung dengan batasan v1 (tanpa akses ke `script`, token, `getfenv` atau `_G`
+  ProNesia). Ada juga perintah Luau kustom per place (`custom-plugins.json`, file yang sama dengan v1): simpan, cek
+  kompilasi, jalankan (bisa Ctrl+Z), nyalakan/matikan dan hapus. Tool AI sama dengan v1 (`manage_hosted_plugin`,
+  `list_hosted_plugins`, `read_hosted_plugin`, `hosted_plugin_example`, `custom_plugin_reference`, `save_custom_plugin`,
+  `check_custom_plugin`, `list_custom_plugins`, `run_custom_plugin`); `manage_hosted_plugin` dan `run_custom_plugin` perlu
+  persetujuan.
 - **Bot Telegram** (Pengaturan > Telegram): perintah dari HP lewat bot sendiri (buat di @BotFather). Tidak membuka
   port; aplikasi yang menghubungi Telegram. Hanya satu chat pribadi yang dipasangkan dengan kode 6 angka dari PC
   (berlaku 10 menit, 5 kali salah) yang bisa memberi perintah. Token dan HP yang sudah dipasangkan di v1 ikut terpakai
@@ -149,7 +158,7 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 
 ## Belum ada di versi ini
 
-Hub MCP dan konektor (Figma dll.), plugin custom/hosted,
+Hub MCP dan konektor (Figma dll.),
 pasang skill dari GitHub, konfigurasi MCP untuk Devin,
 pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.
 

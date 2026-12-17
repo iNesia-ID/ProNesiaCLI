@@ -71,6 +71,22 @@ fn fake_studio(env: &Env, project: &str, applied: Arc<Mutex<Vec<Value>>>) {
                         applied.lock().unwrap().push(json!({ "anim_nesia": command["args"].clone() }));
                         json!({ "loaded": true, "mode": "native-nesia", "windows": { "NesiaAnimator": true } })
                     }
+                    "validate_custom_plugin" => {
+                        let code = command["args"]["code"].as_str().unwrap_or("");
+                        json!({ "valid": !code.contains("syntax error"), "error": if code.contains("syntax error") { json!("=CustomPlugin:1: bad") } else { Value::Null }, "executed": false })
+                    }
+                    "execute_luau" => {
+                        applied.lock().unwrap().push(json!({ "execute_luau": command["args"]["code"].clone() }));
+                        json!({ "output": "halo", "returned": 3 })
+                    }
+                    "hosted_plugin" => {
+                        applied.lock().unwrap().push(json!({ "hosted_plugin": command["args"].clone() }));
+                        if command["args"]["operation"] == "list" {
+                            json!({ "plugins": [{ "id": "selection-tools", "name": "Selection Tools", "version": 1, "enabled": true, "running": false, "logs": [] }], "offline": true })
+                        } else {
+                            json!({ "ok": true })
+                        }
+                    }
                     "apply_change" => {
                         applied.lock().unwrap().push(command["args"].clone());
                         json!({ "applied": true })
@@ -154,6 +170,75 @@ async fn animator_editor_from_window_and_tool() {
     assert!(ctx.execute("anim_nesia", &json!({ "operation": "fly" })).await.is_err());
     ctx.execute("anim_nesia", &json!({ "operation": "action", "action": "AddKeyframe", "data": "{\"frame\":12}" })).await.unwrap();
     assert_eq!(sent.lock().unwrap()[1]["anim_nesia"], json!({ "operation": "action", "action": "AddKeyframe", "data": { "frame": 12 } }));
+    let _ = std::fs::remove_dir_all(&env.root);
+}
+
+#[tokio::test]
+async fn custom_commands_and_hosted_plugins() {
+    let env = start().await;
+    let project = "place-plug";
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    fake_studio(&env, project, sent.clone());
+    for _ in 0..50 {
+        if env.app.hub.is_connected(project) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    // Perintah kustom: disimpan di custom-plugins.json (format v1), versi dijaga, dicek lalu dijalankan.
+    let saved = env.post_ok("/api/plugins/custom/save", json!({ "project": project, "name": " Rapikan ", "code": "print('hai')" })).await;
+    assert_eq!((saved["name"].as_str(), saved["version"].as_i64(), saved["enabled"].as_bool()), (Some("Rapikan"), Some(1), Some(true)));
+    let id = saved["id"].as_str().unwrap().to_string();
+    let stale =
+        env.post("/api/plugins/custom/save", json!({ "project": project, "id": id, "name": "Rapikan", "code": "print(2)", "expectedVersion": 0 })).await;
+    assert_eq!(stale.status(), 400, "versi lama ditolak");
+    env.post_ok("/api/plugins/custom/save", json!({ "project": project, "id": id, "name": "Rapikan", "code": "print(2)", "expectedVersion": 1 })).await;
+    let file = env.app.store.project_dir(project).unwrap().join("custom-plugins.json");
+    let stored: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(stored[0]["version"], 2);
+    let ran = env.post_ok("/api/plugins/custom/run", json!({ "project": project, "id": id })).await;
+    assert_eq!(ran["output"], "halo");
+    let code = sent.lock().unwrap().iter().find_map(|v| v["execute_luau"].as_str().map(String::from)).unwrap();
+    assert!(code.starts_with("-- SDK v1") && code.contains("\nprint(2)\nend\n"), "SDK v1 membungkus perintah");
+    let listed = env.get(&format!("/api/plugins/custom?project={project}")).await;
+    assert_eq!(listed["plugins"][0]["lastRun"]["status"], "completed");
+    assert_eq!(listed["plugins"][0]["lastRun"]["returned"], "3");
+    assert_eq!(listed["plugins"][0]["validation"]["valid"], true);
+    env.post_ok("/api/plugins/custom/toggle", json!({ "project": project, "id": id, "enabled": false })).await;
+    assert_eq!(env.post("/api/plugins/custom/run", json!({ "project": project, "id": id })).await.status(), 400, "nonaktif tidak jalan");
+
+    // Lewat tool AI: run perlu persetujuan, save tercatat, kode yang gagal dikompilasi tidak dijalankan.
+    assert!(pronesia2::tools::NEEDS_APPROVAL.contains(&"run_custom_plugin") && pronesia2::tools::NEEDS_APPROVAL.contains(&"manage_hosted_plugin"));
+    let ctx = pronesia2::tools::ToolCtx { app: env.app.clone(), project: project.into(), mode: "review".into(), chat: None };
+    let broken = ctx.execute("save_custom_plugin", &json!({ "name": "Rusak", "code": "syntax error" })).await.unwrap();
+    let before = sent.lock().unwrap().len();
+    let err = ctx.execute("run_custom_plugin", &json!({ "id": broken["id"] })).await.unwrap_err();
+    assert!(err.message.contains("bad"), "{}", err.message);
+    assert!(sent.lock().unwrap()[before..].iter().all(|v| v.get("execute_luau").is_none()), "tidak dieksekusi");
+    let checked = ctx.execute("check_custom_plugin", &json!({ "id": broken["id"] })).await.unwrap();
+    assert_eq!((checked["valid"].as_bool(), checked["executed"].as_bool()), (Some(false), Some(false)));
+    let plan = pronesia2::tools::ToolCtx { app: env.app.clone(), project: project.into(), mode: "plan".into(), chat: None };
+    assert!(plan.execute("save_custom_plugin", &json!({ "name": "x", "code": "y" })).await.is_err());
+    assert!(plan.execute("list_custom_plugins", &json!({})).await.is_ok());
+    let reference = ctx.execute("custom_plugin_reference", &json!({})).await.unwrap();
+    assert!(reference.as_str().unwrap().contains("nesia-plugin-v1"));
+
+    // Pustaka hosted: perintah hosted_plugin ke Studio, paket JSON teks diurai.
+    let list = env.post_ok("/api/plugins/hosted", json!({ "project": project, "operation": "list" })).await;
+    assert_eq!(list["plugins"][0]["id"], "selection-tools");
+    let example = env.get("/api/plugins/hosted/example").await;
+    env.post_ok("/api/plugins/hosted", json!({ "project": project, "operation": "install", "package": example })).await;
+    ctx.execute("manage_hosted_plugin", &json!({ "operation": "install", "package": example.to_string(), "expectedVersion": 1 })).await.unwrap();
+    ctx.execute("manage_hosted_plugin", &json!({ "operation": "open", "id": "selection-tools" })).await.unwrap();
+    assert!(ctx.execute("manage_hosted_plugin", &json!({ "operation": "list" })).await.is_err());
+    let hosted: Vec<Value> = sent.lock().unwrap().iter().filter_map(|v| v.get("hosted_plugin").cloned()).collect();
+    assert_eq!(hosted[1]["package"]["id"], "selection-tools");
+    assert!(hosted[1].get("expectedVersion").is_none());
+    assert_eq!(hosted[2]["expectedVersion"], 1);
+    assert_eq!(hosted[3], json!({ "operation": "open", "id": "selection-tools" }));
+    let bad = env.post("/api/plugins/hosted", json!({ "project": project, "operation": "execute" })).await;
+    assert_eq!(bad.status(), 400);
+    env.post_ok("/api/plugins/custom/remove", json!({ "project": project, "id": id })).await;
     let _ = std::fs::remove_dir_all(&env.root);
 }
 

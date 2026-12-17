@@ -124,6 +124,14 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/settings", get(settings_get).post(settings_save))
         .route("/api/plugin/install", post(plugin_install))
         .route("/api/plugin/animator", post(animator_install))
+        .route("/api/plugins/custom", get(custom_list))
+        .route("/api/plugins/custom/save", post(custom_save))
+        .route("/api/plugins/custom/toggle", post(custom_toggle))
+        .route("/api/plugins/custom/remove", post(custom_remove))
+        .route("/api/plugins/custom/check", post(custom_check))
+        .route("/api/plugins/custom/run", post(custom_run))
+        .route("/api/plugins/hosted", post(hosted_command))
+        .route("/api/plugins/hosted/example", get(hosted_example))
         .route("/api/plugin/animator/remove", post(animator_remove))
         .route("/api/quit", post(api_quit))
         .merge(crate::telegram::ui_routes())
@@ -984,6 +992,43 @@ async fn settings_save(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<V
     }
     app.store.save_config(&config)?;
     Ok(AxJson(json!({ "ok": true })))
+}
+
+// ---------- Plugin kustom (perintah Luau per place) dan pustaka plugin hosted ----------
+async fn custom_list(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    Ok(AxJson(json!({ "plugins": crate::plugins::list(&app.store, &project)? })))
+}
+
+async fn custom_save(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    Ok(AxJson(app.plugins.save(&app.store, &project_of(&body)?, &body)?))
+}
+
+async fn custom_toggle(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    Ok(AxJson(app.plugins.toggle(&app.store, &project_of(&body)?, body["id"].as_str().unwrap_or(""), body["enabled"].as_bool())?))
+}
+
+async fn custom_remove(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    Ok(AxJson(app.plugins.remove(&app.store, &project_of(&body)?, body["id"].as_str().unwrap_or(""))?))
+}
+
+async fn custom_check(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    Ok(AxJson(app.plugins.validate(&app, &project_of(&body)?, body["id"].as_str().unwrap_or("")).await?))
+}
+
+/// Dijalankan dari jendela oleh pengguna sendiri, jadi tanpa kartu izin (sama dengan tombol Run di v1).
+async fn custom_run(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    Ok(AxJson(app.plugins.run(&app, &project_of(&body)?, body["id"].as_str().unwrap_or("")).await?))
+}
+
+async fn hosted_command(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    let payload = crate::plugins::hosted_payload(&body, crate::plugins::WINDOW_OPERATIONS)?;
+    Ok(AxJson(app.hub.command(&project, "hosted_plugin", payload).await?))
+}
+
+async fn hosted_example() -> AxJson<Value> {
+    AxJson(crate::plugins::hosted_example())
 }
 
 async fn animator_install() -> R<AxJson<Value>> {
