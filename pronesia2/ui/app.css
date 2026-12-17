@@ -100,3 +100,12 @@ button.active{border-color:var(--accent);color:var(--accent)}
 .fl-edge.sel .fl-line{stroke:var(--accent);stroke-width:3}
 .fl-head{fill:#8a93ad}
 .fl-tag{fill:var(--panel2);stroke:var(--line)}
+.meter{font-size:12px;padding:2px 8px;border-radius:10px;border:1px solid var(--line);cursor:pointer}
+.meter.high{border-color:#c9a227;color:#e0c050}.meter.full{border-color:var(--bad);color:var(--bad)}
+.msg.compact{background:transparent;border:1px dashed var(--line);font-size:12px}
+.msg.compact summary{cursor:pointer;color:var(--muted)}
+.queue-item{display:flex;gap:8px;align-items:center;font-size:12px}
+.queue-item span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.branch-row{display:flex;justify-content:flex-end;margin-top:-4px}
+.branch-row button{font-size:11px;padding:1px 6px;opacity:.6}.branch-row button:hover{opacity:1}
+.item .hit{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

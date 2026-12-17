@@ -67,6 +67,14 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/ai/send", post(ai_send))
         .route("/api/ai/events", get(ai_events))
         .route("/api/ai/stop", post(ai_stop))
+        .route("/api/ai/compact", post(ai_compact))
+        .route("/api/ai/queue/remove", post(ai_queue_remove))
+        .route("/api/ai/chat/branch", post(ai_branch))
+        .route("/api/ai/chat/export", post(ai_export))
+        .route("/api/ai/chat/stats", get(ai_stats))
+        .route("/api/ai/search", get(ai_search))
+        .route("/api/ai/settings", post(ai_settings))
+        .route("/api/ai/context-window", post(ai_context_window))
         .route("/api/ai/approve", post(ai_approve))
         .route("/api/changes", get(changes_list))
         .route("/api/changes/decide", post(changes_decide))
@@ -410,7 +418,12 @@ async fn term_history(State(app): S, query: Q) -> R<AxJson<Value>> {
 
 async fn ai_config(State(app): S) -> R<AxJson<Value>> {
     let config = app.store.ai_config();
-    Ok(AxJson(json!({ "providers": providers::catalog_json(&config), "defaults": config["defaults"] })))
+    let mut defaults = config["defaults"].clone();
+    if !defaults.is_object() {
+        defaults = json!({});
+    }
+    defaults["autoCompact"] = json!(ai::auto_compact(&config));
+    Ok(AxJson(json!({ "providers": providers::catalog_json(&config), "defaults": defaults, "contextWindows": config["contextWindows"] })))
 }
 
 async fn ai_provider(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
@@ -458,6 +471,8 @@ async fn ai_chat(State(app): S, query: Q) -> R<AxJson<Value>> {
     let project = safe_id(q(&query, "project")?)?;
     let id = q(&query, "id")?;
     let mut chat = ai::load_chat(&app, &project, id)?;
+    chat["meter"] = ai::meter(&app, &chat);
+    chat["queue"] = ai::queue_view(&app, &project, id);
     if let Some(run) = app.ai.latest_run(id) {
         chat["run"] = json!({ "id": run.id, "status": *run.status.lock().unwrap(), "events": *run.events.lock().unwrap() });
     }
@@ -484,8 +499,48 @@ async fn ai_send(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>>
         mode: if s("mode").is_empty() { "review".into() } else { s("mode") },
         effort: s("effort"),
     };
-    let run = ai::send(&app, &project, body["chat"].as_str().unwrap_or(""), options)?;
+    Ok(AxJson(ai::send_or_queue(&app, &project, body["chat"].as_str().unwrap_or(""), options)?))
+}
+
+async fn ai_compact(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let s = |k: &str| body[k].as_str().unwrap_or("").to_string();
+    let run = ai::compact(&app, &project_of(&body)?, &s("chat"), &s("provider"), &s("model"), &s("instructions"))?;
     Ok(AxJson(json!({ "run": run })))
+}
+
+async fn ai_queue_remove(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    let chat = body["chat"].as_str().unwrap_or("");
+    let removed = ai::unqueue(&app, &project, chat, body["id"].as_str().unwrap_or(""));
+    Ok(AxJson(json!({ "removed": removed, "queue": ai::queue_view(&app, &project, chat) })))
+}
+
+async fn ai_branch(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    Ok(AxJson(ai::branch(&app, &project_of(&body)?, body["chat"].as_str().unwrap_or(""), body["index"].as_i64().unwrap_or(-1))?))
+}
+
+async fn ai_export(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    Ok(AxJson(ai::export(&app, &project_of(&body)?, body["chat"].as_str().unwrap_or(""), body["name"].as_str().unwrap_or(""))?))
+}
+
+async fn ai_stats(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    Ok(AxJson(ai::stats(&app, &project, q(&query, "id")?)?))
+}
+
+async fn ai_search(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    Ok(AxJson(ai::search(&app, &project, q(&query, "q")?)?))
+}
+
+async fn ai_settings(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let enabled = body["autoCompact"].as_bool().ok_or_else(|| ApiError::bad("autoCompact: true or false"))?;
+    Ok(AxJson(ai::set_auto_compact(&app, enabled)?))
+}
+
+async fn ai_context_window(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let size = body["size"].as_u64().ok_or_else(|| ApiError::bad("Context size must be 1000 to 10000000 tokens (0 = estimate)"))?;
+    Ok(AxJson(ai::set_context_window(&app, body["provider"].as_str().unwrap_or(""), body["model"].as_str().unwrap_or(""), size)?))
 }
 
 async fn ai_events(State(app): S, query: Q) -> R<AxJson<Value>> {
