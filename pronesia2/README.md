@@ -25,7 +25,8 @@ Saat dibuka, aplikasi:
   `pronesia2.exe` lagi untuk membuka jendelanya lagi, dan tekan **Keluar** di pojok kanan atas untuk menghentikannya.
 
 Buka place di Roblox Studio. Di Output muncul `[ProNesia CLI 2] Tersambung ke ProNesia CLI 2.` dan di aplikasi lencana
-berubah menjadi **Studio terhubung**. Tombol toolbar **ProNesia 2** menyambung ulang kalau perlu.
+berubah menjadi **Studio terhubung**. Plugin menunggu sekitar 5 detik setelah Studio terbuka, lalu menyambung dan
+mencoba lagi sendiri kalau aplikasi belum dibuka. Plugin ini tidak punya tombol toolbar.
 
 Kalau ada yang gagal, aplikasi menampilkan kotak pesan dan mencatatnya di `pronesia2.log` di folder data. Membuka exe
 versi baru saat versi lama masih jalan menghentikan versi lama lebih dulu.
