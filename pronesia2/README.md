@@ -44,6 +44,7 @@ menimpa berkas yang sama.
 | `pronesia2 serve` | Server saja, mencetak alamat jendela sekali pakai |
 | `pronesia2 install [--plugins-dir DIR]` | Pasang atau perbarui plugin penghubung |
 | `pronesia2 token` | Tampilkan folder data dan lokasi token |
+| `pronesia2 telegram [status\|token\|on\|off\|pair\|unpair\|notif on\|off]` | Atur bot Telegram dari terminal (token dibaca dari pipa, bukan argumen) |
 | `pronesia2 mcp` | Server MCP stdio, dipakai otomatis oleh CLI di terminal ProNesia |
 
 Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port lain; plugin tetap memakai 38475),
@@ -72,10 +73,19 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 - **Output**: Output Studio (mode edit dan Play) terkirim ke aplikasi.
 - **Skill**: skill bawaan dan skill buatan sendiri, nyala/mati per place.
 - **Aturan global** dari `global-rules.md` ikut dibaca AI.
+- **Bot Telegram** (Pengaturan > Telegram): perintah dari HP lewat bot sendiri (buat di @BotFather). Tidak membuka
+  port; aplikasi yang menghubungi Telegram. Hanya satu chat pribadi yang dipasangkan dengan kode 6 angka dari PC
+  (berlaku 10 menit, 5 kali salah) yang bisa memberi perintah. Token dan HP yang sudah dipasangkan di v1 ikut terpakai
+  (`telegram.json`), tetapi nyala/mati v2 disimpan sendiri (`telegram-v2.json`); kalau bot yang sama masih menyala di
+  v1, jendela menjelaskannya. Semua yang ada di bot v1: agen AI dengan mode dan izin tool yang sama, terminal dengan
+  layar langsung dan tombol (Enter, Ctrl+C, panah, y/n), tab Perubahan, `/mode`, `/model`, `/izin`, dokumen, gambar
+  Studio (`/foto`, juga otomatis). Tambahan di v2: progres agen terlihat langsung dengan tombol Hentikan, screenshot
+  dari agen ikut terkirim, `/output`, `/play`, `/tes [detik]`, diff singkat di `/perubahan`, dan `/notif on` supaya
+  permintaan izin dari agen di PC bisa dijawab dari HP. Kunci API provider tidak bisa diisi lewat Telegram.
 
 ## Belum ada di versi ini
 
-Flow, Animator UI (Nesia), hub MCP dan konektor (Figma dll.), hooks, sub-agen, bot Telegram, plugin custom/hosted,
+Flow, Animator UI (Nesia), hub MCP dan konektor (Figma dll.), hooks, sub-agen, plugin custom/hosted,
 tool `ui_*` (rbxui), pencarian dokumentasi Roblox, lampiran gambar dari pengguna (`upload_image`), snapshot/undo, ringkas
 chat, cabang dan antrean chat, `pronesia ask` dari terminal, pasang skill dari GitHub, konfigurasi MCP untuk Devin,
 pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.

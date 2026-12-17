@@ -14,6 +14,7 @@ Pakai:
   pronesia2 install         Pasang plugin penghubung ke Roblox Studio
         [--plugins-dir DIR] folder Plugins lain
   pronesia2 token           Tampilkan folder data dan berkas token
+  pronesia2 telegram        Bot Telegram: status, token, on, off, pair, unpair, notif on|off
   pronesia2 mcp             Server MCP stdio (dipakai CLI AI di terminal ProNesia)
   pronesia2 --version
 
@@ -130,6 +131,7 @@ fn run(command: &str, args: &[String], gui: bool) -> anyhow::Result<()> {
             println!("Folder data: {}\nToken: {}", store.root.display(), store.root.join("connection-token.txt").display());
             Ok(())
         }
+        "telegram" => pronesia2::telegram::cli(&args[1..]),
         "" | "start" | "serve" => {
             let open_window = command != "serve" && !args.iter().any(|a| a == "--no-window");
             let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;

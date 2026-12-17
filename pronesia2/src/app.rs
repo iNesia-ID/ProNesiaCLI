@@ -32,6 +32,8 @@ pub struct App {
     pub shutdown: tokio::sync::Notify,
     /// Pesan sekali untuk jendela UI, misalnya plugin penghubung baru dipasang.
     pub notice: Mutex<Option<String>>,
+    /// Bot Telegram: perintah dari HP.
+    pub telegram: crate::telegram::Telegram,
 }
 
 impl App {
@@ -50,6 +52,7 @@ impl App {
             exe: std::env::current_exe().unwrap_or_else(|_| PathBuf::from("pronesia2")),
             shutdown: tokio::sync::Notify::new(),
             notice: Mutex::new(None),
+            telegram: Default::default(),
         })
     }
 
