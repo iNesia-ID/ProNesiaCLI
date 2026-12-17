@@ -112,7 +112,7 @@ async function refreshTab() {
     case "flow": return loadFlow();
     case "explorer": return S.exLoaded ? null : loadExplorer();
     case "logs": return loadLogs();
-    case "skills": return Promise.all([loadSkills(), loadAgents()]);
+    case "skills": return Promise.all([loadSkills(), loadAgents(), loadHooks()]);
     case "settings": return Promise.all([loadSettings(), loadTelegram()]);
   }
 }
@@ -821,6 +821,66 @@ $("agent-cancel").addEventListener("click", () => $("agent-form").classList.add(
 $("agent-save").addEventListener("click", guard(async () => {
   const body = { content: $("agent-body").value }; if (S.agentEditing) body.id = S.agentEditing;
   const saved = await api("/api/agent/save", body); S.agentEditing = saved.id; $("agent-form").classList.add("hidden"); toast("Sub-agen " + saved.name + " disimpan."); loadAgents();
+}));
+
+// ---------- Hook per place (file hooks.json sama dengan v1) ----------
+const HOOK_EVENTS = { before_tool: "Sebelum tool", after_change: "Setelah perubahan", answer_done: "Jawaban selesai" };
+async function loadHooks() {
+  const r = await api("/api/hooks?" + P());
+  S.hooks = r.hooks; S.hooksMax = r.max;
+  $("hook-cwd").textContent = "Folder kerja perintah PC: " + r.cwd;
+  $("hook-new").disabled = r.hooks.length >= r.max;
+  const list = $("hook-list"); list.textContent = "";
+  if (!r.hooks.length) list.append(el("p", { class: "muted" }, "Belum ada hook untuk place ini."));
+  r.hooks.forEach((h, i) => {
+    const toggle = el("input", { type: "checkbox" }); toggle.checked = h.enabled;
+    toggle.addEventListener("change", guard(async () => { await saveHooks(S.hooks.map((x) => x.id === h.id ? Object.assign({}, x, { enabled: toggle.checked }) : x)); }));
+    const last = r.last[h.id];
+    const lastText = last ? (last.ok ? "terakhir berhasil" : "terakhir gagal") + " · " + fmtTime(last.at) + (last.text ? " · " + last.text.split("\n")[0].slice(0, 80) : "") : "";
+    const what = h.action === "luau" ? "Luau di Studio" : "PC: " + h.command;
+    const which = h.event === "answer_done" ? "" : " · tool: " + (h.tools || "yang mengubah place");
+    list.append(el("div", { class: "item" },
+      el("div", { class: "row" }, toggle, el("b", {}, h.name), el("span", { class: "spacer" }), el("span", { class: "meta" }, HOOK_EVENTS[h.event] + which)),
+      el("div", { class: "meta" }, what),
+      last ? el("div", { class: "meta" + (last.ok ? "" : " bad") }, lastText) : null,
+      el("div", { class: "row" },
+        el("button", { class: "small", onclick: () => openHook(h) }, "Ubah"),
+        i > 0 ? el("button", { class: "small", onclick: guard(async () => { const rows = S.hooks.slice(); rows.splice(i - 1, 0, rows.splice(i, 1)[0]); await saveHooks(rows); }) }, "Naikkan") : null,
+        el("button", { class: "small danger", onclick: guard(async () => { if (!confirm("Hapus hook " + h.name + "?")) return; await saveHooks(S.hooks.filter((x) => x.id !== h.id)); }) }, "Hapus"))));
+  });
+}
+async function saveHooks(rows) { await api("/api/hooks/save", { project: S.project, hooks: rows }); await loadHooks(); }
+function hookAction() {
+  const luau = $("hk-action").value === "luau";
+  $("hk-code").classList.toggle("hidden", !luau); $("hk-command").classList.toggle("hidden", luau);
+  $("hk-tools-row").classList.toggle("hidden", $("hk-event").value === "answer_done");
+}
+function openHook(h) {
+  S.hookEditing = h ? h.id : null;
+  h = h || { name: "", event: "after_change", action: "command", tools: "", code: "", command: "", timeout: 30, enabled: true };
+  $("hk-name").value = h.name; $("hk-event").value = h.event; $("hk-action").value = h.action; $("hk-tools").value = h.tools || "";
+  $("hk-code").value = h.code || ""; $("hk-command").value = h.command || ""; $("hk-timeout").value = h.timeout || 30; $("hk-enabled").checked = h.enabled !== false;
+  $("hk-result").classList.add("hidden"); hookAction(); $("hook-form").classList.remove("hidden"); $("hk-name").focus();
+}
+function hookFromForm() {
+  const h = { name: $("hk-name").value, event: $("hk-event").value, action: $("hk-action").value, tools: $("hk-tools").value, timeout: Number($("hk-timeout").value) || 30, enabled: $("hk-enabled").checked };
+  if (h.action === "luau") h.code = $("hk-code").value; else h.command = $("hk-command").value;
+  if (S.hookEditing) h.id = S.hookEditing;
+  return h;
+}
+$("hook-new").addEventListener("click", () => openHook(null));
+$("hk-event").addEventListener("change", hookAction);
+$("hk-action").addEventListener("change", hookAction);
+$("hk-cancel").addEventListener("click", () => $("hook-form").classList.add("hidden"));
+$("hk-save").addEventListener("click", guard(async () => {
+  const h = hookFromForm();
+  const rows = S.hookEditing ? S.hooks.map((x) => x.id === S.hookEditing ? h : x) : S.hooks.concat([h]);
+  await saveHooks(rows); $("hook-form").classList.add("hidden"); toast("Hook " + (h.name || "baru") + " disimpan.");
+}));
+$("hk-test").addEventListener("click", guard(async () => {
+  const out = $("hk-result"); out.classList.remove("hidden"); out.textContent = "Menjalankan…";
+  const r = await api("/api/hooks/test", { project: S.project, hook: hookFromForm() });
+  out.textContent = (r.ok ? "Berhasil" : "Gagal") + " dalam " + r.ms + " md (contoh tool: " + r.tool + ")" + (r.blocks ? "\nAkan memblokir: " + r.reason : "") + (r.output ? "\n\n" + r.output : "\n\n(tanpa keluaran)");
 }));
 
 // ---------- Pengaturan ----------

@@ -118,6 +118,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/agent/save", post(agent_save))
         .route("/api/agent/toggle", post(agent_toggle))
         .route("/api/agent/remove", post(agent_remove))
+        .route("/api/hooks", get(hooks_list))
+        .route("/api/hooks/save", post(hooks_save))
+        .route("/api/hooks/test", post(hooks_test))
         .route("/api/settings", get(settings_get).post(settings_save))
         .route("/api/plugin/install", post(plugin_install))
         .route("/api/quit", post(api_quit))
@@ -298,15 +301,33 @@ async fn rpc(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> 
             let args = body["params"]["arguments"].clone();
             // CLI luar tidak punya kartu persetujuan: perubahan selalu lewat tab Changes (mode review).
             let ctx = ToolCtx { app: app.clone(), project: terminal.project.clone(), mode: "review".into(), chat: None };
-            let reply = match ctx.execute(&name, &args).await {
+            // Hook place ini juga berlaku untuk CLI luar: before_tool bisa memblokir, keluaran after_change kembali ke CLI.
+            // propose_change dari CLI hanya menaruh usulan di tab Perubahan, jadi belum dihitung sebagai perubahan.
+            let changing = crate::ai::changes_place(&name, &tools::all_definitions(&app).await);
+            let hook_args = if args.is_object() { args.clone() } else { json!({}) };
+            let hook_ctx = crate::hooks::Ctx { tool: &name, args: Some(&hook_args), changing, ..Default::default() };
+            let before = crate::hooks::run(&app, &terminal.project, "before_tool", &hook_ctx).await;
+            if before.blocked {
+                let text = format!("Blocked by a hook of this place: {}. Do not retry the same call.", before.reason);
+                return Ok(AxJson(json!({ "isError": true, "content": [{ "type": "text", "text": text }] })));
+            }
+            let mut notes = before.notes;
+            let result = ctx.execute(&name, &args).await;
+            if result.is_ok() && changing && name != "propose_change" {
+                let after = crate::hooks::Ctx { changing: true, ..hook_ctx };
+                notes.extend(crate::hooks::run(&app, &terminal.project, "after_change", &after).await.notes);
+            }
+            let hook_text = crate::hooks::notes_text(&notes);
+            let hook_text = if hook_text.is_empty() { hook_text } else { format!("\n\nHooks of this place:\n{hook_text}") };
+            let reply = match result {
                 Ok(mut value) => {
                     let images = tools::take_images(&mut value);
                     let value = if images.is_empty() { value } else { value["result"].clone() };
-                    let mut content = vec![json!({ "type": "text", "text": tools::result_text(&value) })];
+                    let mut content = vec![json!({ "type": "text", "text": tools::result_text(&value) + &hook_text })];
                     content.extend(images.into_iter().map(|i| json!({ "type": "image", "mimeType": i.mime, "data": i.data })));
                     json!({ "content": content })
                 }
-                Err(error) => json!({ "isError": true, "content": [{ "type": "text", "text": error.message }] }),
+                Err(error) => json!({ "isError": true, "content": [{ "type": "text", "text": error.message + &hook_text }] }),
             };
             Ok(AxJson(reply))
         }
@@ -881,6 +902,28 @@ async fn skill_toggle(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Va
 async fn skill_remove(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
     skills::remove(&app.store, &project_of(&body)?, body["id"].as_str().unwrap_or(""))?;
     Ok(AxJson(json!({ "ok": true })))
+}
+
+// ---------- Hook per place (sama dengan v1, file hooks.json dipakai bersama) ----------
+
+fn hooks_view(app: &App, project: &str, hooks: Vec<Value>) -> R<Value> {
+    Ok(json!({ "hooks": hooks, "events": crate::hooks::EVENTS, "max": crate::hooks::MAX_HOOKS,
+               "cwd": crate::hooks::cwd(app, project)?.display().to_string(), "last": crate::hooks::last_results(project) }))
+}
+
+async fn hooks_list(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = q(&query, "project")?.to_string();
+    Ok(AxJson(hooks_view(&app, &project, crate::hooks::list(&app, &project)?)?))
+}
+
+async fn hooks_save(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    let hooks = crate::hooks::save(&app, &project, &body["hooks"])?;
+    Ok(AxJson(hooks_view(&app, &project, hooks)?))
+}
+
+async fn hooks_test(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    Ok(AxJson(crate::hooks::test(&app, &project_of(&body)?, &body["hook"]).await?))
 }
 
 async fn agents_list(State(app): S) -> R<AxJson<Value>> {

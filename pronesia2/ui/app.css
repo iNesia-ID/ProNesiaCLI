@@ -34,6 +34,7 @@ main{flex:1;min-height:0;position:relative}
 .item{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}
 .item.active{border-color:var(--accent)}
 .item .meta{color:var(--muted);font-size:12px}
+.item .meta.bad{color:var(--bad)}
 .empty{color:var(--muted);padding:30px;text-align:center}
 .hint{font-size:12px}
 .term-wrap{flex:1;min-height:0;background:#0b0e17;border:1px solid var(--line);border-radius:8px;padding:6px 8px;overflow:hidden;outline:none;position:relative}
