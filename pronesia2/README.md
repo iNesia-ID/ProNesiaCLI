@@ -164,6 +164,10 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   Studio (`/foto`, juga otomatis). Tambahan di v2: progres agen terlihat langsung dengan tombol Hentikan, screenshot
   dari agen ikut terkirim, `/output`, `/play`, `/tes [detik]`, diff singkat di `/perubahan`, dan `/notif on` supaya
   permintaan izin dari agen di PC bisa dijawab dari HP. Kunci API provider tidak bisa diisi lewat Telegram.
+  Balasan terminal dikirim sebagai teks chat biasa: hanya yang baru muncul, tanpa garis kotak, petunjuk tombol, atau
+  gema perintah (`/layar` untuk layar apa adanya). `/terminal` menyambung ke terminal place itu yang sudah terbuka
+  di PC, `/terminalbaru` membuka terminal baru. Pesan yang dikirim selagi agen masih menjawab masuk antrean (sama
+  dengan panel di PC) dan dijawab berurutan, dengan satu pemberitahuan saja.
 
 ## Belum ada di versi ini
 

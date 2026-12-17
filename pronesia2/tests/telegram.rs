@@ -259,10 +259,26 @@ async fn pairs_phone_and_runs_agent_with_approval_buttons() {
         .filter_map(|(_, b)| b["reply_markup"]["inline_keyboard"][0][0]["callback_data"].as_str().map(String::from))
         .find(|d| d.starts_with("ap:") && d.ends_with(":once"))
         .expect("tombol izin terkirim");
+    // Pesan yang datang selagi agen masih menjawab masuk antrean: satu pemberitahuan saja, sisanya cukup reaksi.
+    env.fake.message(ME, "Lanjut satu");
+    env.fake.message(ME, "Lanjut dua");
+    env.wait_text(ME, "aku antrekan").await;
+    for _ in 0..100 {
+        if env.fake.calls().iter().filter(|(m, _)| m == "setMessageReaction").count() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(env.fake.calls().iter().filter(|(m, _)| m == "setMessageReaction").count(), 2);
+    assert_eq!(env.fake.texts(ME).iter().filter(|t| t.contains("aku antrekan")).count(), 1);
+    assert!(!env.fake.texts(ME).iter().any(|t| t.contains("Masih menjawab perintah sebelumnya")));
     env.fake.press(ME, &approval);
     env.wait_text(ME, "Sudah saya jalankan.").await;
-    let progress = env.wait_text(ME, "selesai.").await;
+    let progress = env.wait_text(ME, "] selesai.").await;
     assert!(progress.contains("✓ run_luau"), "{progress}");
+    // Antrean dijawab berurutan, masing-masing dengan pesan progresnya sendiri.
+    env.wait_text(ME, "«Lanjut satu» selesai.").await;
+    env.wait_text(ME, "«Lanjut dua» selesai.").await;
     assert!(env.fake.calls().iter().any(|(m, _)| m == "answerCallbackQuery"));
 
     // Notifikasi izin dari PC disimpan di berkas milik v2, bukan di telegram.json milik v1.
@@ -298,13 +314,30 @@ async fn terminal_from_phone() {
     std::fs::create_dir_all(env.app.store.project_dir("place-term").unwrap()).unwrap();
     env.fake.message(ME, "/place place-term");
     env.wait_text(ME, "Place dipilih").await;
+    // Belum ada terminal di place ini: /terminal membuka yang baru.
     env.fake.message(ME, "/terminal sh");
-    env.wait_text(ME, "Terminal sh terbuka").await;
+    env.wait_text(ME, "Terminal sh baru terbuka").await;
     env.fake.message(ME, "echo pn2-$((40+2))");
     env.wait_text(ME, "pn2-42").await;
-    let screen = env.fake.calls().into_iter().find(|(_, b)| b["text"].as_str().unwrap_or("").contains("pn2-42")).unwrap().1;
-    assert_eq!(screen["parse_mode"], "HTML");
-    assert_eq!(screen["reply_markup"]["inline_keyboard"][0][0]["callback_data"], "tk:enter");
+    // Balasan terminal dikirim sebagai teks chat: tanpa <pre>, tanpa gema perintah.
+    let reply = env.fake.calls().into_iter().find(|(_, b)| b["text"].as_str().unwrap_or("").contains("pn2-42")).unwrap().1;
+    assert!(reply["parse_mode"].is_null(), "{reply}");
+    assert!(!reply["text"].as_str().unwrap().contains("echo"), "{reply}");
+    assert_eq!(reply["reply_markup"]["inline_keyboard"][0][0]["callback_data"], "tk:enter");
+    // /terminal menyambung ke terminal yang sudah terbuka, bukan membuka yang baru.
+    env.fake.message(ME, "/ai");
+    env.wait_text(ME, "Kembali ke terminal").await;
+    env.fake.message(ME, "/terminal");
+    env.wait_text(ME, "Tersambung ke terminal sh yang sudah terbuka").await;
+    assert_eq!(env.app.terminals.list("place-term").len(), 1);
+    env.fake.message(ME, "/terminalbaru sh");
+    for _ in 0..100 {
+        if env.app.terminals.list("place-term").len() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(env.app.terminals.list("place-term").len(), 2);
     env.fake.message(ME, "/tutup");
     env.wait_text(ME, "Terminal ditutup").await;
     env.post_ok("/api/telegram/enable", json!({ "enabled": false })).await;

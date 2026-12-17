@@ -183,6 +183,17 @@ impl Terminals {
         Ok(())
     }
 
+    /// Terminal hidup di place ini untuk disambung HP: yang sedang dipakai HP kalau masih hidup, lalu yang terbaru.
+    /// Shell kosong berarti shell apa saja.
+    pub fn attach_target(&self, project: &str, shell: &str, current: Option<&str>) -> Option<Arc<Terminal>> {
+        let map = self.map.lock().unwrap();
+        let fits = |t: &&Arc<Terminal>| t.project == project && t.alive.load(Ordering::Relaxed) && (shell.is_empty() || t.shell == shell);
+        if let Some(t) = current.and_then(|id| map.get(id)).filter(fits) {
+            return Some(t.clone());
+        }
+        map.values().filter(fits).max_by(|a, b| a.created_at.cmp(&b.created_at)).cloned()
+    }
+
     /// Terminal yang masih hidup, di semua place.
     pub fn alive_count(&self) -> usize {
         self.map.lock().unwrap().values().filter(|t| t.alive.load(Ordering::Relaxed)).count()
