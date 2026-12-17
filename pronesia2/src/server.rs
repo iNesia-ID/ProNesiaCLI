@@ -86,6 +86,11 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/skill/save", post(skill_save))
         .route("/api/skill/toggle", post(skill_toggle))
         .route("/api/skill/remove", post(skill_remove))
+        .route("/api/agents", get(agents_list))
+        .route("/api/agent", get(agent_read))
+        .route("/api/agent/save", post(agent_save))
+        .route("/api/agent/toggle", post(agent_toggle))
+        .route("/api/agent/remove", post(agent_remove))
         .route("/api/settings", get(settings_get).post(settings_save))
         .route("/api/plugin/install", post(plugin_install))
         .route("/api/quit", post(api_quit))
@@ -621,6 +626,27 @@ async fn skill_toggle(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Va
 async fn skill_remove(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
     skills::remove(&app.store, &project_of(&body)?, body["id"].as_str().unwrap_or(""))?;
     Ok(AxJson(json!({ "ok": true })))
+}
+
+async fn agents_list(State(app): S) -> R<AxJson<Value>> {
+    let agents: Vec<Value> = crate::agents::list(&app.store).iter().map(|a| a.json()).collect();
+    Ok(AxJson(json!({ "agents": agents, "template": crate::agents::template() })))
+}
+
+async fn agent_read(State(app): S, query: Q) -> R<AxJson<Value>> {
+    Ok(AxJson(crate::agents::read(&app.store, q(&query, "id")?)?))
+}
+
+async fn agent_save(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    Ok(AxJson(crate::agents::save(&app.store, body["id"].as_str(), body["content"].as_str().unwrap_or(""))?))
+}
+
+async fn agent_toggle(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    Ok(AxJson(crate::agents::toggle(&app.store, body["id"].as_str().unwrap_or(""), body["enabled"].as_bool().unwrap_or(true))?))
+}
+
+async fn agent_remove(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    Ok(AxJson(crate::agents::remove(&app.store, body["id"].as_str().unwrap_or(""))?))
 }
 
 async fn settings_get(State(app): S) -> R<AxJson<Value>> {

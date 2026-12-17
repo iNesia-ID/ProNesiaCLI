@@ -71,11 +71,15 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 - **Explorer** (baru): telusuri instance place, baca script, pilih atau buka script di Studio.
 - **Output**: Output Studio (mode edit dan Play) terkirim ke aplikasi.
 - **Skill**: skill bawaan dan skill buatan sendiri, nyala/mati per place.
+- **Sub-agen** (sama seperti v1): AI bisa menyerahkan tugas besar ke Penjelajah (membaca), Peninjau (mengulas) atau
+  Pembangun (membangun) lewat `delegate`. Sub-agen punya konteks dan batas langkah sendiri, langkahnya tampil di chat
+  dengan namanya, dan persetujuan tetap ditanyakan ke kamu. Buat, matikan atau hapus sub-agen sendiri di tab Skill;
+  file `agents/*.md` dan `agents.json` dipakai bersama v1.
 - **Aturan global** dari `global-rules.md` ikut dibaca AI.
 
 ## Belum ada di versi ini
 
-Flow, Animator UI (Nesia), hub MCP dan konektor (Figma dll.), hooks, sub-agen, bot Telegram, plugin custom/hosted,
+Flow, Animator UI (Nesia), hub MCP dan konektor (Figma dll.), hooks, bot Telegram, plugin custom/hosted,
 tool `ui_*` (rbxui), pencarian dokumentasi Roblox, lampiran gambar dari pengguna (`upload_image`), snapshot/undo, ringkas
 chat, cabang dan antrean chat, `pronesia ask` dari terminal, pasang skill dari GitHub, konfigurasi MCP untuk Devin,
 pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.
