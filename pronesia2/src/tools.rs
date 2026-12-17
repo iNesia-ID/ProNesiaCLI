@@ -31,10 +31,23 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
 }
 
 /// Tool yang mengubah sesuatu; diblokir di mode plan.
-pub const CHANGING: &[&str] =
-    &["propose_change", "run_luau", "ui_install", "anim_build", "anim_nesia", "save_skill", "save_checkpoint", "remember_work", "playtest", "draw_flow"];
+pub const CHANGING: &[&str] = &[
+    "propose_change",
+    "run_luau",
+    "ui_install",
+    "anim_build",
+    "anim_nesia",
+    "manage_hosted_plugin",
+    "save_custom_plugin",
+    "run_custom_plugin",
+    "save_skill",
+    "save_checkpoint",
+    "remember_work",
+    "playtest",
+    "draw_flow",
+];
 /// Tool yang perlu persetujuan pengguna di tab AI (kecuali sudah diizinkan untuk chat ini).
-pub const NEEDS_APPROVAL: &[&str] = &["run_luau", "ui_install", "anim_build", "anim_nesia"];
+pub const NEEDS_APPROVAL: &[&str] = &["run_luau", "ui_install", "anim_build", "anim_nesia", "manage_hosted_plugin", "run_custom_plugin"];
 
 pub fn definitions() -> Vec<Value> {
     vec![
@@ -77,6 +90,20 @@ pub fn definitions() -> Vec<Value> {
         tool("anim_build", "Build and save a KeyframeSequence animation on a rig from keyframes (poses per joint). Needs the user's approval.", json!({ "path": path_schema("Rig path"), "animation": { "type": "object", "description": "{ name, loop, priority, keyframes: [{ time, poses: { JointName: { rotation: [x,y,z], position: [x,y,z], easing } } }] }" } }), &["animation"]),
         tool("anim_nesia", "Use the full native Nesia workspace (the ProNesia Animator plugin). operation open opens the editor directly without activation. status returns native action names and enabled state. action delegates to the original action with the active Nesia selection/project; inspect status first. Does not bypass disabled actions, focus or save prompts.",
             json!({ "operation": { "type": "string", "enum": ["open", "status", "action"] }, "action": s("Native action name returned by status"), "data": s("Optional action arguments as JSON text") }), &["operation"]),
+        tool("hosted_plugin_example", "Read a complete offline plugin package with two modules, a dock panel, persistent settings, selection handling and Undo. Reference example, not proof of live execution.", json!({}), &[]),
+        tool("list_hosted_plugins", "List installed offline Studio plugins, versions, enabled/running state and recent lifecycle/event logs. These live in Studio settings, not the project folder.", json!({}), &[]),
+        tool("read_hosted_plugin", "Export an installed hosted plugin package including all Luau modules before updating it.", json!({ "id": s("Package id") }), &["id"]),
+        tool("manage_hosted_plugin", "Install or manage a complete offline Studio plugin hosted by Nesia. Read custom_plugin_reference first. Install validates and compiles all modules without executing. For NEW packages omit expectedVersion or pass 0. For updates read the installed package, pass its current expectedVersion and increase package.version. operation refresh reloads the Studio library without a restart; it does not resolve conflicting edits automatically. Open starts the plugin and may modify Studio. Removing deletes package/settings; export first if a backup is needed.", json!({
+            "operation": { "type": "string", "enum": ["install", "open", "stop", "toggle", "rollback", "remove", "refresh"] },
+            "id": s("Package id (not for install/refresh)"),
+            "package": s("Install only: JSON text {format:\"nesia-plugin-v1\",id,name,description,version,entry,files:{main:\"return function(ctx) ... end\"}}"),
+            "expectedVersion": { "type": "integer", "description": "Install updates only: currently installed version" },
+            "enabled": { "type": "boolean", "description": "Toggle only" } }), &["operation"]),
+        tool("custom_plugin_reference", "Read the custom command SDK, constraints, examples and verification workflow. Read before creating plugins.", json!({}), &[]),
+        tool("check_custom_plugin", "Compile a saved command with its SDK in connected Studio without executing it. Does not verify API availability or behavior.", json!({ "id": s("Saved plugin id") }), &["id"]),
+        tool("list_custom_plugins", "List project custom Luau commands, including code, enabled state and version.", json!({}), &[]),
+        tool("save_custom_plugin", "Create or update a reusable Luau command in Custom Plugins. Saving does not execute code. Commands run in Studio edit mode with ordinary Studio permissions, not a sandbox. Use finite commands, not persistent event listeners. For updates read the existing version first.", json!({ "id": s("Existing plugin id"), "name": s("Title"), "description": s("Purpose"), "code": s("Complete Luau command"), "expectedVersion": { "type": "integer" } }), &["name", "code"]),
+        tool("run_custom_plugin", "Execute an enabled custom command in Studio. May modify the place; recorded through the existing Undo mechanism.", json!({ "id": s("Plugin id") }), &["id"]),
         tool("studio_output", "Read the Roblox Studio Output / console (edit and Play mode), newest last: prints, warnings and errors. Use it after a playtest or a change to check for errors.", json!({ "limit": { "type": "integer", "minimum": 1, "maximum": 300 }, "errorsOnly": { "type": "boolean" } }), &[]),
         tool("playtest", "Start or stop a playtest in Roblox Studio (like pressing Play / Stop). action \"test\" starts Play, waits `seconds` (default 6), returns the Output and stops again: use it to verify scripts after a change. Uses Studio's built-in MCP server.", json!({
             "action": { "type": "string", "enum": ["start", "stop", "test"] }, "seconds": { "type": "integer", "minimum": 1, "maximum": 60, "description": "test only: how long to play before reading the Output" },
@@ -508,6 +535,15 @@ impl ToolCtx {
                     json!({ "result": result, "message": "Saved on the rig (and opened in the ProNesia Animator editor when that plugin is installed). Check it in Studio and fix timing or poses with another anim_build using the same name." }),
                 )
             }
+            "hosted_plugin_example" => Ok(crate::plugins::hosted_example()),
+            "list_hosted_plugins" => self.studio("hosted_plugin", json!({ "operation": "list" })).await,
+            "read_hosted_plugin" => self.studio("hosted_plugin", json!({ "operation": "export", "id": safe_id(args["id"].as_str().unwrap_or(""))? })).await,
+            "manage_hosted_plugin" => self.studio("hosted_plugin", crate::plugins::manage_payload(&args)?).await,
+            "custom_plugin_reference" => Ok(json!(crate::plugins::reference())),
+            "check_custom_plugin" => self.app.plugins.validate(&self.app, project, args["id"].as_str().unwrap_or("")).await,
+            "list_custom_plugins" => Ok(json!(crate::plugins::list(&self.app.store, project)?)),
+            "save_custom_plugin" => self.app.plugins.save(&self.app.store, project, &args),
+            "run_custom_plugin" => self.app.plugins.run(&self.app, project, args["id"].as_str().unwrap_or("")).await,
             "anim_nesia" => {
                 let operation = args["operation"].as_str().unwrap_or("");
                 check(["open", "status", "action"].contains(&operation), "Unknown native Nesia operation")?;
@@ -617,9 +653,10 @@ pub fn result_text(value: &Value) -> String {
     result_text_limit(value, 20_000)
 }
 
-/// ui_pull dan ui_examples mengembalikan dokumen GUI utuh: batasnya 160.000 karakter, sama dengan v1.
+/// ui_pull dan ui_examples mengembalikan dokumen GUI utuh: batasnya 160.000 karakter, sama dengan v1. read_hosted_plugin
+/// juga (tambahan v2), supaya paket besar bisa dibaca utuh sebelum diperbarui.
 pub fn result_limit(name: &str) -> usize {
-    if matches!(name, "ui_pull" | "ui_examples") {
+    if matches!(name, "ui_pull" | "ui_examples" | "read_hosted_plugin") {
         160_000
     } else {
         20_000

@@ -16,8 +16,11 @@ end
 local alive = true
 local logConnection = nil
 local bridge = nil
+local hosted = nil
 plugin.Unloading:Connect(function()
 	alive = false
+	-- Plugin hosted yang sedang terbuka dibersihkan (panel, koneksi) seperti di v1.
+	if hosted then pcall(function() hosted:destroy() end) end
 	if logConnection then logConnection:Disconnect() end
 	-- Jangan menahan Studio saat plugin dimuat ulang atau Studio ditutup.
 	if bridge and bridge.connected then task.spawn(function() pcall(function() bridge:disconnect() end) end) end
@@ -60,6 +63,9 @@ local function dispatch(name, args)
 			assert(host, "ProNesia Animator is not installed or not loaded. Install it from ProNesia CLI 2 (Settings > Animator), then reopen the place.")
 			return host:Invoke(args.operation, args.action, args.data)
 		end
+		-- Pustaka plugin hosted (nesia-plugin-v1) dari v1: disimpan di pengaturan plugin Studio, dibuka dari aplikasi.
+		hosted = require(script.HostedPlugins).new(plugin)
+		StudioTools.hostedPlugins = hosted
 		tools = { studio = StudioTools, extras = require(script.Extras) }
 	end
 	local extra = tools.extras[name]

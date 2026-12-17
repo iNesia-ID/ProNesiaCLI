@@ -113,6 +113,7 @@ async function refreshTab() {
     case "explorer": return S.exLoaded ? null : loadExplorer();
     case "logs": return loadLogs();
     case "skills": return Promise.all([loadSkills(), loadAgents(), loadHooks()]);
+    case "plugins": return Promise.all([loadHosted(), loadCustom()]);
     case "settings": return Promise.all([loadSettings(), loadTelegram()]);
   }
 }
@@ -324,7 +325,7 @@ $("chat-new").addEventListener("click", guard(async () => { const c = await api(
 
 const TOOL_NAMES = { get_context: "Baca konteks", project_tree: "Lihat struktur", search_scripts: "Cari script", read_script: "Baca script", get_selection: "Lihat seleksi",
   list_docs: "Daftar dokumen", read_doc: "Baca dokumen", read_skill: "Baca skill", read_skill_file: "Baca berkas skill", save_skill: "Simpan skill", propose_change: "Usulkan perubahan",
-  change_status: "Cek status perubahan", update_tasks: "Perbarui tugas", run_luau: "Jalankan Luau", anim_rig: "Baca rig", anim_build: "Bangun animasi", anim_nesia: "Editor animasi", studio_output: "Baca Output",
+  change_status: "Cek status perubahan", update_tasks: "Perbarui tugas", run_luau: "Jalankan Luau", anim_rig: "Baca rig", anim_build: "Bangun animasi", anim_nesia: "Editor animasi", hosted_plugin_example: "Contoh plugin", list_hosted_plugins: "Daftar plugin", read_hosted_plugin: "Baca plugin", manage_hosted_plugin: "Kelola plugin", custom_plugin_reference: "Panduan plugin", check_custom_plugin: "Cek perintah kustom", list_custom_plugins: "Daftar perintah kustom", save_custom_plugin: "Simpan perintah kustom", run_custom_plugin: "Jalankan perintah kustom", studio_output: "Baca Output",
   save_checkpoint: "Simpan checkpoint", remember_work: "Catat pekerjaan", playtest: "Playtest", studio_screenshot: "Screenshot Studio", delegate: "Sub-agen",
   ui_install: "Pasang GUI", ui_check: "Cek GUI", ui_pull: "Baca GUI", ui_list: "Daftar GUI", ui_examples: "Contoh GUI", read_attachment: "Baca lampiran",
   search_roblox_docs: "Cari dokumentasi Roblox", read_roblox_doc: "Baca dokumentasi Roblox" };
@@ -885,6 +886,94 @@ $("hk-test").addEventListener("click", guard(async () => {
   const out = $("hk-result"); out.classList.remove("hidden"); out.textContent = "Menjalankan…";
   const r = await api("/api/hooks/test", { project: S.project, hook: hookFromForm() });
   out.textContent = (r.ok ? "Berhasil" : "Gagal") + " dalam " + r.ms + " md (contoh tool: " + r.tool + ")" + (r.blocks ? "\nAkan memblokir: " + r.reason : "") + (r.output ? "\n\n" + r.output : "\n\n(tanpa keluaran)");
+}));
+
+// ---------- Plugin (pustaka hosted di Studio dan perintah Luau kustom) ----------
+const say = (id, text) => { const out = $(id); out.classList.remove("hidden"); out.textContent = text; };
+const hosted = (body) => api("/api/plugins/hosted", Object.assign({ project: S.project }, body));
+async function loadHosted() {
+  const list = $("hp-list"); list.textContent = "";
+  let r;
+  try { r = await hosted({ operation: "list" }); }
+  catch (e) { list.append(el("p", { class: "muted" }, "Pustaka dibaca dari Studio: " + e.message)); return; }
+  if (r.storageError) list.append(el("p", { class: "muted" }, r.storageError));
+  if (!r.plugins || !r.plugins.length) list.append(el("p", { class: "muted" }, "Belum ada plugin. Minta AI membuat plugin, atau impor paket JSON."));
+  for (const p of r.plugins || []) {
+    const act = (label, body, extra) => el("button", Object.assign({ class: "small", onclick: guard(async () => {
+      if (body.operation === "remove" && !confirm("Hapus plugin " + p.name + " beserta pengaturannya? Ekspor dulu kalau perlu cadangan.")) return;
+      const res = await hosted(Object.assign({ id: p.id }, body));
+      if (body.operation === "export") { $("hp-json").value = JSON.stringify(res, null, 2); S.hpEdit = { id: p.id, version: p.version }; say("hp-result", "JSON " + p.name + " ada di kotak di bawah. Ubah, naikkan version, lalu Pasang paket untuk memperbarui, atau simpan sebagai .json untuk dibagikan. Pengaturan pribadi tidak ikut."); }
+      else say("hp-result", JSON.stringify(res, null, 2));
+      loadHosted();
+    }) }, extra || {}), label);
+    const state = p.running ? "Berjalan" : p.enabled ? "Siap (offline)" : "Nonaktif";
+    const buttons = el("div", { class: "row" });
+    if (p.enabled) buttons.append(act("Buka", { operation: "open" }));
+    if (p.running) buttons.append(act("Hentikan", { operation: "stop" }));
+    buttons.append(act(p.enabled ? "Nonaktifkan" : "Aktifkan", { operation: "toggle", enabled: !p.enabled }), act("Ekspor / ubah", { operation: "export" }));
+    if (p.canRollback) buttons.append(act("Pulihkan versi sebelumnya", { operation: "rollback" }));
+    buttons.append(act("Hapus", { operation: "remove" }, { class: "small danger" }));
+    const item = el("div", { class: "item" }, el("div", { class: "row" }, el("b", {}, p.name + "  v" + p.version), el("span", { class: "spacer" }), el("span", { class: "meta" }, state)),
+      el("div", { class: "meta" }, p.description || ""), buttons);
+    if (p.logs && p.logs.length) item.append(el("pre", { class: "code small" }, p.logs.join("\n")));
+    list.append(item);
+  }
+}
+$("hp-refresh").addEventListener("click", guard(async () => { await hosted({ operation: "refresh" }); say("hp-result", "Pustaka dimuat ulang. Ekspor paket yang ada sebelum mengubahnya."); loadHosted(); }));
+$("hp-example").addEventListener("click", guard(async () => { $("hp-json").value = JSON.stringify(await api("/api/plugins/hosted/example"), null, 2); S.hpEdit = null; say("hp-result", "Contoh dimuat. Pasang paket, lalu Buka."); }));
+$("hp-clear").addEventListener("click", () => { $("hp-json").value = ""; S.hpEdit = null; });
+$("hp-install").addEventListener("click", guard(async () => {
+  let pkg; try { pkg = JSON.parse($("hp-json").value); } catch { throw new Error("JSON paket tidak valid."); }
+  const body = { operation: "install", package: pkg };
+  if (S.hpEdit && S.hpEdit.id === pkg.id) body.expectedVersion = S.hpEdit.version;
+  const r = await hosted(body);
+  S.hpEdit = { id: pkg.id, version: r.version };
+  say("hp-result", "Terpasang v" + r.version + " (dikompilasi, belum dijalankan). Buka dari daftar untuk menjalankan.");
+  loadHosted();
+}));
+$("hp-file").addEventListener("click", () => $("hp-file-input").click());
+$("hp-file-input").addEventListener("change", guard(async () => {
+  const file = $("hp-file-input").files[0]; $("hp-file-input").value = "";
+  if (!file) return;
+  if (file.size > 1_000_000) throw new Error("File terlalu besar (maksimal 1 MB).");
+  $("hp-json").value = await file.text(); S.hpEdit = null; say("hp-result", "File dimuat. Periksa kodenya, lalu Pasang paket.");
+}));
+$("hp-download").addEventListener("click", guard(async () => {
+  let pkg; try { pkg = JSON.parse($("hp-json").value); } catch { throw new Error("JSON paket tidak valid."); }
+  const url = URL.createObjectURL(new Blob([JSON.stringify(pkg, null, 2)], { type: "application/json" }));
+  const a = el("a", { href: url, download: (pkg.id || "plugin") + ".json" }); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}));
+
+async function loadCustom() {
+  const { plugins } = await api("/api/plugins/custom?" + P());
+  const list = $("cp-list"); list.textContent = "";
+  if (!plugins.length) list.append(el("p", { class: "muted" }, "Belum ada perintah kustom untuk place ini."));
+  for (const p of plugins) {
+    const toggle = el("input", { type: "checkbox" }); toggle.checked = !!p.enabled;
+    toggle.addEventListener("change", guard(async () => { await api("/api/plugins/custom/toggle", { project: S.project, id: p.id, enabled: toggle.checked }); loadCustom(); }));
+    const run = (path, label) => el("button", { class: "small", onclick: guard(async () => {
+      say("cp-result", label + "…");
+      try { say("cp-result", JSON.stringify(await api(path, { project: S.project, id: p.id }), null, 2)); }
+      catch (e) { say("cp-result", "Gagal: " + e.message); throw e; }
+      finally { loadCustom(); }
+    }) }, label === "Menjalankan" ? "Jalankan" : "Cek");
+    const last = p.lastRun ? "Terakhir: " + (p.lastRun.status === "completed" ? "berhasil" : p.lastRun.status === "unknown" ? "tidak diketahui (waktu habis)" : "gagal") + (p.lastRun.version !== p.version ? " (versi lama)" : "") : "";
+    const item = el("div", { class: "item" },
+      el("div", { class: "row" }, toggle, el("b", {}, p.name), el("span", { class: "spacer" }), el("span", { class: "meta" }, "v" + p.version)),
+      el("div", { class: "meta" }, [p.description, last].filter(Boolean).join(" · ")),
+      el("div", { class: "row" }, p.enabled ? run("/api/plugins/custom/run", "Menjalankan") : null, run("/api/plugins/custom/check", "Mengecek"),
+        el("button", { class: "small", onclick: () => { S.cpEdit = { id: p.id, version: p.version }; $("cp-name").value = p.name; $("cp-desc").value = p.description || ""; $("cp-code").value = p.code; $("cp-form").classList.remove("hidden"); } }, "Ubah"),
+        el("button", { class: "small danger", onclick: guard(async () => { if (!confirm("Hapus perintah " + p.name + "?")) return; await api("/api/plugins/custom/remove", { project: S.project, id: p.id }); loadCustom(); }) }, "Hapus")));
+    list.append(item);
+  }
+}
+$("cp-new").addEventListener("click", () => { S.cpEdit = null; $("cp-name").value = ""; $("cp-desc").value = ""; $("cp-code").value = ""; $("cp-form").classList.remove("hidden"); });
+$("cp-cancel").addEventListener("click", () => $("cp-form").classList.add("hidden"));
+$("cp-save").addEventListener("click", guard(async () => {
+  const body = { project: S.project, name: $("cp-name").value, description: $("cp-desc").value, code: $("cp-code").value };
+  if (S.cpEdit) { body.id = S.cpEdit.id; body.expectedVersion = S.cpEdit.version; }
+  await api("/api/plugins/custom/save", body); $("cp-form").classList.add("hidden"); toast("Perintah disimpan."); loadCustom();
 }));
 
 // ---------- Pengaturan ----------

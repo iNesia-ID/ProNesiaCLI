@@ -28,6 +28,7 @@
   <button data-tab="explorer">Explorer</button>
   <button data-tab="logs">Output</button>
   <button data-tab="skills">Skill</button>
+  <button data-tab="plugins">Plugin</button>
   <button data-tab="settings">Pengaturan</button>
 </nav>
 <main>
@@ -221,6 +222,30 @@
         <div class="row"><button id="hk-save" class="primary">Simpan</button><button id="hk-test">Uji</button><button id="hk-cancel">Batal</button></div>
         <pre id="hk-result" class="code small hidden"></pre>
       </div>
+    </div>
+  </section>
+
+  <section id="tab-plugins" class="tab">
+    <div class="card">
+      <h3>Plugin Studio lengkap</h3>
+      <p class="muted">Pustaka plugin offline (format nesia-plugin-v1) dengan panel, pengaturan dan Undo sendiri. Disimpan di pengaturan plugin Studio, berlaku untuk semua place, dan dijalankan oleh plugin penghubung. Paket berjalan dengan izin plugin Studio, jadi periksa dulu kode dari orang lain sebelum Buka. Minta AI membuatnya, atau impor JSON di bawah.</p>
+      <div class="bar"><button id="hp-refresh">Muat ulang pustaka</button><button id="hp-example">Contoh Selection Tools</button><button id="hp-file">Impor file .json</button><input id="hp-file-input" type="file" accept=".json,application/json" class="hidden"></div>
+      <div id="hp-list" class="list"></div>
+      <textarea id="hp-json" class="editor" spellcheck="false" placeholder="JSON paket nesia-plugin-v1 (tempel di sini untuk dipasang, atau Ekspor untuk menyalin)"></textarea>
+      <div class="row"><button id="hp-install" class="primary">Pasang paket</button><button id="hp-download">Simpan sebagai .json</button><button id="hp-clear">Kosongkan</button></div>
+      <pre id="hp-result" class="code small hidden"></pre>
+    </div>
+    <div class="card">
+      <h3>Perintah Luau kustom place ini</h3>
+      <p class="muted">Perintah sekali jalan untuk place ini (misalnya "rapikan nama part terpilih"). Disimpan di folder data dan dipakai bersama ProNesiaCLI v1. Jalankan dicek dulu (kompilasi) lalu dijalankan di Studio, dan bisa dibatalkan dengan Ctrl+Z. Bukan sandbox.</p>
+      <div class="bar"><button id="cp-new">Perintah baru</button></div>
+      <div id="cp-list" class="list"></div>
+      <div id="cp-form" class="hidden">
+        <div class="row"><input id="cp-name" placeholder="Nama" style="flex:1"><input id="cp-desc" placeholder="Kegunaan" style="flex:2"></div>
+        <textarea id="cp-code" class="editor" spellcheck="false" placeholder="-- Kode Luau. sdk.selection(), sdk.requireSelection(&quot;BasePart&quot;), sdk.defer(fn), sdk.track(obj)"></textarea>
+        <div class="row"><button id="cp-save" class="primary">Simpan</button><button id="cp-cancel">Batal</button></div>
+      </div>
+      <pre id="cp-result" class="code small hidden"></pre>
     </div>
   </section>
 

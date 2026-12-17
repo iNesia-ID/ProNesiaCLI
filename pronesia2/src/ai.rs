@@ -173,6 +173,7 @@ fn system_prompt(ctx: &ToolCtx) -> String {
          - GUI work (ScreenGui, HUD, shop, inventory, menu, popup, loading screen, buttons, any interface): use the RbxUI pipeline, never hand-written Instance.new UI code. read_skill(\"roblox-ui-studio\") once per chat; write the whole screen as one rbxui document; ui_check it; ui_install it (needs the user's approval). Existing GUI: ui_pull first, edit that JSON, install again. ui_examples has complete templates: start from the full JSON and adapt names, texts, colours and content instead of writing a thinner version. A finished screen looks like a hit game, never a bare box: styled header, real content (cards with icon, name, price and a button), the player's currency, depth (UICorner, UIStroke, UIGradient) in one palette and one FontFace. Then screenshot the viewport (StarterGui shows in edit mode), compare with the request and the checklist, fix and install again (2-4 rounds is normal). Images: rbxassetid://… or attachment:<id> of an image the user attached (uploaded to Roblox for them); text stays in TextLabels.\n\
          - Animation (walk, run, idle, attack, dance, emote, door/rig motions): read_skill(\"roblox-animation\") once, anim_rig to get the joint names, then anim_build with real keyframes (needs the user's approval). It saves like the Animation Editor and, when the ProNesia Animator plugin is installed, opens in its editor where the user can play, tweak and publish; anim_nesia drives that editor (status first).\n\
          - {docs_rule}\n\
+         - {plugin_rule}\n\
          - You CAN test and look: playtest (start, stop, or test = play a few seconds, read the Output, stop), studio_output for prints/warnings/errors, studio_screenshot to see the viewport. After changing scripts, verify with playtest action \"test\" and fix errors your change caused (at most 2 rounds). Take a screenshot when the user asks you to look or after visual builds.\n\
          - For a flowchart or diagram (game loop, player journey, UI/screen flow, state machine, client-server sequence, architecture) call draw_flow: it draws on the Flow tab. Read a board with read_flow before changing it with mode \"merge\". Never draw diagrams as text.\n\
          - For jobs with 3+ stages, keep update_tasks current. Load a matching skill with read_skill before specialised work.\n\
@@ -181,7 +182,8 @@ fn system_prompt(ctx: &ToolCtx) -> String {
          - After the work, save a short handoff with remember_work.{agents_rule}\n\n\
          Enabled skills (id: when to use):\n{skills}{rules}",
         project = ctx.project,
-        docs_rule = crate::robloxdocs::DOCS_RULE
+        docs_rule = crate::robloxdocs::DOCS_RULE,
+        plugin_rule = crate::plugins::PLUGIN_RULE
     )
 }
 
@@ -886,6 +888,9 @@ async fn run_subagent(app: &Arc<App>, run: &Arc<Run>, ctx: &ToolCtx, options: &S
     }
     if tools.iter().any(|t| t["name"] == "read_roblox_doc" || t["name"] == "search_roblox_docs") {
         parts.push(crate::robloxdocs::DOCS_RULE.to_string());
+    }
+    if tools.iter().any(|t| t["name"] == "manage_hosted_plugin" || t["name"] == "list_hosted_plugins") {
+        parts.push(crate::plugins::PLUGIN_RULE.to_string());
     }
     if tools.iter().any(|t| t["name"] == "read_skill") {
         if let Ok(index) = crate::skills::index(&app.store, &run.project) {
