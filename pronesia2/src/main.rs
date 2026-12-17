@@ -14,6 +14,8 @@ Pakai:
   pronesia2 install         Pasang plugin penghubung ke Roblox Studio
         [--plugins-dir DIR] folder Plugins lain
   pronesia2 token           Tampilkan folder data dan berkas token
+  pronesia2 ask \"<tugas>\"   Agen AI dari terminal (pronesia2 ask --help untuk opsinya)
+  pronesia2 places          Daftar place yang tersambung
   pronesia2 telegram        Bot Telegram: status, token, on, off, pair, unpair, notif on|off
   pronesia2 mcp             Server MCP stdio (dipakai CLI AI di terminal ProNesia)
   pronesia2 --version
@@ -157,6 +159,15 @@ fn run(command: &str, args: &[String], gui: bool) -> anyhow::Result<()> {
             Ok(())
         }
         "telegram" => pronesia2::telegram::cli(&args[1..]),
+        "ask" | "places" => {
+            let rest = &args[1..];
+            if rest.iter().any(|a| a == "--help" || a == "-h") {
+                println!("{}", pronesia2::ask::USAGE);
+                return Ok(());
+            }
+            let code = if command == "ask" { pronesia2::ask::ask_cli(rest)? } else { pronesia2::ask::places_cli(rest)? };
+            std::process::exit(code);
+        }
         "" | "start" | "serve" => {
             let open_window = command != "serve" && !args.iter().any(|a| a == "--no-window");
             let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
