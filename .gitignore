@@ -13,3 +13,6 @@ __pycache__/
 *.log
 *.tgz
 .test-output/
+
+# ProNesia CLI 2 (Rust)
+pronesia2/target/

@@ -1,0 +1,38 @@
+[package]
+name = "pronesia2"
+version = "2.0.0-alpha.1"
+edition = "2021"
+description = "ProNesia CLI 2: aplikasi terpisah di luar Roblox Studio (terminal, AI, Changes, Docs, Explorer, Logs, Skills)"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "pronesia2"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+axum = "0.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+rand = "0.8"
+hex = "0.4"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+anyhow = "1"
+futures-util = "0.3"
+include_dir = "0.7"
+portable-pty = "0.8"
+vt100 = "0.15"
+bytes = "1"
+
+[target.'cfg(windows)'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "native-tls"] }
+
+[target.'cfg(not(windows))'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

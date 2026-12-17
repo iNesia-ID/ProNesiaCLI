@@ -1,0 +1,308 @@
+//! Uji ujung ke ujung: server sungguhan di port acak, plugin penghubung tiruan, dan provider AI tiruan (SSE).
+use pronesia2::{app::App, store::Store};
+use serde_json::{json, Value};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+struct Env {
+    app: Arc<App>,
+    base: String,
+    http: reqwest::Client,
+    cookie: String,
+    root: std::path::PathBuf,
+}
+
+async fn start() -> Env {
+    let root = std::env::temp_dir().join(format!("pn2-e2e-{}", pronesia2::util::new_id()));
+    let app = App::new(Store::open(root.join("data")).unwrap());
+    let (port, _) = pronesia2::serve(app.clone(), 0).await.unwrap();
+    let base = format!("http://127.0.0.1:{port}");
+    let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+    // Buka jendela: kode sekali pakai → cookie.
+    let open = http.get(app.launch_url()).send().await.unwrap();
+    assert_eq!(open.status(), 303);
+    let cookie = open.headers()["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_string();
+    Env { app, base, http, cookie, root }
+}
+
+impl Env {
+    async fn get(&self, path: &str) -> Value {
+        let r = self.http.get(format!("{}{}", self.base, path)).header("cookie", &self.cookie).send().await.unwrap();
+        assert!(r.status().is_success(), "{path}: {}", r.status());
+        r.json().await.unwrap()
+    }
+    async fn post(&self, path: &str, body: Value) -> reqwest::Response {
+        self.http.post(format!("{}{}", self.base, path)).header("cookie", &self.cookie).header("origin", &self.base).json(&body).send().await.unwrap()
+    }
+    async fn post_ok(&self, path: &str, body: Value) -> Value {
+        let r = self.post(path, body).await;
+        let status = r.status();
+        let value: Value = r.json().await.unwrap();
+        assert!(status.is_success(), "{path}: {status} {value}");
+        value
+    }
+    async fn plugin(&self, path: &str, body: Value) -> Value {
+        let r = self.http.post(format!("{}{}", self.base, path)).bearer_auth(&self.app.store.token).json(&body).send().await.unwrap();
+        assert!(r.status().is_success(), "{path}: {}", r.status());
+        r.json().await.unwrap()
+    }
+}
+
+/// Plugin penghubung tiruan: connect lalu loop /sync, menjawab perintah seperti StudioTools.
+fn fake_studio(env: &Env, project: &str, applied: Arc<Mutex<Vec<Value>>>) {
+    let http = env.http.clone();
+    let base = env.base.clone();
+    let token = env.app.store.token.clone();
+    let project = project.to_string();
+    tokio::spawn(async move {
+        let session = "studio-1";
+        let post = |path: &str, body: Value| http.post(format!("{base}{path}")).bearer_auth(&token).json(&body).send();
+        post("/connect", json!({ "project": project, "session": session, "label": "Kampung Nelayan" })).await.unwrap();
+        loop {
+            let Ok(r) = post("/sync", json!({ "project": project, "session": session, "wait": 2000 })).await else { break };
+            let Ok(body) = r.json::<Value>().await else { break };
+            for command in body["commands"].as_array().cloned().unwrap_or_default() {
+                let data = match command["name"].as_str().unwrap() {
+                    "project_tree" => json!({ "tree": [{ "name": "ServerScriptService", "children": [{ "name": "Main", "className": "Script" }] }] }),
+                    "explorer_children" => {
+                        json!({ "children": [{ "name": "Workspace", "className": "Workspace", "childCount": 3, "isScript": false, "path": ["Workspace"] }] })
+                    }
+                    "apply_change" => {
+                        applied.lock().unwrap().push(command["args"].clone());
+                        json!({ "applied": true })
+                    }
+                    _ => json!({}),
+                };
+                post("/results", json!({ "project": project, "session": session, "id": command["id"], "ok": true, "data": data })).await.unwrap();
+            }
+        }
+    });
+}
+
+#[tokio::test]
+async fn window_needs_launch_code_host_and_origin() {
+    let env = start().await;
+    let plain = env.http.get(format!("{}/api/state", env.base)).send().await.unwrap();
+    assert_eq!(plain.status(), 401, "tanpa cookie ditolak");
+    let reused = env.http.get(format!("{}/open?code=abc", env.base)).send().await.unwrap();
+    assert_eq!(reused.status(), 403, "kode salah ditolak");
+    let evil = env
+        .http
+        .post(format!("{}/api/doc/save", env.base))
+        .header("cookie", &env.cookie)
+        .header("origin", "http://evil.example")
+        .json(&json!({}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(evil.status(), 403, "origin lain ditolak");
+    let rebind = env.http.get(format!("{}/api/state", env.base)).header("cookie", &env.cookie).header("host", "evil.example").send().await.unwrap();
+    assert_eq!(rebind.status(), 403, "host lain ditolak");
+    let page = env.http.get(format!("{}/", env.base)).header("cookie", &env.cookie).send().await.unwrap();
+    assert_eq!(page.status(), 200);
+    assert!(page.text().await.unwrap().contains("/assets/app.js"));
+    let js = env.http.get(format!("{}/assets/app.js", env.base)).send().await.unwrap();
+    assert_eq!(js.status(), 200);
+    let health: Value = env.http.get(format!("{}/health", env.base)).send().await.unwrap().json().await.unwrap();
+    assert_eq!(health["name"], "ProNesia CLI 2");
+    let wrong = env.http.post(format!("{}/connect", env.base)).bearer_auth("00").json(&json!({ "project": "p" })).send().await.unwrap();
+    assert_eq!(wrong.status(), 401, "plugin dengan token salah ditolak");
+    let _ = std::fs::remove_dir_all(&env.root);
+}
+
+#[tokio::test]
+async fn studio_explorer_docs_and_proposal_apply() {
+    let env = start().await;
+    let project = "place-123";
+    let applied = Arc::new(Mutex::new(Vec::new()));
+    fake_studio(&env, project, applied.clone());
+    for _ in 0..50 {
+        if env.app.hub.is_connected(project) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let state = env.get(&format!("/api/state?project={project}")).await;
+    assert_eq!(state["status"]["connected"], true);
+    assert_eq!(state["places"][0]["name"], "Kampung Nelayan");
+
+    let tree = env.post_ok("/api/studio/command", json!({ "project": project, "name": "explorer_children", "args": { "path": [] } })).await;
+    assert_eq!(tree["children"][0]["name"], "Workspace");
+    let blocked = env.post("/api/studio/command", json!({ "project": project, "name": "execute_luau", "args": { "code": "print(1)" } })).await;
+    assert_eq!(blocked.status(), 400, "jendela tidak boleh menjalankan Luau langsung");
+
+    env.post_ok("/api/doc/save", json!({ "project": project, "name": "catatan.md", "content": "# Catatan\n" })).await;
+    let docs = env.get(&format!("/api/docs?project={project}")).await;
+    assert!(docs["docs"].as_array().unwrap().iter().any(|d| d["name"] == "catatan.md"));
+
+    // Usulan dari AI/CLI → tab Perubahan → Terapkan → perintah apply_change ke Studio.
+    let ctx = pronesia2::tools::ToolCtx { app: env.app.clone(), project: project.into(), mode: "review".into(), chat: None };
+    let proposed = ctx
+        .execute("propose_change", &json!({ "kind": "create_instance", "parent": ["ServerScriptService"], "name": "Hujan", "className": "Script", "source": "print('hujan')", "reason": "Tambah efek hujan" }))
+        .await
+        .unwrap();
+    let id = proposed["id"].as_str().unwrap().to_string();
+    let list = env.get(&format!("/api/changes?project={project}")).await;
+    assert_eq!(list["proposals"][0]["status"], "pending");
+    env.post_ok("/api/changes/decide", json!({ "project": project, "id": id, "decision": "apply" })).await;
+    let mut status = Value::Null;
+    for _ in 0..60 {
+        status = env.get(&format!("/api/changes?project={project}")).await["proposals"][0]["status"].clone();
+        if status == "applied" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(status, "applied");
+    assert_eq!(applied.lock().unwrap()[0]["name"], "Hujan");
+    env.plugin("/logs/push", json!({ "project": project, "session": "studio-1", "entries": [{ "message": "Halo dari Studio", "type": "MessageOutput" }] }))
+        .await;
+    let logs = env.get(&format!("/api/logs?project={project}")).await;
+    assert!(logs["entries"].to_string().contains("Halo dari Studio"));
+    let history = env.get(&format!("/api/history?project={project}")).await;
+    assert!(history["history"].as_array().unwrap().iter().any(|e| e["kind"] == "change" && e["status"] == "applied"));
+    let _ = std::fs::remove_dir_all(&env.root);
+}
+
+/// Provider tiruan berformat OpenAI: giliran pertama memanggil project_tree, giliran kedua menjawab teks.
+async fn fake_provider(requests: Arc<Mutex<Vec<Value>>>) -> String {
+    use axum::{routing::post, Json, Router};
+    let app = Router::new().route(
+        "/v1/chat/completions",
+        post(move |Json(body): Json<Value>| {
+            let requests = requests.clone();
+            async move {
+                let turn = {
+                    let mut r = requests.lock().unwrap();
+                    r.push(body);
+                    r.len()
+                };
+                let chunks: Vec<Value> = if turn == 1 {
+                    vec![
+                        json!({ "choices": [{ "delta": { "content": "Saya cek dulu. " } }] }),
+                        json!({ "choices": [{ "delta": { "tool_calls": [{ "index": 0, "id": "call_1", "function": { "name": "project_tree", "arguments": "{\"dep" } }] } }] }),
+                        json!({ "choices": [{ "delta": { "tool_calls": [{ "index": 0, "function": { "arguments": "th\":2}" } }] }, "finish_reason": "tool_calls" }] }),
+                    ]
+                } else {
+                    vec![json!({ "choices": [{ "delta": { "content": "Ada script Main di ServerScriptService." }, "finish_reason": "stop" }] })]
+                };
+                let mut text = String::new();
+                for chunk in chunks {
+                    text.push_str(&format!("data: {chunk}\n\n"));
+                }
+                text.push_str("data: [DONE]\n\n");
+                ([("content-type", "text/event-stream")], text)
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    format!("http://127.0.0.1:{port}/v1")
+}
+
+#[tokio::test]
+async fn ai_chat_runs_tools_through_studio() {
+    let env = start().await;
+    let project = "place-ai";
+    fake_studio(&env, project, Arc::new(Mutex::new(Vec::new())));
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let url = fake_provider(requests.clone()).await;
+    env.post_ok("/api/ai/provider", json!({ "id": "custom", "baseUrl": url })).await;
+    let config = env.get("/api/ai/config").await;
+    assert!(config["providers"].as_array().unwrap().iter().all(|p| p.get("apiKey").is_none()), "kunci API tidak pernah dikirim ke jendela");
+
+    let chat = env.post_ok("/api/ai/chats", json!({ "project": project })).await;
+    let chat_id = chat["id"].as_str().unwrap().to_string();
+    for _ in 0..50 {
+        if env.app.hub.is_connected(project) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let sent = env
+        .post_ok(
+            "/api/ai/send",
+            json!({ "project": project, "chat": chat_id, "text": "Apa isi ServerScriptService?", "provider": "custom", "model": "tiruan", "mode": "review" }),
+        )
+        .await;
+    let run = sent["run"].as_str().unwrap().to_string();
+    let mut events = Value::Null;
+    for _ in 0..100 {
+        events = env.get(&format!("/api/ai/events?run={run}&after=0")).await;
+        if events["status"] != "running" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(events["status"], "done", "{events}");
+    let kinds: Vec<&str> = events["events"].as_array().unwrap().iter().map(|e| e["kind"].as_str().unwrap()).collect();
+    assert!(kinds.contains(&"tool") && kinds.contains(&"text") && kinds.last() == Some(&"done"), "{kinds:?}");
+
+    let requests = requests.lock().unwrap().clone();
+    assert_eq!(requests.len(), 2);
+    let second = requests[1]["messages"].as_array().unwrap();
+    let tool_reply = second.iter().find(|m| m["role"] == "tool").expect("hasil tool dikirim balik ke model");
+    assert_eq!(tool_reply["tool_call_id"], "call_1");
+    assert!(tool_reply["content"].as_str().unwrap().contains("Main"));
+
+    let saved = env.get(&format!("/api/ai/chat?project={project}&id={chat_id}")).await;
+    let roles: Vec<&str> = saved["messages"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
+    assert_eq!(roles, ["user", "assistant", "tool", "assistant"]);
+    assert_eq!(saved["title"], "Apa isi ServerScriptService?");
+    let _ = std::fs::remove_dir_all(&env.root);
+}
+
+#[tokio::test]
+async fn terminal_runs_and_mcp_bridge_answers() {
+    if cfg!(windows) {
+        return;
+    }
+    let env = start().await;
+    let project = "place-term";
+    let started = env.post_ok("/api/terminal/start", json!({ "project": project, "shell": "sh", "cols": 80, "rows": 20 })).await;
+    let id = started["id"].as_str().unwrap().to_string();
+    env.post_ok("/api/terminal/input", json!({ "id": id, "data": "echo pn2-$((40+2))\r" })).await;
+    let mut seen = false;
+    for _ in 0..60 {
+        let screen = env.get(&format!("/api/terminal/screen?id={id}")).await;
+        if screen["lines"].to_string().contains("pn2-42") {
+            seen = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(seen, "output shell tampil di layar");
+
+    // CLI di terminal memakai token sesi terminal untuk /rpc (lewat `pronesia2 mcp`).
+    let terminal = env.app.terminals.get(&id).unwrap();
+    let http = reqwest::Client::new();
+    let init = pronesia2::mcp::handle(
+        &http,
+        &env.base,
+        &terminal.run_token,
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
+    let tools = pronesia2::mcp::handle(&http, &env.base, &terminal.run_token, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" })).await.unwrap();
+    assert!(tools["result"]["tools"].as_array().unwrap().iter().any(|t| t["name"] == "propose_change"));
+    let call = pronesia2::mcp::handle(
+        &http,
+        &env.base,
+        &terminal.run_token,
+        json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "list_docs", "arguments": {} } }),
+    )
+    .await
+    .unwrap();
+    assert!(call["result"]["content"][0]["text"].as_str().unwrap().contains("document.md"));
+    let denied = pronesia2::mcp::handle(&http, &env.base, "wrong-token", json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/list" })).await.unwrap();
+    assert!(denied["error"].is_object());
+    let notification = pronesia2::mcp::handle(&http, &env.base, &terminal.run_token, json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).await;
+    assert!(notification.is_none());
+    env.post_ok("/api/terminal/close", json!({ "id": id })).await;
+    let _ = std::fs::remove_dir_all(&env.root);
+}

@@ -1,0 +1,422 @@
+//! Terminal sungguhan (ConPTY di Windows, pty di Linux/macOS) dengan layar vt100.
+//! Shell dibuka di folder projects/<id>/terminal seperti v1, lengkap dengan alias claude/codex/gemini yang
+//! tersambung ke tool ProNesia lewat MCP (`pronesia2 mcp`).
+use crate::studio::Hub;
+use crate::util::*;
+use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+pub struct Terminal {
+    pub id: String,
+    pub project: String,
+    pub shell: String,
+    pub run_token: String,
+    pub created_at: String,
+    parser: Mutex<vt100::Parser>,
+    writer: Mutex<Box<dyn Write + Send>>,
+    master: Mutex<Box<dyn MasterPty + Send>>,
+    child: Mutex<Box<dyn Child + Send + Sync>>,
+    pub version: AtomicU64,
+    pub alive: AtomicBool,
+    history: Mutex<Vec<String>>,
+    line: Mutex<String>,
+}
+
+pub struct Spawn<'a> {
+    pub project: &'a str,
+    pub shell: &'a str,
+    pub cwd: PathBuf,
+    pub cols: u16,
+    pub rows: u16,
+    pub env: Vec<(String, String)>,
+    pub run_token: String,
+}
+
+#[derive(Default)]
+pub struct Terminals {
+    map: Mutex<HashMap<String, Arc<Terminal>>>,
+}
+
+fn clamp_size(cols: u16, rows: u16) -> (u16, u16) {
+    (cols.clamp(20, 400), rows.clamp(5, 200))
+}
+
+/// Perintah shell untuk tiap pilihan. Di Windows memakai skrip start-session yang menyiapkan alias CLI.
+fn shell_command(shell: &str, cwd: &Path) -> R<CommandBuilder> {
+    let mut cmd;
+    if cfg!(windows) {
+        match shell {
+            "cmd" => {
+                cmd = CommandBuilder::new("cmd.exe");
+                let script = cwd.join("start-session.cmd");
+                if script.exists() {
+                    cmd.args(["/K", &script.to_string_lossy()]);
+                }
+            }
+            "powershell" | "" => {
+                cmd = CommandBuilder::new("powershell.exe");
+                cmd.args(["-NoLogo", "-NoExit", "-ExecutionPolicy", "Bypass"]);
+                let script = cwd.join("start-session.ps1");
+                if script.exists() {
+                    cmd.args(["-File", &script.to_string_lossy()]);
+                }
+            }
+            "pwsh" => {
+                cmd = CommandBuilder::new("pwsh.exe");
+                cmd.args(["-NoLogo", "-NoExit"]);
+                let script = cwd.join("start-session.ps1");
+                if script.exists() {
+                    cmd.args(["-File", &script.to_string_lossy()]);
+                }
+            }
+            _ => return Err(ApiError::bad("Shell: powershell, pwsh or cmd")),
+        }
+    } else {
+        let program = match shell {
+            "" | "default" => std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into()),
+            "sh" => "/bin/sh".into(),
+            "bash" => "bash".into(),
+            "zsh" => "zsh".into(),
+            _ => return Err(ApiError::bad("Shell: default, sh, bash or zsh")),
+        };
+        cmd = CommandBuilder::new(program);
+    }
+    cmd.cwd(cwd);
+    Ok(cmd)
+}
+
+impl Terminals {
+    pub fn start(&self, hub: Arc<Hub>, spec: Spawn<'_>) -> R<Arc<Terminal>> {
+        check(self.map.lock().unwrap().values().filter(|t| t.alive.load(Ordering::Relaxed)).count() < 12, "Too many terminals open (max 12)")?;
+        let (cols, rows) = clamp_size(spec.cols, spec.rows);
+        std::fs::create_dir_all(&spec.cwd)?;
+        let pair = native_pty_system()
+            .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
+            .map_err(|e| ApiError::bad(format!("Could not open a terminal: {e}")))?;
+        let mut cmd = shell_command(spec.shell, &spec.cwd)?;
+        cmd.env("TERM", "xterm-256color");
+        cmd.env("COLORTERM", "truecolor");
+        for (key, value) in &spec.env {
+            cmd.env(key, value);
+        }
+        let child = pair.slave.spawn_command(cmd).map_err(|e| ApiError::bad(format!("Could not start the shell: {e}")))?;
+        drop(pair.slave);
+        let mut reader = pair.master.try_clone_reader().map_err(|e| ApiError::bad(e.to_string()))?;
+        let writer = pair.master.take_writer().map_err(|e| ApiError::bad(e.to_string()))?;
+        let terminal = Arc::new(Terminal {
+            id: new_id(),
+            project: spec.project.to_string(),
+            shell: spec.shell.to_string(),
+            run_token: spec.run_token,
+            created_at: now_iso(),
+            parser: Mutex::new(vt100::Parser::new(rows, cols, 2000)),
+            writer: Mutex::new(writer),
+            master: Mutex::new(pair.master),
+            child: Mutex::new(child),
+            version: AtomicU64::new(1),
+            alive: AtomicBool::new(true),
+            history: Mutex::new(Vec::new()),
+            line: Mutex::new(String::new()),
+        });
+        let reading = terminal.clone();
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 16384];
+            loop {
+                match reader.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        reading.parser.lock().unwrap().process(&buf[..n]);
+                        reading.version.fetch_add(1, Ordering::Relaxed);
+                        hub.wake();
+                    }
+                }
+            }
+            reading.alive.store(false, Ordering::Relaxed);
+            reading.version.fetch_add(1, Ordering::Relaxed);
+            hub.wake();
+        });
+        self.map.lock().unwrap().insert(terminal.id.clone(), terminal.clone());
+        Ok(terminal)
+    }
+
+    pub fn get(&self, id: &str) -> R<Arc<Terminal>> {
+        self.map.lock().unwrap().get(id).cloned().ok_or_else(|| ApiError::bad("Terminal not found"))
+    }
+
+    pub fn by_token(&self, token: &str) -> Option<Arc<Terminal>> {
+        self.map.lock().unwrap().values().find(|t| t.alive.load(Ordering::Relaxed) && token_eq(&t.run_token, token)).cloned()
+    }
+
+    pub fn list(&self, project: &str) -> Vec<Value> {
+        let mut rows: Vec<Value> = self
+            .map
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|t| t.project == project)
+            .map(|t| {
+                json!({ "id": t.id, "shell": t.shell, "alive": t.alive.load(Ordering::Relaxed),
+                             "version": t.version.load(Ordering::Relaxed), "createdAt": t.created_at })
+            })
+            .collect();
+        rows.sort_by(|a, b| a["createdAt"].as_str().cmp(&b["createdAt"].as_str()));
+        rows
+    }
+
+    pub fn versions(&self, project: &str) -> Value {
+        let map = self.map.lock().unwrap();
+        let mut out = serde_json::Map::new();
+        for t in map.values().filter(|t| t.project == project) {
+            out.insert(t.id.clone(), json!(t.version.load(Ordering::Relaxed)));
+        }
+        Value::Object(out)
+    }
+
+    pub fn close(&self, id: &str) -> R<()> {
+        let terminal = self.map.lock().unwrap().remove(id).ok_or_else(|| ApiError::bad("Terminal not found"))?;
+        terminal.kill();
+        Ok(())
+    }
+
+    pub fn close_all(&self) {
+        for (_, terminal) in self.map.lock().unwrap().drain() {
+            terminal.kill();
+        }
+    }
+}
+
+impl Terminal {
+    pub fn write(&self, data: &str) -> R<()> {
+        check(data.len() <= 100_000, "Input too large")?;
+        check(self.alive.load(Ordering::Relaxed), "The shell has exited. Open a new terminal.")?;
+        self.remember(data);
+        let mut writer = self.writer.lock().unwrap();
+        writer.write_all(data.as_bytes())?;
+        writer.flush()?;
+        Ok(())
+    }
+
+    /// Simpan baris perintah yang diketik (untuk riwayat di UI).
+    fn remember(&self, data: &str) {
+        let mut line = self.line.lock().unwrap();
+        for c in data.chars() {
+            match c {
+                '\r' | '\n' => {
+                    let entry = line.trim().to_string();
+                    if !entry.is_empty() {
+                        let mut history = self.history.lock().unwrap();
+                        history.push(clip(&entry, 500));
+                        if history.len() > 200 {
+                            history.remove(0);
+                        }
+                    }
+                    line.clear();
+                }
+                '\u{7f}' | '\u{8}' => {
+                    line.pop();
+                }
+                c if !c.is_control() => line.push(c),
+                _ => {}
+            }
+        }
+    }
+
+    pub fn history(&self) -> Vec<String> {
+        self.history.lock().unwrap().clone()
+    }
+
+    pub fn resize(&self, cols: u16, rows: u16) -> R<()> {
+        let (cols, rows) = clamp_size(cols, rows);
+        self.master.lock().unwrap().resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 }).map_err(|e| ApiError::bad(e.to_string()))?;
+        self.parser.lock().unwrap().set_size(rows, cols);
+        self.version.fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    }
+
+    pub fn kill(&self) {
+        let _ = self.child.lock().unwrap().kill();
+        self.alive.store(false, Ordering::Relaxed);
+    }
+
+    /// Isi layar sebagai baris berwarna: tiap baris berisi potongan [teks, fg, bg, flag].
+    /// Warna: -1 default, 0..255 indeks, >= 0x1000000 berarti RGB (nilai - 0x1000000).
+    pub fn screen(&self, scrollback: usize) -> Value {
+        let mut parser = self.parser.lock().unwrap();
+        parser.set_scrollback(scrollback);
+        let screen = parser.screen();
+        let (rows, cols) = screen.size();
+        let color = |c: vt100::Color| -> i64 {
+            match c {
+                vt100::Color::Default => -1,
+                vt100::Color::Idx(i) => i as i64,
+                vt100::Color::Rgb(r, g, b) => 0x100_0000 + ((r as i64) << 16) + ((g as i64) << 8) + b as i64,
+            }
+        };
+        let mut lines = Vec::with_capacity(rows as usize);
+        for row in 0..rows {
+            let mut runs: Vec<Value> = Vec::new();
+            let mut text = String::new();
+            let mut style = (-1i64, -1i64, 0u8);
+            for col in 0..cols {
+                let (contents, cell_style) = match screen.cell(row, col) {
+                    Some(cell) => {
+                        if cell.is_wide_continuation() {
+                            continue;
+                        }
+                        let flags = (cell.bold() as u8) | ((cell.italic() as u8) << 1) | ((cell.underline() as u8) << 2) | ((cell.inverse() as u8) << 3);
+                        let c = cell.contents();
+                        (if c.is_empty() { " ".to_string() } else { c.to_string() }, (color(cell.fgcolor()), color(cell.bgcolor()), flags))
+                    }
+                    None => (" ".to_string(), (-1, -1, 0)),
+                };
+                if cell_style != style && !text.is_empty() {
+                    runs.push(json!([text, style.0, style.1, style.2]));
+                    text = String::new();
+                }
+                style = cell_style;
+                text.push_str(&contents);
+            }
+            if style == (-1, -1, 0) {
+                let trimmed = text.trim_end().to_string();
+                text = trimmed;
+            }
+            if !text.is_empty() {
+                runs.push(json!([text, style.0, style.1, style.2]));
+            }
+            lines.push(Value::Array(runs));
+        }
+        let (cursor_row, cursor_col) = screen.cursor_position();
+        let scrolled = screen.scrollback();
+        parser.set_scrollback(0);
+        json!({
+            "id": self.id, "rows": rows, "cols": cols, "lines": lines,
+            "cursor": { "row": cursor_row, "col": cursor_col, "visible": !screen_hidden(&parser) && scrolled == 0 },
+            "scrollback": scrolled, "alive": self.alive.load(Ordering::Relaxed),
+            "version": self.version.load(Ordering::Relaxed), "title": parser.screen().title(),
+        })
+    }
+
+    /// Teks polos layar (untuk tes dan untuk AI).
+    pub fn text(&self) -> String {
+        self.parser.lock().unwrap().screen().contents()
+    }
+}
+
+fn screen_hidden(parser: &vt100::Parser) -> bool {
+    parser.screen().hide_cursor()
+}
+
+fn ps_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+/// Siapkan folder terminal: konfigurasi MCP untuk Claude Code, Codex dan Gemini CLI, plus skrip start-session
+/// yang membuat alias claude/codex/gemini memakai tool ProNesia. Token di sini adalah token sesi terminal,
+/// bukan token utama.
+pub fn prepare_shell(cwd: &Path, exe: &Path, url: &str, run_token: &str, cli_paths: &Value) -> R<()> {
+    std::fs::create_dir_all(cwd)?;
+    let exe_text = exe.to_string_lossy().to_string();
+    let env = json!({ "PRONESIA_RUN_TOKEN": run_token, "PRONESIA_BRIDGE_URL": url });
+    let server = json!({ "command": exe_text, "args": ["mcp"], "env": env });
+    let config_path = cwd.join("pronesia.mcp.json");
+    write_json(&config_path, &json!({ "mcpServers": { "pronesia": server } }))?;
+    let mut gemini = server.clone();
+    gemini["trust"] = json!(true);
+    gemini["timeout"] = json!(180000);
+    write_json(&cwd.join(".gemini").join("settings.json"), &json!({ "mcpServers": { "pronesia": gemini } }))?;
+
+    let toml = |v: &str| format!("'{}'", v.replace('\'', ""));
+    let resolve = |name: &str| -> String { cli_paths.get(name).and_then(|v| v.as_str()).filter(|v| !v.trim().is_empty()).unwrap_or(name).to_string() };
+    let cfg = config_path.to_string_lossy().to_string();
+    let clis: Vec<(&str, Vec<String>)> = vec![
+        ("claude", vec!["--mcp-config".into(), cfg.clone(), "--allowedTools".into(), "mcp__pronesia".into()]),
+        (
+            "codex",
+            vec![
+                "-c".into(),
+                format!("mcp_servers.pronesia.command={}", toml(&exe_text)),
+                "-c".into(),
+                "mcp_servers.pronesia.args=['mcp']".into(),
+                "-c".into(),
+                "mcp_servers.pronesia.env_vars=['PRONESIA_RUN_TOKEN','PRONESIA_BRIDGE_URL']".into(),
+                "-c".into(),
+                "mcp_servers.pronesia.tool_timeout_sec=180".into(),
+            ],
+        ),
+        ("gemini", vec![]),
+        ("devin", vec![]),
+    ];
+    let mut ps = vec!["if (Get-Module -ListAvailable PSReadLine) { Import-Module PSReadLine }".to_string()];
+    let mut cmd = vec!["@echo off".to_string()];
+    for (name, args) in &clis {
+        let program = resolve(name);
+        let args_ps: Vec<String> = args.iter().map(|a| ps_quote(a)).collect();
+        ps.push(format!(
+            "$pn = Get-Command {} -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1\nif ($pn) {{ Set-Item -Path function:global:{} -Value ([ScriptBlock]::Create(\"& '\" + ($pn.Source -replace \"'\",\"''\") + \"' {} @args\")) }}",
+            ps_quote(&program),
+            name,
+            args_ps.join(" ").replace('"', "`\"")
+        ));
+        let quoted: Vec<String> = args.iter().map(|a| format!("\"{}\"", a.replace('"', ""))).collect();
+        cmd.push(format!("doskey {name}={program} {} $*", quoted.join(" ")));
+    }
+    ps.push("function global:prompt { $e = [char]27; $n = Split-Path (Get-Location).Path -Leaf; if (-not $n) { $n = (Get-Location).Path }; \"$e[38;2;110;175;255m$n$e[0m $e[38;2;125;140;180m>$e[0m \" }".into());
+    ps.push("Write-Host 'ProNesia CLI 2 siap. Ketik claude, codex, gemini, devin, atau perintah shell apa pun.'".into());
+    cmd.push("prompt $E[38;2;110;175;255m$P$E[38;2;125;140;180m$G$E[0m$S".into());
+    cmd.push("echo ProNesia CLI 2 siap. Ketik claude, codex, gemini, devin, atau perintah shell apa pun.".into());
+    atomic_write(&cwd.join("start-session.ps1"), ps.join("\r\n").as_bytes())?;
+    atomic_write(&cwd.join("start-session.cmd"), cmd.join("\r\n").as_bytes())?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn shell_echo_and_screen() {
+        let hub = Arc::new(Hub::new());
+        let terminals = Terminals::default();
+        let dir = std::env::temp_dir().join(format!("pn2-term-{}", new_id()));
+        let terminal =
+            terminals.start(hub, Spawn { project: "p", shell: "sh", cwd: dir.clone(), cols: 80, rows: 24, env: vec![], run_token: "t".into() }).unwrap();
+        terminal.write("echo halo-$((40+2))\r").unwrap();
+        let mut found = false;
+        for _ in 0..100 {
+            if terminal.text().contains("halo-42") {
+                found = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(found, "output shell tampil di layar: {}", terminal.text());
+        let screen = terminal.screen(0);
+        assert_eq!(screen["cols"], 80);
+        assert_eq!(terminal.history(), vec!["echo halo-$((40+2))".to_string()]);
+        terminal.resize(100, 30).unwrap();
+        assert_eq!(terminal.screen(0)["cols"], 100);
+        assert_eq!(terminals.list("p").len(), 1);
+        terminals.close(&terminal.id).unwrap();
+        assert!(terminals.get(&terminal.id).is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn prepare_shell_writes_configs() {
+        let dir = std::env::temp_dir().join(format!("pn2-prep-{}", new_id()));
+        prepare_shell(&dir, Path::new("C:\\Apps\\pronesia2.exe"), "http://127.0.0.1:38475", "runtok", &json!({})).unwrap();
+        let mcp = read_json(&dir.join("pronesia.mcp.json"), json!(null));
+        assert_eq!(mcp["mcpServers"]["pronesia"]["args"][0], "mcp");
+        assert_eq!(mcp["mcpServers"]["pronesia"]["env"]["PRONESIA_RUN_TOKEN"], "runtok");
+        let ps = std::fs::read_to_string(dir.join("start-session.ps1")).unwrap();
+        assert!(ps.contains("function:global:claude"));
+        assert!(ps.contains("mcp_servers.pronesia.args"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
