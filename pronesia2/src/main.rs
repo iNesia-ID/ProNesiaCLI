@@ -206,17 +206,20 @@ async fn start(open_window: bool, gui: bool) -> anyhow::Result<()> {
     println!("ProNesia CLI 2 {} berjalan di http://127.0.0.1:{port}", pronesia2::VERSION);
     println!("Folder data: {}", app.store.root.display());
     if gui {
-        // Plug and play: pasang atau perbarui plugin penghubung Studio tanpa langkah manual.
-        match install::ensure(&app.store, None) {
-            Ok(Some(path)) => {
-                log(&format!("Plugin penghubung dipasang: {}", path.display()));
-                app.set_notice("Plugin penghubung Roblox Studio sudah dipasang. Kalau Studio sedang terbuka, tutup lalu buka lagi place-nya.");
+        // Plugin penghubung yang sudah terpasang diperbarui sendiri. Pemasangan pertama sengaja lewat Pengaturan
+        // dulu, sampai laporan Studio tertutup sendiri saat plugin v1 dan v2 aktif bersamaan sudah jelas.
+        let installed = install::plugins_dir().map(|dir| dir.join(install::PLUGIN_FILE).exists()).unwrap_or(false);
+        if installed {
+            match install::ensure(&app.store, None) {
+                Ok(Some(path)) => {
+                    log(&format!("Plugin penghubung diperbarui: {}", path.display()));
+                    app.set_notice("Plugin penghubung Roblox Studio sudah diperbarui. Kalau Studio sedang terbuka, tutup lalu buka lagi place-nya.");
+                }
+                Ok(None) => {}
+                Err(error) => log(&format!("Plugin penghubung gagal diperbarui: {}", error.message)),
             }
-            Ok(None) => {}
-            Err(error) => {
-                log(&format!("Plugin penghubung gagal dipasang: {}", error.message));
-                app.set_notice(format!("Plugin penghubung gagal dipasang otomatis ({}). Coba lagi di Pengaturan.", error.message));
-            }
+        } else {
+            app.set_notice("Plugin penghubung Roblox Studio belum terpasang. Pasang dari Pengaturan kalau ingin menyambung ke Studio.");
         }
     }
     let url = app.launch_url();

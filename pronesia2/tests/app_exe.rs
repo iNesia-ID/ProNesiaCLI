@@ -1,4 +1,4 @@
-//! Uji exe sungguhan seperti klik dua kali: plugin dipasang sendiri, jalan kedua membuka jendela di aplikasi yang
+//! Uji exe sungguhan seperti klik dua kali: plugin tidak dipasang tanpa diminta, jalan kedua membuka jendela di aplikasi yang
 //! sama, tombol Keluar (/quit) menghentikan aplikasi. Jalan juga di Windows (CI) dengan exe tanpa konsol.
 use serde_json::Value;
 use std::process::{Command, Stdio};
@@ -50,8 +50,8 @@ async fn double_click_installs_plugin_and_quits() {
     assert_eq!(health["name"], "ProNesia CLI 2");
     let plugin = root.join("Plugins").join(pronesia2::install::PLUGIN_FILE);
     let token = std::fs::read_to_string(root.join("data").join("connection-token.txt")).unwrap();
-    assert!(std::fs::read_to_string(&plugin).unwrap().contains(token.trim()), "plugin dipasang sendiri dengan token PC ini");
-    assert!(std::fs::read_to_string(root.join("data").join("pronesia2.log")).unwrap().contains("Plugin penghubung dipasang"));
+    assert!(!plugin.exists(), "pemasangan pertama hanya lewat Pengaturan");
+    assert!(std::fs::read_to_string(root.join("data").join("pronesia2.log")).unwrap().contains("berjalan di port"));
 
     // Klik dua kali lagi: tidak membuat server kedua, hanya meminta jendela lalu selesai.
     let mut second = launch(&root, port);
