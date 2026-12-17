@@ -1,5 +1,6 @@
 //! Tab AI: chat dengan provider pilihan, tool Studio, mode direct/review/plan, kartu persetujuan.
 //! Chat disimpan di projects/<id>/chats/<chat>.json dengan format pesan netral yang sama dengan v1.
+use crate::agents;
 use crate::app::App;
 use crate::providers::{self, Settings};
 use crate::tools::{self, ToolCtx};
@@ -131,6 +132,12 @@ fn system_prompt(ctx: &ToolCtx) -> String {
     } else {
         format!("\n\nThe user's global rules (every place on this PC; the place's own document.md wins on conflict):\n{rules}")
     };
+    let has_agents = agents::enabled(&ctx.app.store).iter().any(|a| ctx.mode != "plan" || !a.writes());
+    let agents_rule = if has_agents {
+        "\n- Sub-agents: for broad reading of a large place, a review, or a long self-contained build, call delegate(agent, task) instead of doing it all here; the sub-agent returns a short report. Give it the full task, since it cannot see this chat, and check its report before you tell the user something is done. The built-in sub-agents are shown to the user as Penjelajah, Peninjau and Pembangun."
+    } else {
+        ""
+    };
     format!(
         "You are ProNesia, an expert Roblox game developer assistant inside ProNesia CLI 2, a desktop app that works with Roblox Studio through the ProNesia Connector plugin.\n\
          Place (project): {project}. {connected}\n{mode}\n\n\
@@ -142,7 +149,7 @@ fn system_prompt(ctx: &ToolCtx) -> String {
          - You CAN test and look: playtest (start, stop, or test = play a few seconds, read the Output, stop), studio_output for prints/warnings/errors, studio_screenshot to see the viewport. After changing scripts, verify with playtest action \"test\" and fix errors your change caused (at most 2 rounds). Take a screenshot when the user asks you to look or after visual builds.\n\
          - For jobs with 3+ stages, keep update_tasks current. Load a matching skill with read_skill before specialised work.\n\
          - Keep client and server responsibilities separate; validate everything the client sends to the server.\n\
-         - After the work, save a short handoff with remember_work.\n\n\
+         - After the work, save a short handoff with remember_work.{agents_rule}\n\n\
          Enabled skills (id: when to use):\n{skills}{rules}",
         project = ctx.project
     )
@@ -249,7 +256,7 @@ pub fn send(app: &Arc<App>, project: &str, chat_id: &str, options: SendOptions) 
     Ok(id)
 }
 
-async fn ask_approval(app: &Arc<App>, run: &Arc<Run>, name: &str, args: &Value) -> String {
+async fn ask_approval(app: &Arc<App>, run: &Arc<Run>, name: &str, args: &Value, agent: Option<&str>) -> String {
     let (tx, rx) = oneshot::channel();
     let id = new_id();
     app.ai.approvals.lock().unwrap().insert(id.clone(), (run.id.clone(), tx));
@@ -257,7 +264,11 @@ async fn ask_approval(app: &Arc<App>, run: &Arc<Run>, name: &str, args: &Value) 
         "run_luau" => clip(args["code"].as_str().unwrap_or(""), 4000),
         _ => clip(&serde_json::to_string_pretty(args).unwrap_or_default(), 4000),
     };
-    run.push(app, json!({ "kind": "approval", "id": id, "tool": name, "preview": preview }));
+    let mut event = json!({ "kind": "approval", "id": id, "tool": name, "preview": preview });
+    if let Some(agent) = agent {
+        event["agent"] = json!(agent);
+    }
+    run.push(app, event);
     let decision = match tokio::time::timeout(APPROVAL_TIMEOUT, rx).await {
         Ok(Ok(decision)) => decision,
         _ => "deny".into(),
@@ -284,17 +295,22 @@ fn summary(name: &str, args: &Value) -> String {
         "read_doc" => args["name"].as_str().unwrap_or("").to_string(),
         "read_skill" | "read_skill_file" => args["id"].as_str().unwrap_or("").to_string(),
         "playtest" => args["action"].as_str().unwrap_or("").to_string(),
+        "delegate" => format!(
+            "{}: {}",
+            args["agent"].as_str().unwrap_or("sub-agen"),
+            clip(&args["task"].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" "), 100)
+        ),
         _ => String::new(),
     }
 }
 
 async fn run_loop(app: &Arc<App>, run: &Arc<Run>, options: SendOptions) -> R<()> {
     let ctx = ToolCtx { app: app.clone(), project: run.project.clone(), mode: options.mode.clone(), chat: Some(run.chat.clone()) };
-    let mut definitions = tools::all_definitions(app).await;
+    let mut definitions = main_definitions(app, &options.mode).await;
     for step in 0..MAX_STEPS {
         if step > 0 && step % 10 == 0 {
             // Server MCP Studio bisa baru diaktifkan di tengah run: muat ulang daftar tool sesekali.
-            definitions = tools::all_definitions(app).await;
+            definitions = main_definitions(app, &options.mode).await;
         }
         if run.cancel.load(Ordering::Relaxed) {
             return Ok(());
@@ -320,66 +336,241 @@ async fn run_loop(app: &Arc<App>, run: &Arc<Run>, options: SendOptions) -> R<()>
             return Ok(());
         }
         for call in &turn.tool_calls {
-            let name = call["name"].as_str().unwrap_or("").to_string();
-            let args = call["args"].clone();
-            let call_id = call["id"].clone();
-            let short = summary(&name, &args);
-            run.push(app, json!({ "kind": "tool", "phase": "start", "id": call_id, "name": name, "summary": short }));
-            let mut approval = Value::Null;
-            let outcome = if run.cancel.load(Ordering::Relaxed) {
-                Err(ApiError::bad("Stopped by the user"))
-            } else if tools::needs_approval(&name, &definitions) && options.mode != "plan" {
-                let allowed = load_chat(app, &run.project, &run.chat)?["permissions"][&name] == "allow";
-                let decision = if allowed { "chat".to_string() } else { ask_approval(app, run, &name, &args).await };
-                approval = json!(decision);
-                if decision == "chat" && !allowed {
-                    let mut chat = load_chat(app, &run.project, &run.chat)?;
-                    if !chat["permissions"].is_object() {
-                        chat["permissions"] = json!({});
-                    }
-                    chat["permissions"][&name] = json!("allow");
-                    save_chat(app, &run.project, &chat)?;
-                }
-                if decision == "deny" {
-                    Err(ApiError::bad("The user denied this action. Do not retry it; ask or suggest another way."))
-                } else {
-                    ctx.execute(&name, &args).await
-                }
-            } else {
-                ctx.execute(&name, &args).await
-            };
-            let mut images: Vec<String> = Vec::new();
-            let (ok, content) = match outcome {
-                Ok(mut value) => {
-                    for image in tools::take_images(&mut value) {
-                        if let Ok(id) = crate::screens::save(&app.store, &run.project, &image) {
-                            images.push(id);
-                        }
-                    }
-                    let value = if images.is_empty() { value } else { value["result"].clone() };
-                    (true, tools::result_text(&value))
-                }
-                Err(error) => (false, format!("Error: {}", error.message)),
-            };
-            if name == "update_tasks" && ok {
-                run.push(app, json!({ "kind": "tasks", "tasks": args["tasks"] }));
-            }
-            let mut message = json!({ "role": "tool", "toolCallId": call_id, "name": name, "content": content, "summary": short });
-            if !approval.is_null() {
-                message["approval"] = approval;
-            }
-            if !images.is_empty() {
-                message["images"] = json!(images);
-            }
+            let message = execute_call(app, run, &ctx, &options, &definitions, call, None).await?;
             let mut chat = load_chat(app, &run.project, &run.chat)?;
             chat["messages"].as_array_mut().unwrap().push(message);
             chat["updatedAt"] = json!(now_iso());
             save_chat(app, &run.project, &chat)?;
-            run.push(app, json!({ "kind": "tool", "phase": "end", "id": call_id, "name": name, "ok": ok, "summary": short, "result": clip(&content, 600), "images": images }));
         }
     }
     run.push(app, json!({ "kind": "notice", "text": format!("Berhenti setelah {MAX_STEPS} langkah. Kirim \"lanjut\" untuk meneruskan.") }));
     Ok(())
+}
+
+/// Tool untuk agen utama tab AI: semua tool, ditambah `delegate` kalau ada sub-agen yang boleh dipakai di mode ini
+/// (mode plan: hanya sub-agen yang membaca).
+async fn main_definitions(app: &App, mode: &str) -> Vec<Value> {
+    let mut definitions = tools::all_definitions(app).await;
+    let agents: Vec<agents::Agent> = agents::enabled(&app.store).into_iter().filter(|a| mode != "plan" || !a.writes()).collect();
+    if !agents.is_empty() {
+        definitions.push(agents::delegate_tool(&agents));
+    }
+    definitions
+}
+
+/// Satu panggilan tool dengan persetujuan, gambar dan event untuk jendela. Dipakai agen utama dan sub-agennya
+/// (`agent` = sub-agen yang memanggil, ditampilkan di tab AI). Mengembalikan pesan tool.
+async fn execute_call(
+    app: &Arc<App>,
+    run: &Arc<Run>,
+    ctx: &ToolCtx,
+    options: &SendOptions,
+    definitions: &[Value],
+    call: &Value,
+    agent: Option<&agents::Agent>,
+) -> R<Value> {
+    let name = call["name"].as_str().unwrap_or("").to_string();
+    let args = call["args"].clone();
+    let call_id = call["id"].clone();
+    let short = summary(&name, &args);
+    let tag = |mut event: Value| {
+        if let Some(agent) = agent {
+            event["agent"] = json!(agent.name);
+        }
+        event
+    };
+    run.push(app, tag(json!({ "kind": "tool", "phase": "start", "id": call_id, "name": name, "summary": short })));
+    let mut approval = Value::Null;
+    let mut steps: Vec<Value> = Vec::new();
+    let known = definitions.iter().any(|t| t["name"] == name.as_str());
+    let outcome = if run.cancel.load(Ordering::Relaxed) {
+        Err(ApiError::bad("Stopped by the user"))
+    } else if !known && agent.is_some() {
+        Err(ApiError::bad(format!("{name} is not available to the {} sub-agent.", agent.map(|a| a.name.as_str()).unwrap_or(""))))
+    } else if name == "delegate" && agent.is_none() {
+        match Box::pin(run_subagent(app, run, ctx, options, definitions, &args)).await {
+            Ok((report, rows)) => {
+                steps = rows;
+                Ok(json!(report))
+            }
+            Err(error) => Err(error),
+        }
+    } else if tools::needs_approval(&name, definitions) && options.mode != "plan" {
+        let allowed = load_chat(app, &run.project, &run.chat)?["permissions"][&name] == "allow";
+        let decision = if allowed { "chat".to_string() } else { ask_approval(app, run, &name, &args, agent.map(|a| a.name.as_str())).await };
+        approval = json!(decision);
+        if decision == "chat" && !allowed {
+            let mut chat = load_chat(app, &run.project, &run.chat)?;
+            if !chat["permissions"].is_object() {
+                chat["permissions"] = json!({});
+            }
+            chat["permissions"][&name] = json!("allow");
+            save_chat(app, &run.project, &chat)?;
+        }
+        if decision == "deny" {
+            Err(ApiError::bad("The user denied this action. Do not retry it; ask or suggest another way."))
+        } else {
+            ctx.execute(&name, &args).await
+        }
+    } else {
+        ctx.execute(&name, &args).await
+    };
+    let mut images: Vec<String> = Vec::new();
+    let (ok, content) = match outcome {
+        Ok(mut value) => {
+            for image in tools::take_images(&mut value) {
+                if let Ok(id) = crate::screens::save(&app.store, &run.project, &image) {
+                    images.push(id);
+                }
+            }
+            let value = if images.is_empty() { value } else { value["result"].clone() };
+            (true, tools::result_text(&value))
+        }
+        Err(error) => (false, format!("Error: {}", error.message)),
+    };
+    if name == "update_tasks" && ok && agent.is_none() {
+        run.push(app, json!({ "kind": "tasks", "tasks": args["tasks"] }));
+    }
+    let mut message = json!({ "role": "tool", "toolCallId": call_id, "name": name, "content": content, "summary": short });
+    if !approval.is_null() {
+        message["approval"] = approval;
+    }
+    if !images.is_empty() {
+        message["images"] = json!(images);
+    }
+    if !steps.is_empty() {
+        // Langkah sub-agen ikut disimpan supaya tetap terlihat saat chat dibuka lagi.
+        message["steps"] = json!(steps);
+    }
+    run.push(
+        app,
+        tag(
+            json!({ "kind": "tool", "phase": "end", "id": call_id, "name": name, "ok": ok, "summary": short, "result": clip(&content, 600), "images": images }),
+        ),
+    );
+    Ok(message)
+}
+
+/// `delegate`: menjalankan satu sub-agen dengan pesan sendiri (ia tidak melihat chat ini) dan mengembalikan laporan
+/// akhirnya sebagai hasil tool. Panggilan tool-nya lewat `execute_call`, jadi mode dan persetujuan sama persis dengan
+/// agen utama; jendela menampilkannya di chat ini dengan nama sub-agen.
+async fn run_subagent(app: &Arc<App>, run: &Arc<Run>, ctx: &ToolCtx, options: &SendOptions, definitions: &[Value], args: &Value) -> R<(String, Vec<Value>)> {
+    let agent = agents::get(&app.store, args["agent"].as_str().unwrap_or(""))?;
+    let task = args["task"].as_str().unwrap_or("").trim().to_string();
+    check(!task.is_empty(), "delegate needs a task: write the complete task for the sub-agent")?;
+    check(task.chars().count() <= 20_000, "The task is too long (max 20000 characters): pass only what the sub-agent needs")?;
+    check(
+        options.mode != "plan" || !agent.writes(),
+        &format!("Plan mode is read-only: the {} sub-agent can change the place, so it is not available. Use a read-only sub-agent.", agent.name),
+    )?;
+    let context = clip(args["context"].as_str().unwrap_or("").trim(), 10_000);
+    // Tool-nya: yang dimiliki agen utama sekarang, tanpa delegate (tidak bersarang) dan update_tasks (daftar tugas
+    // chat), dibatasi daftar tool definisinya, dan hanya membaca untuk agen read.
+    let tools: Vec<Value> = definitions
+        .iter()
+        .filter(|t| {
+            let name = t["name"].as_str().unwrap_or("");
+            name != "delegate" && name != "update_tasks" && agents::allows(&agent, name) && (agent.writes() || agents::read_only(t))
+        })
+        .cloned()
+        .collect();
+    let installed: Vec<Value> = crate::skills::list(&app.store, &run.project).unwrap_or_default();
+    let mut skill_text = String::new();
+    for skill in &agent.skills {
+        if !installed.iter().any(|s| s["id"] == skill.as_str()) {
+            skill_text.push_str(&format!("\n\n(Skill {skill} is not installed.)"));
+            continue;
+        }
+        match crate::skills::read(&app.store, &run.project, skill) {
+            Ok(text) => skill_text.push_str(&format!("\n\n## Skill {skill}\n{}", clip(&text, 15_000))),
+            Err(e) => skill_text.push_str(&format!("\n\n(Skill {skill} could not be read: {})", e.message)),
+        }
+    }
+    let docs: Vec<String> = app.store.list_docs(&run.project).unwrap_or_default().iter().filter_map(|d| d["name"].as_str().map(String::from)).collect();
+    let writes = agent.writes() && options.mode != "plan";
+    let mode_rule = if !writes {
+        "You are read-only: you cannot change the place. Investigate and report."
+    } else if options.mode == "direct" {
+        "Changes you make are applied immediately (the user can undo in Studio). Some tools first ask the user for approval; if one is declined, do not retry it."
+    } else {
+        "Review mode: propose_change proposals wait for the user in the Changes tab (never say they are applied); tools that run code ask the user first, and a declined call must not be retried."
+    };
+    let mut parts = vec![
+        format!("You are \"{}\", a sub-agent of the ProNesia assistant working inside the user's open Roblox Studio place ({}). The main assistant gave you one task. You cannot talk to the user and you do not see their chat: do the task with your tools, then end with one final report for the main assistant (no tool call in that last message).", agent.name, run.project),
+        mode_rule.to_string(),
+        "The ProNesiaCLI folder (ReplicatedStorage/ServerStorage) is the plugin's data, not game code: never edit it.".to_string(),
+        format!("## Your instructions\n{}{skill_text}", agent.body),
+    ];
+    if !docs.is_empty() {
+        parts.push(format!("Project documents: {} (read with read_doc when the task touches their topic).", docs.join(", ")));
+    }
+    if tools.iter().any(|t| t["name"] == "read_skill") {
+        if let Ok(index) = crate::skills::index(&app.store, &run.project) {
+            if !index.trim().is_empty() {
+                parts.push(format!("ProNesia skills (read_skill(id) when the task matches one):\n{}", clip(&index, 4000)));
+            }
+        }
+    }
+    parts.push("Work efficiently: read only what the task needs (search first, then read the relevant lines). Your final report is short and concrete: what you found or did, with script paths and line numbers, what you could not do, and anything the main assistant must check. No greeting, no narration of your steps.".to_string());
+    let system = parts.join("\n\n");
+    let first = if context.is_empty() { task } else { format!("{task}\n\nContext from the main assistant:\n{context}") };
+    let mut messages = vec![json!({ "role": "user", "content": first })];
+    let mut steps: Vec<Value> = Vec::new();
+    let mut limited = false;
+    let mut report = String::new();
+    for step in 0..=agent.steps {
+        if run.cancel.load(Ordering::Relaxed) {
+            return Err(ApiError::bad("Stopped by the user"));
+        }
+        let last = step == agent.steps;
+        if last {
+            limited = true;
+            if let Some(tail) = messages.last_mut() {
+                let text = format!(
+                    "{}\n\n(Step limit reached. Do not call more tools: write your final report now, including what is still unfinished.)",
+                    tail["content"].as_str().unwrap_or("")
+                );
+                tail["content"] = json!(text);
+            }
+        }
+        let config = app.store.ai_config();
+        let settings = Settings::from_config(&config, &options.provider, &options.model, &options.effort)?;
+        let history = with_turn_images(app, &run.project, messages.clone());
+        let offered: &[Value] = if last { &[] } else { &tools };
+        let turn = providers::chat(&settings, &system, &history, offered, &mut |_: &str| {}).await?;
+        let calls: Vec<Value> = if last { Vec::new() } else { turn.tool_calls.clone() };
+        messages.push(json!({ "role": "assistant", "content": turn.content, "toolCalls": calls }));
+        if calls.is_empty() {
+            report = turn.content.trim().to_string();
+            break;
+        }
+        for call in &calls {
+            let message = execute_call(app, run, ctx, options, &tools, call, Some(&agent)).await?;
+            let ok = !message["content"].as_str().unwrap_or("").starts_with("Error:");
+            steps.push(json!({ "name": message["name"], "summary": message["summary"], "ok": ok, "images": message["images"] }));
+            messages.push(message);
+        }
+    }
+    if report.is_empty() {
+        report = "(The sub-agent ended without a report.)".into();
+    }
+    let report = clip(&report, agents::REPORT_MAX);
+    let count = steps.len();
+    Ok((
+        format!(
+            "Report from the {} sub-agent ({count} tool call{}{}):\n\n{report}",
+            agent.name,
+            if count == 1 { "" } else { "s" },
+            if limited { ", stopped at its step limit" } else { "" }
+        ),
+        steps
+            .into_iter()
+            .map(|mut s| {
+                s["agent"] = json!(agent.name);
+                s
+            })
+            .collect(),
+    ))
 }
 
 /// Screenshot dari tool sejak pesan pengguna terakhir dikirim ke model (giliran ini saja, maks 3), supaya riwayat tetap ringan.
