@@ -6,6 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { App } from '../bridge/server.mjs';
+import { EventEmitter } from 'node:events';
+import { captureStudio, CAPTURE_SCRIPT } from '../bridge/screenshot.mjs';
 import { splitMessage, validToken, screenHtml, PAIR_MAX_TRIES, TELEGRAM_FILE, MESSAGE_LIMIT } from '../bridge/telegram.mjs';
 import { runTelegram } from '../bin/telegram.mjs';
 
@@ -32,7 +34,9 @@ function fakeStudio(calls) {
 function fakeTelegram({ fail } = {}) {
   const sent = []; const updates = []; let waiting = null;
   const fetch = async (url, request) => {
-    const method = url.split('/').pop(); const body = JSON.parse(request.body || '{}');
+    const method = url.split('/').pop();
+    // Foto Studio dikirim sebagai FormData; field selain file berupa teks.
+    const body = request.body instanceof FormData ? Object.fromEntries(request.body) : JSON.parse(request.body || '{}');
     assert.ok(url.startsWith(`https://api.telegram.org/bot${BOT_TOKEN}/`), 'only the Telegram API is called');
     if (fail) return new Response(JSON.stringify({ ok: false, error_code: fail, description: `Unauthorized for bot${BOT_TOKEN}` }), { status: fail });
     if (method === 'getMe') return Response.json({ ok: true, result: { id: 1, username: 'pronesia_test_bot' } });
@@ -462,4 +466,139 @@ test('the screen message stays under Telegram\'s length limit after HTML escapin
   assert.ok(html.length <= MESSAGE_LIMIT, `length ${html.length}`);
   assert.match(html, /^<pre>(&amp;)+/);
   assert.equal(screenHtml('a < b'), '<pre>a &lt; b</pre>');
+});
+
+// Gambar palsu: isi berganti hanya saat tes memanggil change().
+function fakeCapture() {
+  let n = 1; const titles = [];
+  const capture = async title => { titles.push(title); if (capture.fail) throw new Error(capture.fail); return { image: Buffer.from(`jpeg-${n}`), title: `${title} - Roblox Studio` }; };
+  capture.change = () => { n++; }; capture.titles = titles;
+  return capture;
+}
+
+test('/foto sends a picture of the Studio window to the paired chat only', async t => {
+  const root = tempRoot(t, 'tg-shot');
+  const tg = fakeTelegram();
+  const app = bridge(t, root, { telegram: tg });
+  const bot = app.telegram; const capture = fakeCapture(); bot.capture = capture;
+  bot.setToken(BOT_TOKEN); bot.setEnabled(true);
+  await bot.handle(msg(`/pair ${bot.pair().code}`));
+  app.connect(project, 'studio', 'Kampung Nelayan');
+  // Someone else's chat gets nothing and no picture is taken.
+  await bot.handle(msg('/foto', { chat: STRANGER }));
+  assert.equal(capture.titles.length, 0);
+  await bot.handle(msg('/foto'));
+  const photo = tg.sent.at(-1);
+  assert.equal(photo.method, 'sendPhoto');
+  assert.equal(capture.titles.at(-1), 'Kampung Nelayan', 'the window of the chosen place is asked for');
+  assert.equal(photo.body.chat_id, String(ME));
+  assert.ok(photo.body.photo instanceof Blob);
+  assert.equal(Buffer.from(await photo.body.photo.arrayBuffer()).toString(), 'jpeg-1');
+  assert.match(photo.body.caption, /^Kampung Nelayan - Roblox Studio · /);
+  assert.deepEqual(JSON.parse(photo.body.reply_markup).inline_keyboard[0].map(b => b.callback_data), ['fs:now', 'fs:auto']);
+  // "Perbarui" replaces the same photo instead of sending a new one.
+  capture.change();
+  await bot.handle({ callback_query: { id: 's1', data: 'fs:now', from: { id: ME }, message: { message_id: 50, chat: { id: ME } } } });
+  const edit = tg.sent.at(-1);
+  assert.equal(edit.method, 'editMessageMedia');
+  assert.equal(edit.body.message_id, '50');
+  assert.equal(JSON.parse(edit.body.media).media, 'attach://shot');
+  assert.equal(Buffer.from(await edit.body.shot.arrayBuffer()).toString(), 'jpeg-2');
+  // A stranger's button press takes no picture.
+  const taken = capture.titles.length;
+  await bot.handle({ callback_query: { id: 's2', data: 'fs:now', from: { id: STRANGER }, message: { message_id: 50, chat: { id: STRANGER } } } });
+  assert.equal(capture.titles.length, taken);
+  // A capture problem is told in the chat.
+  capture.fail = 'Roblox Studio tidak terbuka di PC.';
+  await bot.handle(msg('/foto'));
+  assert.equal(tg.texts().at(-1), 'Roblox Studio tidak terbuka di PC.');
+});
+
+test('/foto auto edits one photo only when the picture changes, waits on flood limits, and stops by itself', async t => {
+  const root = tempRoot(t, 'tg-shot-auto');
+  const tg = fakeTelegram();
+  let limited = 0; const fetch = tg.fetch;
+  tg.fetch = async (url, request) => {
+    if (url.endsWith('/editMessageMedia') && limited === 1) { limited++; return new Response(JSON.stringify({ ok: false, error_code: 429, description: 'Too Many Requests: retry after 1', parameters: { retry_after: 1 } }), { status: 429 }); }
+    return fetch(url, request);
+  };
+  const app = bridge(t, root, { telegram: tg });
+  const bot = app.telegram; const capture = fakeCapture(); bot.capture = capture;
+  bot.shotUnitMs = 20; // 3 "detik" = 60 ms
+  bot.setToken(BOT_TOKEN); bot.setEnabled(true);
+  await bot.handle(msg(`/pair ${bot.pair().code}`));
+  app.connect(project, 'studio', 'Kampung Nelayan');
+  const media = () => tg.sent.filter(s => s.method === 'editMessageMedia');
+  await bot.handle(msg('/foto auto 1'));
+  const photo = tg.sent.filter(s => s.method === 'sendPhoto').at(-1);
+  assert.match(photo.body.caption, /Diperbarui otomatis tiap 3 detik, berhenti sendiri dalam 10 menit/, 'the interval is kept at 3 seconds or more');
+  assert.deepEqual(JSON.parse(photo.body.reply_markup).inline_keyboard[0].map(b => b.callback_data), ['fs:now', 'fs:stop']);
+  // Same picture: nothing is sent again.
+  await until(() => capture.titles.length >= 4, 'auto captures');
+  assert.equal(media().length, 0);
+  capture.change();
+  const edit = await until(() => media().at(-1), 'auto edit');
+  assert.equal(edit.body.message_id, String(tg.sent.indexOf(photo) + 1));
+  // Flood limit: the next edit waits retry_after.
+  limited = 1; capture.change();
+  await until(() => limited === 2, '429');
+  const afterLimit = media().length;
+  await new Promise(r => setTimeout(r, 400));
+  assert.equal(media().length, afterLimit, 'waits for retry_after');
+  await until(() => media().length > afterLimit, 'edit after retry_after', 3000);
+  // The Berhenti button stops it.
+  await bot.handle({ callback_query: { id: 'a1', data: 'fs:stop', from: { id: ME }, message: { message_id: 1, chat: { id: ME } } } });
+  assert.equal(bot.shot.auto, null);
+  const stopped = capture.titles.length;
+  await new Promise(r => setTimeout(r, 200));
+  assert.equal(capture.titles.length, stopped);
+  // It also stops by itself after the time limit.
+  bot.shotAutoMs = 150;
+  await bot.handle(msg('/foto auto'));
+  await until(() => tg.sent.some(s => s.method === 'editMessageCaption' && /berhenti setelah 10 menit/.test(s.body.caption)), 'auto stops by itself');
+  assert.equal(bot.shot.auto, null);
+  // A capture problem stops it with a message.
+  bot.shotAutoMs = 60000;
+  await bot.handle(msg('/foto auto 3'));
+  capture.fail = 'Jendela Studio sedang di-minimize. Buka lagi jendelanya di PC.';
+  await until(() => tg.texts().some(text => /Pembaruan otomatis berhenti: Jendela Studio sedang di-minimize/.test(text)), 'stops on capture error');
+  assert.equal(bot.shot.auto, null);
+  capture.fail = null;
+  await bot.handle(msg('/foto stop'));
+  assert.equal(tg.texts().at(-1), 'Tidak ada pembaruan otomatis yang berjalan.');
+});
+
+// Proses PowerShell palsu: menulis JPEG ke -Out lalu mencetak baris hasil.
+function fakeSpawn(result, seen) {
+  return (command, args) => {
+    seen.push({ command, args });
+    const child = new EventEmitter(); child.stdout = new EventEmitter(); child.kill = () => {};
+    setImmediate(() => {
+      const out = args[args.indexOf('-Out') + 1];
+      if (result.startsWith('OK:')) fs.writeFileSync(out, 'jpeg-bytes');
+      child.stdout.emit('data', Buffer.from(`noise\r\n${result}\r\n`));
+      child.emit('close', 0);
+    });
+    return child;
+  };
+}
+
+test('captureStudio runs the window-only capture script and cleans up its file', async t => {
+  const root = tempRoot(t, 'shot-script');
+  await assert.rejects(captureStudio({ root, platform: 'linux' }), /hanya bisa di Windows/);
+  const seen = [];
+  const shot = await captureStudio({ root, title: 'Kampung "Nelayan"', platform: 'win32', spawnFn: fakeSpawn('OK:Kampung Nelayan - Roblox Studio', seen) });
+  assert.equal(shot.image.toString(), 'jpeg-bytes');
+  assert.equal(shot.title, 'Kampung Nelayan - Roblox Studio');
+  const { args } = seen[0];
+  assert.equal(args[args.indexOf('-File') + 1], CAPTURE_SCRIPT);
+  assert.equal(Buffer.from(args[args.indexOf('-TitleBase64') + 1], 'base64').toString(), 'Kampung "Nelayan"', 'the title travels as base64, not as shell text');
+  assert.deepEqual(fs.readdirSync(path.join(root, 'tmp')), [], 'the picture file is removed after reading');
+  await assert.rejects(captureStudio({ root, platform: 'win32', spawnFn: fakeSpawn('ERROR:Roblox Studio tidak terbuka di PC.', []) }), /^Error: Roblox Studio tidak terbuka di PC\.$/);
+  // The script captures only the Studio window, never the whole screen.
+  const script = fs.readFileSync(CAPTURE_SCRIPT, 'utf8');
+  assert.match(script, /\r\n/);
+  assert.match(script, /Get-Process -Name 'RobloxStudioBeta'/);
+  assert.match(script, /PrintWindow\(\$handle, \$hdc, 2\)/);
+  assert.doesNotMatch(script, /CopyFromScreen|PrimaryScreen|VirtualScreen/);
 });
