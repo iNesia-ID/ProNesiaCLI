@@ -1508,7 +1508,9 @@ function Bridge:request(endpoint, body)
 			self.tokens = -BUCKET_SIZE
 			error("Studio HTTP limit reached, slowing down…", 0)
 		end
-		error("Bridge is not running. No reinstall needed: run \"pronesia start\" in a terminal, or open Start menu &gt; ProNesiaCLI &gt; Start ProNesiaCLI.", 0)
+		-- Keep Studio's own reason: "bridge is not running" alone hid why the request failed while the bridge was running.
+		local reason = string.sub(string.gsub(message, "^[%w_%.%-]+:%d+: ", ""), 1, 160)
+		error("Bridge is not running. No reinstall needed: run \"pronesia start\" in a terminal, or open Start menu &gt; ProNesiaCLI &gt; Start ProNesiaCLI. (Studio: " .. reason .. ")", 0)
 	end
 	local parsed, decoded = pcall(HttpService.JSONDecode, HttpService, response.Body)
 	if not parsed then error("Bridge HTTP " .. tostring(response.StatusCode) .. ": " .. string.sub(tostring(response.Body), 1, 200), 0) end
@@ -8222,6 +8224,7 @@ function Terminal:paintWelcome()
 	local connected = self.app.bridge.connected
 	local busy = self.app.state == "connecting" or self.app.state == "reconnecting"
 	local body = if connected then "Connected. Start a " .. (SHELL_NAMES[self.shell] or self.shell) .. " session to begin."
+		elseif busy and self.app.connectError then "Belum tersambung ke bridge: " .. self.app.connectError
 		elseif busy then "Connecting to the ProNesia bridge on this PC…"
 		else "Not connected to the bridge yet. It runs on this PC and starts with Windows."
 	local action = if connected then "Start terminal" elseif busy then "Connecting…" else "Connect"
@@ -10206,6 +10209,7 @@ function App:connect()
 	local ok, result = pcall(function() return self.bridge:connect(token, settings.projectBox.Text) end)
 	self.connecting = false
 	if not ok then
+		self:noteConnectError(result)
 		self.autoReconnect = not self.bridge.unauthorized
 		self.nextConnectAttempt = os.clock() + 5
 		local message = string.lower(tostring(result))
@@ -10225,6 +10229,7 @@ function App:connect()
 		self:setState(if self.bridge.unauthorized then "error" else "offline", if self.bridge.unauthorized then "Invalid token" else nil)
 		error(result, 0)
 	end
+	self.connectError = nil
 	self.autoReconnect = true
 	self.everConnected = true
 	self.folder = result.dataFolder
@@ -10265,6 +10270,15 @@ function App:scheduleMemorySync(delay)
 			if (self.currentTab == "Flow" or self.currentTab == "Docs") and page.onShow then task.spawn(function() page:onShow() end) end
 		end
 	end)
+end
+
+-- The last reason a connect or sync failed, shown in the Terminal card and written once to Output, so a stuck
+-- "Reconnecting…" always says why (Studio's HTTP error, another window holding this map, the bridge not answering).
+function App:noteConnectError(message)
+	message = string.sub(string.gsub(tostring(message), "^[%w_%.%-]+:%d+: ", ""), 1, 300)
+	if self.connectError == message then return end
+	self.connectError = message
+	warn("[ProNesiaCLI] " .. message)
 end
 
 -- Silent retry while the bridge is not running yet.
@@ -10314,6 +10328,7 @@ function App:askAI(message)
 end
 
 function App:onSync(result)
+	self.connectError = nil
 	if self.state ~= "connected" then self:setState("connected") end
 	self:setBadge("Changes", result.pending or 0)
 	if result.terminal then self.pages.Terminal:onSync(result.terminal) end
@@ -10351,9 +10366,10 @@ function App:onSyncError(message, failures)
 		self:setLegacy(true)
 		return
 	end
-	-- The status pill already says "Reconnecting…"; only speak up once if it keeps failing.
+	-- The status pill already says "Reconnecting…"; the Terminal card and Output say why.
+	self:noteConnectError(message)
 	self:setState("reconnecting")
-	if failures == 5 then self:notice("Still trying to reach the bridge. Check that it is running on this PC.", "info") end
+	if failures == 5 then self:notice("Still trying to reach the bridge: " .. self.connectError, "info") end
 end
 
 function App:setLegacy(value)
