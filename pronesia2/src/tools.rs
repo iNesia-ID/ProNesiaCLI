@@ -45,6 +45,8 @@ pub fn definitions() -> Vec<Value> {
         tool("get_selection", "Instances currently selected in Studio.", json!({}), &[]),
         tool("list_docs", "List the project documents (document.md and docs/*.md).", json!({}), &[]),
         tool("read_doc", "Read one project document.", json!({ "name": s("Document name, e.g. document.md") }), &["name"]),
+        tool("search_roblox_docs", "Search the official Roblox documentation (create.roblox.com/docs: guides and the engine API reference) and the Roblox DevForum. Returns titles with what to pass to read_roblox_doc. For a known API name call read_roblox_doc directly.", json!({ "query": s("What to look for, e.g. \"tween a model\" or \"DataStore limits\""), "source": { "type": "string", "enum": ["all", "docs", "devforum"], "description": "Default all" } }), &["query"]),
+        tool("read_roblox_doc", "Read official Roblox documentation: an engine API name (TweenService, TweenService:Create, Players.PlayerAdded, BasePart.Anchored, Enum.Material, CFrame.new, task.wait), a create.roblox.com/docs page URL or path (e.g. \"scripting/events\"), or a devforum.roblox.com topic URL. Only these Roblox sites can be read.", json!({ "target": s("API name, docs URL/path or DevForum topic URL") }), &["target"]),
         tool("read_attachment", "Read lines of a text/code file the user attached (id from the <attached_file> tag or the attachment list). Use it for the parts that were cut off from the message.", json!({ "id": s("Attachment id"), "startLine": { "type": "integer", "minimum": 1 }, "lineCount": { "type": "integer", "minimum": 1, "maximum": 600 } }), &["id"]),
         tool("read_skill", "Load a skill's instructions (SKILL.md) before work that matches its description.", json!({ "id": s("Skill id from get_context skills") }), &["id"]),
         tool("read_skill_file", "Read a reference file of a skill, e.g. references/example.md.", json!({ "id": s("Skill id"), "file": s("Relative file path") }), &["id", "file"]),
@@ -414,6 +416,13 @@ impl ToolCtx {
             "get_selection" => self.studio("get_selection", json!({})).await,
             "list_docs" => Ok(json!({ "docs": store.list_docs(project)? })),
             "read_doc" => Ok(json!({ "name": args["name"], "content": store.read_doc(project, args["name"].as_str().unwrap_or(""))? })),
+            "search_roblox_docs" => {
+                let query = loose_text(&args["query"]);
+                let source = loose_text(&args["source"]);
+                let source = if source.is_empty() { "all".to_string() } else { source };
+                Ok(Value::String(self.app.docs.search(store, &query, &source).await?))
+            }
+            "read_roblox_doc" => Ok(Value::String(self.app.docs.read(&loose_text(&args["target"])).await?)),
             "read_attachment" => Ok(json!(crate::attachments::read(
                 store,
                 project,
@@ -599,6 +608,15 @@ pub fn result_limit(name: &str) -> usize {
         160_000
     } else {
         20_000
+    }
+}
+
+/// String(args.x ?? '') seperti v1: angka ikut jadi teks, kosong kalau tidak ada.
+fn loose_text(value: &Value) -> String {
+    match value {
+        Value::Null => String::new(),
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
     }
 }
 

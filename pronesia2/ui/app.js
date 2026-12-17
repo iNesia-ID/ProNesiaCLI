@@ -326,7 +326,8 @@ const TOOL_NAMES = { get_context: "Baca konteks", project_tree: "Lihat struktur"
   list_docs: "Daftar dokumen", read_doc: "Baca dokumen", read_skill: "Baca skill", read_skill_file: "Baca berkas skill", save_skill: "Simpan skill", propose_change: "Usulkan perubahan",
   change_status: "Cek status perubahan", update_tasks: "Perbarui tugas", run_luau: "Jalankan Luau", anim_rig: "Baca rig", anim_build: "Bangun animasi", studio_output: "Baca Output",
   save_checkpoint: "Simpan checkpoint", remember_work: "Catat pekerjaan", playtest: "Playtest", studio_screenshot: "Screenshot Studio", delegate: "Sub-agen",
-  ui_install: "Pasang GUI", ui_check: "Cek GUI", ui_pull: "Baca GUI", ui_list: "Daftar GUI", ui_examples: "Contoh GUI", read_attachment: "Baca lampiran" };
+  ui_install: "Pasang GUI", ui_check: "Cek GUI", ui_pull: "Baca GUI", ui_list: "Daftar GUI", ui_examples: "Contoh GUI", read_attachment: "Baca lampiran",
+  search_roblox_docs: "Cari dokumentasi Roblox", read_roblox_doc: "Baca dokumentasi Roblox" };
 
 async function loadChat() {
   const log = $("ai-log"); log.textContent = ""; $("ai-tasks").classList.add("hidden");
