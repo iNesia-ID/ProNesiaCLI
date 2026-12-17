@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { App } from '../bridge/server.mjs';
-import { splitMessage, validToken, PAIR_MAX_TRIES, TELEGRAM_FILE } from '../bridge/telegram.mjs';
+import { splitMessage, validToken, screenHtml, PAIR_MAX_TRIES, TELEGRAM_FILE, MESSAGE_LIMIT } from '../bridge/telegram.mjs';
 import { runTelegram } from '../bin/telegram.mjs';
 
 const project = 'place_1';
@@ -394,4 +394,72 @@ test('settings, review changes and documents are available from the phone', asyn
   let restarted = false; app.onRestart = () => { restarted = true; };
   await bot.handle(msg('/restart'));
   await until(() => restarted, 'restart');
+});
+
+test('terminal output reaches the phone live: one message is edited, a new one after a quiet spell, and it stops on close', async t => {
+  const root = tempRoot(t, 'tg-live');
+  const tg = fakeTelegram();
+  // Telegram's flood limit once on an edit: the bot waits for retry_after instead of hammering.
+  let limited = 0;
+  const fetch = tg.fetch;
+  tg.fetch = async (url, request) => {
+    if (url.endsWith('/editMessageText') && limited === 1) { limited++; return new Response(JSON.stringify({ ok: false, error_code: 429, description: 'Too Many Requests: retry after 1', parameters: { retry_after: 1 } }), { status: 429 }); }
+    return fetch(url, request);
+  };
+  const app = bridge(t, root, { telegram: tg });
+  const bot = app.telegram; bot.settleQuietMs = 30; bot.settleMaxMs = 300;
+  bot.liveTickMs = 20; bot.liveEditMs = 60; bot.liveNewMessageMs = 400;
+  bot.setToken(BOT_TOKEN); bot.setEnabled(true);
+  await bot.handle(msg(`/pair ${bot.pair().code}`));
+  app.connect(project, 'studio', 'Kampung Nelayan');
+  const term = fakeTerminals(app);
+  const screen = term.terminal.screen;
+  const out = text => { screen.text += text; screen.revision++; };
+  const edits = () => tg.sent.filter(s => s.method === 'editMessageText');
+  await bot.handle(msg('/terminal'));
+  const first = tg.sent.filter(s => s.method === 'sendMessage').length;
+  const screenId = tg.sent.length; // message_id the fake gave the screen message
+  // Output that arrives later (an AI CLI answering, or someone typing in Studio) edits the screen message.
+  out('claude\nMenjawab baris 1');
+  const edit = await until(() => edits().find(e => /Menjawab baris 1/.test(e.body.text)), 'live edit');
+  assert.equal(edit.body.message_id, screenId);
+  assert.equal(edit.body.parse_mode, 'HTML');
+  assert.equal(edit.body.reply_markup.inline_keyboard[0][1].text, 'Ctrl+C');
+  // A burst of output is batched: far fewer edits than screen changes.
+  const before = edits().length;
+  for (let i = 2; i <= 30; i++) { out(`\nbaris ${i}`); await new Promise(r => setTimeout(r, 5)); }
+  await until(() => edits().some(e => /baris 30/.test(e.body.text)), 'batched edit');
+  assert.ok(edits().length - before < 10, `burst was batched (${edits().length - before} edits)`);
+  // Flood limit: the next edit is refused once, then retried after retry_after.
+  limited = 1;
+  out('\nsetelah batas');
+  await until(() => limited === 2, '429 returned');
+  await new Promise(r => setTimeout(r, 300));
+  assert.ok(!edits().some(e => /setelah batas/.test(e.body.text)), 'waits for retry_after');
+  await until(() => edits().some(e => /setelah batas/.test(e.body.text)), 'edit after retry_after', 3000);
+  // After a quiet spell, new output comes as a new message so the phone notifies.
+  await new Promise(r => setTimeout(r, 450));
+  out('\nJawaban akhir AI');
+  await until(() => tg.sent.filter(s => s.method === 'sendMessage').length > first && /Jawaban akhir AI/.test(tg.sent.filter(s => s.method === 'sendMessage').at(-1).body.text), 'new message after quiet');
+  // /ai stops the live screen.
+  await bot.handle(msg('/ai'));
+  const count = tg.sent.length;
+  out('\ntidak dikirim');
+  await new Promise(r => setTimeout(r, 150));
+  assert.equal(tg.sent.slice(count).filter(s => /tidak dikirim/.test(s.body.text || '')).length, 0);
+  // Back to the terminal; the terminal is closed from Studio: the phone hears it once and the bot stops watching.
+  await bot.handle(msg('/terminal'));
+  term.terminal.status = 'closed';
+  await until(() => tg.texts().some(text => /Terminal ditutup/.test(text)), 'closed notice');
+  assert.equal(bot.live, null);
+  assert.equal(bot.current.input, 'ai');
+  await new Promise(r => setTimeout(r, 100));
+  assert.equal(tg.texts().filter(text => /Terminal ditutup/.test(text)).length, 1);
+});
+
+test('the screen message stays under Telegram\'s length limit after HTML escaping', () => {
+  const html = screenHtml(Array.from({ length: 45 }, () => '&'.repeat(150)).join('\n'));
+  assert.ok(html.length <= MESSAGE_LIMIT, `length ${html.length}`);
+  assert.match(html, /^<pre>(&amp;)+/);
+  assert.equal(screenHtml('a < b'), '<pre>a &lt; b</pre>');
 });
