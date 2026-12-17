@@ -1,0 +1,624 @@
+//! Server HTTP lokal (127.0.0.1 dan ::1). Tiga pintu:
+//! 1. Rute plugin penghubung (/connect, /sync, /results, /disconnect, /logs/push) dengan token koneksi.
+//! 2. /rpc untuk CLI luar (MCP) dengan token sesi terminal.
+//! 3. /api/* untuk jendela UI, dengan cookie dari kode sekali pakai, cek Host dan Origin.
+use crate::ai::{self, SendOptions};
+use crate::app::App;
+use crate::providers;
+use crate::skills;
+use crate::terminal::{prepare_shell, Spawn};
+use crate::tools::{self, ToolCtx};
+use crate::util::*;
+use axum::body::Body;
+use axum::extract::{Query, Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Redirect, Response};
+use axum::routing::{get, post};
+use axum::{Json as AxJson, Router};
+use include_dir::{include_dir, Dir};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+static UI: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/ui");
+type Q = Query<HashMap<String, String>>;
+type S = State<Arc<App>>;
+
+fn bearer(headers: &HeaderMap) -> String {
+    headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).unwrap_or("").to_string()
+}
+
+fn connector_auth(app: &App, headers: &HeaderMap) -> R<()> {
+    if token_eq(&bearer(headers), &app.store.token) {
+        Ok(())
+    } else {
+        Err(ApiError::unauthorized("Invalid connection token. Reinstall the connector plugin with \"pronesia2 install\"."))
+    }
+}
+
+fn q<'a>(query: &'a HashMap<String, String>, key: &str) -> R<&'a str> {
+    query.get(key).map(|s| s.as_str()).ok_or_else(|| ApiError::bad(format!("{key} required")))
+}
+
+fn project_of(value: &Value) -> R<String> {
+    safe_id(value["project"].as_str().unwrap_or(""))
+}
+
+pub fn router(app: Arc<App>) -> Router {
+    let api = Router::new()
+        .route("/api/state", get(api_state))
+        .route("/api/sync", get(api_sync))
+        .route("/api/terminal/start", post(term_start))
+        .route("/api/terminal/list", get(term_list))
+        .route("/api/terminal/screen", get(term_screen))
+        .route("/api/terminal/input", post(term_input))
+        .route("/api/terminal/resize", post(term_resize))
+        .route("/api/terminal/close", post(term_close))
+        .route("/api/terminal/history", get(term_history))
+        .route("/api/ai/config", get(ai_config))
+        .route("/api/ai/provider", post(ai_provider))
+        .route("/api/ai/models", post(ai_models))
+        .route("/api/ai/chats", get(ai_chats).post(ai_new_chat))
+        .route("/api/ai/chat", get(ai_chat))
+        .route("/api/ai/chat/delete", post(ai_delete_chat))
+        .route("/api/ai/chat/rename", post(ai_rename_chat))
+        .route("/api/ai/send", post(ai_send))
+        .route("/api/ai/events", get(ai_events))
+        .route("/api/ai/stop", post(ai_stop))
+        .route("/api/ai/approve", post(ai_approve))
+        .route("/api/changes", get(changes_list))
+        .route("/api/changes/decide", post(changes_decide))
+        .route("/api/history", get(history))
+        .route("/api/docs", get(docs_list))
+        .route("/api/doc", get(doc_read))
+        .route("/api/doc/save", post(doc_save))
+        .route("/api/doc/delete", post(doc_delete))
+        .route("/api/doc/pin", post(doc_pin))
+        .route("/api/studio/command", post(studio_command))
+        .route("/api/logs", get(logs_list))
+        .route("/api/logs/clear", post(logs_clear))
+        .route("/api/skills", get(skills_list))
+        .route("/api/skill", get(skill_read))
+        .route("/api/skill/source", get(skill_source))
+        .route("/api/skill/save", post(skill_save))
+        .route("/api/skill/toggle", post(skill_toggle))
+        .route("/api/skill/remove", post(skill_remove))
+        .route("/api/settings", get(settings_get).post(settings_save))
+        .route("/api/plugin/install", post(plugin_install))
+        .route_layer(middleware::from_fn_with_state(app.clone(), ui_guard));
+
+    Router::new()
+        .route("/health", get(health))
+        .route("/connect", post(connect))
+        .route("/sync", post(sync))
+        .route("/results", post(results))
+        .route("/disconnect", post(disconnect))
+        .route("/logs/push", post(logs_push))
+        .route("/screens/pixels", post(screens_pixels))
+        .route("/launch", post(launch))
+        .route("/rpc", post(rpc))
+        .route("/open", get(open))
+        .route("/", get(index))
+        .route("/assets/:file", get(asset))
+        .merge(api)
+        .layer(axum::extract::DefaultBodyLimit::max(8 * 1024 * 1024))
+        .with_state(app)
+}
+
+fn host_ok(app: &App, headers: &HeaderMap) -> bool {
+    let port = app.port();
+    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
+    [format!("127.0.0.1:{port}"), format!("localhost:{port}"), format!("[::1]:{port}")].iter().any(|h| h == host)
+}
+
+fn origin_ok(app: &App, headers: &HeaderMap) -> bool {
+    match headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
+        None => true,
+        Some(origin) => {
+            let port = app.port();
+            [format!("http://127.0.0.1:{port}"), format!("http://localhost:{port}"), format!("http://[::1]:{port}")].iter().any(|o| o == origin)
+        }
+    }
+}
+
+fn cookie_ok(app: &App, headers: &HeaderMap) -> bool {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|part| part.trim().strip_prefix("pn2_ui="))
+        .any(|value| token_eq(value, &app.ui_token))
+}
+
+/// Penjaga /api: Host lokal (cegah DNS rebinding), Origin sendiri, cookie jendela UI.
+async fn ui_guard(State(app): S, request: Request, next: Next) -> Response {
+    let headers = request.headers();
+    if !host_ok(&app, headers) {
+        return ApiError::new(StatusCode::FORBIDDEN, "Wrong host").into_response();
+    }
+    if request.method() != Method::GET && !origin_ok(&app, headers) {
+        return ApiError::new(StatusCode::FORBIDDEN, "Wrong origin").into_response();
+    }
+    if !cookie_ok(&app, headers) {
+        return ApiError::unauthorized("Open this window from ProNesia CLI 2 (pronesia2.exe).").into_response();
+    }
+    next.run(request).await
+}
+
+// ---------- Plugin penghubung ----------
+
+async fn health(State(app): S) -> impl IntoResponse {
+    AxJson(json!({ "name": "ProNesia CLI 2", "version": crate::VERSION, "data": app.store.root }))
+}
+
+async fn connect(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    connector_auth(&app, &headers)?;
+    let project = project_of(&body)?;
+    let result = app.hub.connect(&project, body["session"].as_str().unwrap_or(""), body["label"].as_str().unwrap_or(""))?;
+    app.store.project_dir(&project)?;
+    Ok(AxJson(result))
+}
+
+async fn sync(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    connector_auth(&app, &headers)?;
+    let project = project_of(&body)?;
+    let wait = body["wait"].as_u64().unwrap_or(8000);
+    Ok(AxJson(app.hub.sync(&project, body["session"].as_str().unwrap_or(""), wait).await?))
+}
+
+async fn results(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    connector_auth(&app, &headers)?;
+    let project = project_of(&body)?;
+    Ok(AxJson(app.hub.result(&project, body["session"].as_str().unwrap_or(""), &body)?))
+}
+
+async fn disconnect(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    connector_auth(&app, &headers)?;
+    let project = project_of(&body)?;
+    app.hub.disconnect(&project, body["session"].as_str().unwrap_or(""));
+    Ok(AxJson(json!({ "ok": true })))
+}
+
+async fn logs_push(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    connector_auth(&app, &headers)?;
+    let project = project_of(&body)?;
+    Ok(AxJson(app.hub.push_logs(&project, &body["entries"])?))
+}
+
+async fn screens_pixels(State(app): S, headers: HeaderMap) -> R<AxJson<Value>> {
+    connector_auth(&app, &headers)?;
+    Err(ApiError::bad("Image upload from attachments is not available in ProNesia CLI 2 yet."))
+}
+
+/// Jendela kedua: exe yang dijalankan ulang meminta kode buka ke server yang sudah jalan.
+async fn launch(State(app): S, headers: HeaderMap) -> R<AxJson<Value>> {
+    connector_auth(&app, &headers)?;
+    Ok(AxJson(json!({ "url": app.launch_url() })))
+}
+
+// ---------- MCP untuk CLI luar ----------
+
+async fn rpc(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let terminal = app.terminals.by_token(&bearer(&headers)).ok_or_else(|| ApiError::unauthorized("Invalid or expired MCP task token"))?;
+    match body["method"].as_str().unwrap_or("") {
+        "tools/list" => Ok(AxJson(json!({ "tools": tools::definitions() }))),
+        "tools/call" => {
+            let name = body["params"]["name"].as_str().unwrap_or("").to_string();
+            let args = body["params"]["arguments"].clone();
+            // CLI luar tidak punya kartu persetujuan: perubahan selalu lewat tab Changes (mode review).
+            let ctx = ToolCtx { app: app.clone(), project: terminal.project.clone(), mode: "review".into(), chat: None };
+            let reply = match ctx.execute(&name, &args).await {
+                Ok(value) => json!({ "content": [{ "type": "text", "text": tools::result_text(&value) }] }),
+                Err(error) => json!({ "isError": true, "content": [{ "type": "text", "text": error.message }] }),
+            };
+            Ok(AxJson(reply))
+        }
+        _ => Err(ApiError::bad("Unknown MCP method")),
+    }
+}
+
+// ---------- Jendela UI ----------
+
+fn security_headers(mut response: Response) -> Response {
+    let headers = response.headers_mut();
+    headers.insert(
+        "content-security-policy",
+        HeaderValue::from_static("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"),
+    );
+    headers.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    headers.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
+    headers.insert("cache-control", HeaderValue::from_static("no-store"));
+    response
+}
+
+async fn open(State(app): S, headers: HeaderMap, query: Q) -> Response {
+    if !host_ok(&app, &headers) || !app.use_launch_code(query.get("code").map(|s| s.as_str()).unwrap_or("")) {
+        return security_headers((StatusCode::FORBIDDEN, axum::response::Html(NOT_AUTHORIZED)).into_response());
+    }
+    let mut response = Redirect::to("/").into_response();
+    let cookie = format!("pn2_ui={}; Path=/; HttpOnly; SameSite=Strict", app.ui_token);
+    response.headers_mut().insert(header::SET_COOKIE, HeaderValue::from_str(&cookie).unwrap());
+    security_headers(response)
+}
+
+const NOT_AUTHORIZED: &str = "<!doctype html><meta charset=utf-8><title>ProNesia CLI 2</title><body style=\"font-family:sans-serif;background:#0f1320;color:#dde3f0;padding:40px\"><h2>ProNesia CLI 2</h2><p>Buka jendela ini dari aplikasi: jalankan <b>pronesia2.exe</b> lagi.</p></body>";
+
+async fn index(State(app): S, headers: HeaderMap) -> Response {
+    if !host_ok(&app, &headers) || !cookie_ok(&app, &headers) {
+        return security_headers((StatusCode::UNAUTHORIZED, axum::response::Html(NOT_AUTHORIZED)).into_response());
+    }
+    let html = UI.get_file("index.html").and_then(|f| f.contents_utf8()).unwrap_or("");
+    security_headers(axum::response::Html(html.to_string()).into_response())
+}
+
+async fn asset(axum::extract::Path(file): axum::extract::Path<String>) -> Response {
+    let Some(found) = UI.get_file(&file).filter(|_| !file.contains("..") && file != "index.html") else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let mime = if file.ends_with(".js") {
+        "text/javascript; charset=utf-8"
+    } else if file.ends_with(".css") {
+        "text/css; charset=utf-8"
+    } else if file.ends_with(".svg") {
+        "image/svg+xml"
+    } else {
+        "application/octet-stream"
+    };
+    let mut response = Response::new(Body::from(found.contents().to_vec()));
+    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
+    security_headers(response)
+}
+
+fn status_json(app: &App, project: &str) -> R<Value> {
+    Ok(json!({
+        "revision": app.hub.revision(),
+        "places": app.hub.places(),
+        "connected": app.hub.is_connected(project),
+        "pending": app.pending_count(project),
+        "terminals": app.terminals.versions(project),
+    }))
+}
+
+async fn api_state(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let mut known = app.store.projects();
+    for place in app.hub.places() {
+        if let Some(p) = place["project"].as_str() {
+            if !known.iter().any(|k| k == p) {
+                known.push(p.to_string());
+            }
+        }
+    }
+    let project = query.get("project").cloned().unwrap_or_default();
+    let mut out =
+        json!({ "version": crate::VERSION, "projects": known, "places": app.hub.places(), "revision": app.hub.revision(), "dataRoot": app.store.root });
+    if !project.is_empty() {
+        out["status"] = status_json(&app, &safe_id(&project)?)?;
+    }
+    Ok(AxJson(out))
+}
+
+/// Long-poll UI: kembali saat ada perubahan (output terminal, Studio, AI, Changes) atau setelah `wait` ms.
+async fn api_sync(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    let since: u64 = query.get("revision").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let wait: u64 = query.get("wait").and_then(|v| v.parse().ok()).unwrap_or(20000).min(25000);
+    app.hub.wait_change(since, Duration::from_millis(wait)).await;
+    Ok(AxJson(status_json(&app, &project)?))
+}
+
+async fn term_start(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    let shell = body["shell"].as_str().unwrap_or("").to_string();
+    let cwd = app.store.project_dir(&project)?.join("terminal");
+    let run_token = random_hex(24);
+    let url = app.base_url();
+    prepare_shell(&cwd, &app.exe, &url, &run_token, &app.store.config()["cliPaths"])?;
+    let env = vec![
+        ("PRONESIA_RUN_TOKEN".to_string(), run_token.clone()),
+        ("PRONESIA_BRIDGE_URL".to_string(), url),
+        ("PRONESIA_PROJECT".to_string(), project.clone()),
+    ];
+    let terminal = app.terminals.start(
+        app.hub.clone(),
+        Spawn {
+            project: &project,
+            shell: &shell,
+            cwd,
+            cols: body["cols"].as_u64().unwrap_or(100) as u16,
+            rows: body["rows"].as_u64().unwrap_or(30) as u16,
+            env,
+            run_token,
+        },
+    )?;
+    Ok(AxJson(json!({ "id": terminal.id })))
+}
+
+async fn term_list(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    Ok(AxJson(json!({ "terminals": app.terminals.list(&project) })))
+}
+
+async fn term_screen(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let terminal = app.terminals.get(q(&query, "id")?)?;
+    let scroll = query.get("scroll").and_then(|v| v.parse().ok()).unwrap_or(0usize).min(2000);
+    Ok(AxJson(terminal.screen(scroll)))
+}
+
+async fn term_input(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    app.terminals.get(body["id"].as_str().unwrap_or(""))?.write(body["data"].as_str().unwrap_or(""))?;
+    Ok(AxJson(json!({ "ok": true })))
+}
+
+async fn term_resize(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let terminal = app.terminals.get(body["id"].as_str().unwrap_or(""))?;
+    terminal.resize(body["cols"].as_u64().unwrap_or(100) as u16, body["rows"].as_u64().unwrap_or(30) as u16)?;
+    app.hub.wake();
+    Ok(AxJson(json!({ "ok": true })))
+}
+
+async fn term_close(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    app.terminals.close(body["id"].as_str().unwrap_or(""))?;
+    app.hub.wake();
+    Ok(AxJson(json!({ "ok": true })))
+}
+
+async fn term_history(State(app): S, query: Q) -> R<AxJson<Value>> {
+    Ok(AxJson(json!({ "history": app.terminals.get(q(&query, "id")?)?.history() })))
+}
+
+async fn ai_config(State(app): S) -> R<AxJson<Value>> {
+    let config = app.store.ai_config();
+    Ok(AxJson(json!({ "providers": providers::catalog_json(&config), "defaults": config["defaults"] })))
+}
+
+async fn ai_provider(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let id = providers::find(body["id"].as_str().unwrap_or(""))?.id;
+    let mut config = app.store.ai_config();
+    if !config["providers"][id].is_object() {
+        config["providers"][id] = json!({});
+    }
+    if let Some(key) = body["apiKey"].as_str() {
+        check(key.len() <= 500 && !key.contains(char::is_whitespace), "API key looks wrong (no spaces, max 500 characters)")?;
+        config["providers"][id]["apiKey"] = json!(key);
+    }
+    if let Some(url) = body["baseUrl"].as_str() {
+        let url = url.trim();
+        check(url.is_empty() || url.starts_with("http://") || url.starts_with("https://"), "Base URL must start with http:// or https://")?;
+        config["providers"][id]["baseUrl"] = json!(url);
+    }
+    app.store.save_ai_config(&config)?;
+    Ok(AxJson(json!({ "providers": providers::catalog_json(&config) })))
+}
+
+async fn ai_models(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let id = providers::find(body["provider"].as_str().unwrap_or(""))?.id;
+    let models = providers::list_models(&app.store.ai_config(), id).await?;
+    let mut config = app.store.ai_config();
+    if !config["providers"][id].is_object() {
+        config["providers"][id] = json!({});
+    }
+    config["providers"][id]["models"] = json!(models);
+    config["providers"][id]["modelsAt"] = json!(now_iso());
+    app.store.save_ai_config(&config)?;
+    Ok(AxJson(json!({ "models": models })))
+}
+
+async fn ai_chats(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    Ok(AxJson(json!({ "chats": ai::list_chats(&app, &project)? })))
+}
+
+async fn ai_new_chat(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    Ok(AxJson(ai::create_chat(&app, &project_of(&body)?)?))
+}
+
+async fn ai_chat(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    let id = q(&query, "id")?;
+    let mut chat = ai::load_chat(&app, &project, id)?;
+    if let Some(run) = app.ai.latest_run(id) {
+        chat["run"] = json!({ "id": run.id, "status": *run.status.lock().unwrap(), "events": *run.events.lock().unwrap() });
+    }
+    Ok(AxJson(chat))
+}
+
+async fn ai_delete_chat(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    ai::delete_chat(&app, &project_of(&body)?, body["id"].as_str().unwrap_or(""))?;
+    Ok(AxJson(json!({ "ok": true })))
+}
+
+async fn ai_rename_chat(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    ai::rename_chat(&app, &project_of(&body)?, body["id"].as_str().unwrap_or(""), body["title"].as_str().unwrap_or("Chat"))?;
+    Ok(AxJson(json!({ "ok": true })))
+}
+
+async fn ai_send(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    let s = |k: &str| body[k].as_str().unwrap_or("").to_string();
+    let options = SendOptions {
+        text: s("text"),
+        provider: s("provider"),
+        model: s("model"),
+        mode: if s("mode").is_empty() { "review".into() } else { s("mode") },
+        effort: s("effort"),
+    };
+    let run = ai::send(&app, &project, body["chat"].as_str().unwrap_or(""), options)?;
+    Ok(AxJson(json!({ "run": run })))
+}
+
+async fn ai_events(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let run = app.ai.run(q(&query, "run")?)?;
+    let after: u64 = query.get("after").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let events: Vec<Value> = run.events.lock().unwrap().iter().filter(|e| e["seq"].as_u64().unwrap_or(0) > after).cloned().collect();
+    Ok(AxJson(json!({ "status": *run.status.lock().unwrap(), "events": events })))
+}
+
+async fn ai_stop(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    app.ai.stop(body["run"].as_str().unwrap_or(""))?;
+    Ok(AxJson(json!({ "ok": true })))
+}
+
+async fn ai_approve(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    app.ai.answer_approval(body["id"].as_str().unwrap_or(""), body["decision"].as_str().unwrap_or(""))?;
+    Ok(AxJson(json!({ "ok": true })))
+}
+
+async fn changes_list(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    Ok(AxJson(json!({ "proposals": app.list_proposals(&project)? })))
+}
+
+async fn changes_decide(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    let id = body["id"].as_str().unwrap_or("").to_string();
+    match body["decision"].as_str().unwrap_or("") {
+        "reject" => Ok(AxJson(app.reject_proposal(&project, &id)?)),
+        "apply" => {
+            let p = app.proposal(&project, &id)?;
+            check(p["status"] == "pending", "Proposal is not pending")?;
+            if p["kind"] != "update_document" {
+                check(app.hub.is_connected(&project), "Roblox Studio is not connected for this place.")?;
+            }
+            let worker = app.clone();
+            let task_id = id.clone();
+            tokio::spawn(async move {
+                let _ = worker.apply_proposal(&project, &task_id).await;
+            });
+            Ok(AxJson(json!({ "id": id, "status": "applying" })))
+        }
+        _ => Err(ApiError::bad("Decision: apply or reject")),
+    }
+}
+
+async fn history(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    Ok(AxJson(json!({ "history": app.store.history(&project, 200)? })))
+}
+
+async fn docs_list(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    Ok(AxJson(json!({ "docs": app.store.list_docs(&project)? })))
+}
+
+async fn doc_read(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    let name = q(&query, "name")?;
+    Ok(AxJson(json!({ "name": name, "content": app.store.read_doc(&project, name)? })))
+}
+
+async fn doc_save(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    let name = app.store.save_doc(&project, body["name"].as_str().unwrap_or(""), body["content"].as_str().unwrap_or(""))?;
+    app.hub.wake();
+    Ok(AxJson(json!({ "name": name })))
+}
+
+async fn doc_delete(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    app.store.delete_doc(&project_of(&body)?, body["name"].as_str().unwrap_or(""))?;
+    app.hub.wake();
+    Ok(AxJson(json!({ "ok": true })))
+}
+
+async fn doc_pin(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    app.store.pin_doc(&project_of(&body)?, body["name"].as_str().unwrap_or(""), body["pinned"].as_bool().unwrap_or(true))?;
+    Ok(AxJson(json!({ "ok": true })))
+}
+
+/// Perintah Studio untuk tab Explorer. Hanya perintah baca dan buka/pilih yang boleh dari UI.
+async fn studio_command(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    let name = body["name"].as_str().unwrap_or("");
+    check(
+        ["explorer_children", "read_script", "get_selection", "select_path", "open_script", "studio_info", "project_tree", "search_scripts"].contains(&name),
+        "Command not allowed from the window",
+    )?;
+    let mut args = body["args"].clone();
+    if args.get("path").is_some() {
+        args["path"] = json!(crate::changes::normalize_path(&args["path"]));
+    }
+    Ok(AxJson(app.hub.command(&project, name, args).await?))
+}
+
+async fn logs_list(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    let after: u64 = query.get("after").and_then(|v| v.parse().ok()).unwrap_or(0);
+    Ok(AxJson(json!({ "entries": app.hub.logs(&project, after, 1000) })))
+}
+
+async fn logs_clear(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    app.hub.clear_logs(&project_of(&body)?);
+    Ok(AxJson(json!({ "ok": true })))
+}
+
+async fn skills_list(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    Ok(AxJson(json!({ "skills": skills::list(&app.store, &project)? })))
+}
+
+async fn skill_read(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    Ok(AxJson(json!({ "content": skills::content(&app.store, &project, q(&query, "id")?)? })))
+}
+
+async fn skill_source(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    Ok(AxJson(skills::local_source(&app.store, &project, q(&query, "id")?)?))
+}
+
+async fn skill_save(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let entry = skills::save_local(&app.store, &project_of(&body)?, &body, "user")?;
+    app.hub.wake();
+    Ok(AxJson(entry))
+}
+
+async fn skill_toggle(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    let enabled = body["enabled"].as_bool().unwrap_or(true);
+    if body["all"] == true {
+        for skill in skills::list(&app.store, &project)? {
+            skills::toggle(&app.store, &project, skill["id"].as_str().unwrap_or(""), enabled)?;
+        }
+    } else {
+        skills::toggle(&app.store, &project, body["id"].as_str().unwrap_or(""), enabled)?;
+    }
+    Ok(AxJson(json!({ "ok": true })))
+}
+
+async fn skill_remove(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    skills::remove(&app.store, &project_of(&body)?, body["id"].as_str().unwrap_or(""))?;
+    Ok(AxJson(json!({ "ok": true })))
+}
+
+async fn settings_get(State(app): S) -> R<AxJson<Value>> {
+    let plugins = crate::install::plugins_dir();
+    let installed = plugins.as_ref().map(|d| d.join(crate::install::PLUGIN_FILE).exists()).unwrap_or(false);
+    Ok(AxJson(json!({
+        "version": crate::VERSION, "dataRoot": app.store.root, "port": app.port(),
+        "cliPaths": app.store.config()["cliPaths"], "pluginsDir": plugins, "pluginInstalled": installed,
+        "exe": app.exe,
+    })))
+}
+
+async fn settings_save(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let mut config = app.store.config();
+    if let Some(paths) = body["cliPaths"].as_object() {
+        let mut clean = serde_json::Map::new();
+        for name in ["claude", "codex", "gemini", "devin"] {
+            if let Some(value) = paths.get(name).and_then(|v| v.as_str()) {
+                check(value.len() <= 500 && !value.contains(['\r', '\n', '"']), "CLI path looks wrong")?;
+                clean.insert(name.into(), json!(value.trim()));
+            }
+        }
+        config["cliPaths"] = Value::Object(clean);
+    }
+    app.store.save_config(&config)?;
+    Ok(AxJson(json!({ "ok": true })))
+}
+
+async fn plugin_install(State(app): S) -> R<AxJson<Value>> {
+    let path = crate::install::install(&app.store, None)?;
+    Ok(AxJson(json!({ "path": path, "message": "Plugin penghubung terpasang. Buka ulang place di Roblox Studio." })))
+}

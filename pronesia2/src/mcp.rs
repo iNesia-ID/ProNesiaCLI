@@ -1,0 +1,70 @@
+//! `pronesia2 mcp`: server MCP stdio untuk Claude Code, Codex, Gemini CLI di terminal ProNesia.
+//! Meneruskan tools/list dan tools/call ke /rpc aplikasi dengan token sesi terminal.
+use serde_json::{json, Value};
+use std::io::{BufRead, Write};
+
+pub fn run() -> anyhow::Result<()> {
+    let url = std::env::var("PRONESIA_BRIDGE_URL").unwrap_or_default();
+    let token = std::env::var("PRONESIA_RUN_TOKEN").unwrap_or_default();
+    if url.is_empty() || token.is_empty() {
+        eprintln!("Jalankan server MCP ini dari terminal ProNesia CLI 2.");
+        std::process::exit(1);
+    }
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(170)).build()?;
+    let stdin = std::io::stdin();
+    let mut stdout = std::io::stdout();
+    for line in stdin.lock().lines() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let reply = match serde_json::from_str::<Value>(&line) {
+            Ok(message) => runtime.block_on(handle(&http, &url, &token, message)),
+            Err(_) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "Parse error" } })),
+        };
+        if let Some(reply) = reply {
+            writeln!(stdout, "{}", serde_json::to_string(&reply)?)?;
+            stdout.flush()?;
+        }
+    }
+    Ok(())
+}
+
+pub async fn handle(http: &reqwest::Client, url: &str, token: &str, message: Value) -> Option<Value> {
+    let id = message.get("id")?.clone();
+    let method = message["method"].as_str().unwrap_or("");
+    let result = match method {
+        "initialize" => {
+            let asked = message["params"]["protocolVersion"].as_str().unwrap_or("");
+            let version = if ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"].contains(&asked) { asked } else { "2025-03-26" };
+            Ok(json!({ "protocolVersion": version, "capabilities": { "tools": {} },
+                "serverInfo": { "name": "ProNesiaCLI2", "version": crate::VERSION },
+                "instructions": "Before project work, read get_context (section \"work\") and check the live map with project_tree. Changes you propose wait in the Changes tab of ProNesia CLI 2; never claim a pending proposal has been applied." }))
+        }
+        "ping" => Ok(json!({})),
+        "tools/list" | "tools/call" => {
+            let response = http.post(format!("{url}/rpc")).bearer_auth(token).json(&json!({ "method": method, "params": message["params"] })).send().await;
+            match response {
+                Ok(r) => {
+                    let ok = r.status().is_success();
+                    let body: Value = r.json().await.unwrap_or(json!({}));
+                    if ok {
+                        Ok(body)
+                    } else {
+                        Err(body["error"].as_str().unwrap_or("ProNesia CLI 2 refused the request").to_string())
+                    }
+                }
+                Err(e) => Err(format!("ProNesia CLI 2 is not reachable: {e}")),
+            }
+        }
+        _ => return Some(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": "Method not found" } })),
+    };
+    Some(match result {
+        Ok(value) => json!({ "jsonrpc": "2.0", "id": id, "result": value }),
+        Err(error) if method == "tools/call" => {
+            json!({ "jsonrpc": "2.0", "id": id, "result": { "isError": true, "content": [{ "type": "text", "text": error }] } })
+        }
+        Err(error) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32603, "message": error } }),
+    })
+}

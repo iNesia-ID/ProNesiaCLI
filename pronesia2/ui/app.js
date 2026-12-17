@@ -1,0 +1,566 @@
+// ProNesia CLI 2: jendela aplikasi. Semua data lewat /api (cookie HttpOnly dari /open).
+"use strict";
+const $ = (id) => document.getElementById(id);
+const S = { project: "", revision: 0, status: {}, tab: "terminal", term: null, termVersions: {}, chat: null, run: null, runAfter: 0,
+  providers: [], defaults: {}, doc: null, exPath: null, logsAfter: 0, changesShown: "", skillEditing: null };
+
+// ---------- util ----------
+async function api(path, body) {
+  const opts = body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
+const qs = (o) => Object.entries(o).map(([k, v]) => encodeURIComponent(k) + "=" + encodeURIComponent(v)).join("&");
+const P = (extra) => qs(Object.assign({ project: S.project }, extra || {}));
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (v !== undefined && v !== null) e.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined) e.append(k.nodeType ? k : String(k));
+  return e;
+}
+let toastTimer;
+function toast(text, bad) {
+  const t = $("toast"); t.textContent = text; t.className = "toast" + (bad ? " bad" : "");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add("hidden"), bad ? 7000 : 3500);
+}
+const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, true); } };
+const fmtTime = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" }); };
+const pathText = (p) => Array.isArray(p) ? p.join("/") : String(p || "");
+
+// ---------- tab & place ----------
+for (const b of document.querySelectorAll("#tabs button")) b.addEventListener("click", () => showTab(b.dataset.tab));
+function showTab(name) {
+  S.tab = name;
+  for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("active", b.dataset.tab === name);
+  for (const s of document.querySelectorAll(".tab")) s.classList.toggle("active", s.id === "tab-" + name);
+  refreshTab().catch((e) => toast(e.message, true));
+  if (name === "terminal") { fitTerminal(); $("term-wrap").focus(); }
+}
+$("pending").addEventListener("click", () => showTab("changes"));
+$("place").addEventListener("change", () => { S.project = $("place").value; localStorage.setItem("pn2.project", S.project); resetProject(); });
+
+function resetProject() {
+  S.term = null; S.chat = null; S.run = null; S.doc = null; S.exPath = null; S.logsAfter = 0; $("logs").textContent = ""; S.changesShown = "";
+  $("ai-log").textContent = ""; S.revision = 0; refreshTab().catch(() => {});
+}
+
+async function loadState() {
+  const st = await api("/api/state");
+  $("version").textContent = "v" + st.version;
+  const connected = new Map(st.places.map((p) => [p.project, p.name]));
+  const all = [...new Set([...st.places.map((p) => p.project), ...st.projects])];
+  const saved = localStorage.getItem("pn2.project");
+  if (!S.project) S.project = (st.places[0] && st.places[0].project) || (all.includes(saved) ? saved : all[0]) || "default";
+  if (!all.includes(S.project)) all.unshift(S.project);
+  const sel = $("place"); sel.textContent = "";
+  for (const p of all) sel.append(el("option", { value: p }, (connected.has(p) ? "● " + (connected.get(p) || p) : p)));
+  sel.value = S.project;
+}
+
+function applyStatus(st) {
+  S.status = st;
+  const conn = $("conn");
+  conn.textContent = st.connected ? "Studio terhubung" : "Studio belum terhubung";
+  conn.className = "badge " + (st.connected ? "on" : "off");
+  const pend = $("pending");
+  pend.textContent = st.pending + " usulan menunggu"; pend.classList.toggle("hidden", !st.pending);
+  const names = new Set([...$("place").options].map((o) => o.value));
+  if (st.places.some((p) => !names.has(p.project))) loadState().catch(() => {});
+}
+
+async function syncLoop() {
+  for (;;) {
+    try {
+      const st = await api("/api/sync?" + P({ revision: S.revision, wait: 20000 }));
+      const changed = st.revision !== S.revision;
+      S.revision = st.revision;
+      const pendingChanged = S.status.pending !== st.pending;
+      applyStatus(st);
+      if (changed) await onChange(st, pendingChanged);
+    } catch (e) {
+      $("conn").textContent = "Aplikasi tidak menjawab"; $("conn").className = "badge off";
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+}
+
+async function onChange(st, pendingChanged) {
+  if (S.tab === "terminal") await terminalTick(st);
+  if (S.run) await pollRun();
+  if (S.tab === "changes" && pendingChanged) await loadChanges();
+  if (S.tab === "logs") await loadLogs();
+}
+
+async function refreshTab() {
+  if (!S.project) return;
+  switch (S.tab) {
+    case "terminal": return loadTerminals();
+    case "ai": return loadAi();
+    case "changes": return loadChanges();
+    case "docs": return loadDocs();
+    case "explorer": return S.exLoaded ? null : loadExplorer();
+    case "logs": return loadLogs();
+    case "skills": return loadSkills();
+    case "settings": return loadSettings();
+  }
+}
+
+// ---------- Terminal ----------
+const isWin = navigator.userAgent.includes("Windows");
+for (const [v, label] of (isWin ? [["powershell", "PowerShell"], ["pwsh", "PowerShell 7"], ["cmd", "Command Prompt"]] : [["", "Shell bawaan"], ["bash", "bash"], ["zsh", "zsh"], ["sh", "sh"]]))
+  $("term-shell").append(el("option", { value: v }, label));
+
+async function loadTerminals() {
+  const { terminals } = await api("/api/terminal/list?" + P());
+  const list = $("term-list"); list.textContent = "";
+  if (S.term && !terminals.some((t) => t.id === S.term)) S.term = null;
+  if (!S.term && terminals.length) S.term = terminals[terminals.length - 1].id;
+  terminals.forEach((t, i) => list.append(el("button", { class: t.id === S.term ? "active" : "", onclick: () => { S.term = t.id; loadTerminals(); } },
+    `${i + 1}. ${t.shell || "shell"}${t.alive ? "" : " (selesai)"}`)));
+  $("term-empty").classList.toggle("hidden", !!S.term);
+  $("term-screen").classList.toggle("hidden", !S.term);
+  if (S.term) { S.termVersions[S.term] = -1; await renderScreen(); fitTerminal(); }
+}
+
+async function terminalTick(st) {
+  const ids = Object.keys(st.terminals || {});
+  const known = [...$("term-list").children].length;
+  if (ids.length !== known) return loadTerminals();
+  if (S.term && st.terminals[S.term] !== S.termVersions[S.term]) await renderScreen();
+}
+
+$("term-new").addEventListener("click", guard(async () => {
+  const size = termSize();
+  const { id } = await api("/api/terminal/start", { project: S.project, shell: $("term-shell").value, cols: size.cols, rows: size.rows });
+  S.term = id; await loadTerminals(); $("term-wrap").focus();
+}));
+$("term-close").addEventListener("click", guard(async () => {
+  if (!S.term) return;
+  if (!confirm("Tutup terminal ini? Program yang berjalan di dalamnya ikut berhenti.")) return;
+  await api("/api/terminal/close", { id: S.term }); S.term = null; await loadTerminals();
+}));
+
+const BASE16 = ["#1b1e28", "#ef5b5b", "#38c172", "#f0b429", "#4f8cff", "#c678dd", "#3bc6d6", "#d7dbe6", "#5c6370", "#ff7b7b", "#5fe39a", "#ffd166", "#7fb0ff", "#e19cff", "#6ee7f5", "#ffffff"];
+function color(c) {
+  if (c < 0) return null;
+  if (c >= 0x1000000) { const v = c - 0x1000000; return "#" + v.toString(16).padStart(6, "0"); }
+  if (c < 16) return BASE16[c];
+  if (c < 232) { const n = c - 16, s = [0, 95, 135, 175, 215, 255]; return `rgb(${s[Math.floor(n / 36)]},${s[Math.floor(n / 6) % 6]},${s[n % 6]})`; }
+  const g = 8 + (c - 232) * 10; return `rgb(${g},${g},${g})`;
+}
+let termScroll = 0, rendering = false;
+async function renderScreen() {
+  if (!S.term || rendering) return;
+  rendering = true;
+  try {
+    const id = S.term;
+    const scr = await api("/api/terminal/screen?" + qs({ id, scroll: termScroll }));
+    if (id !== S.term) return;
+    S.termVersions[id] = scr.version;
+    if (window.getSelection().toString() && document.activeElement !== $("term-wrap")) return;
+    const pre = $("term-screen"); const frag = document.createDocumentFragment();
+    scr.lines.forEach((runs, row) => {
+      let col = 0;
+      for (const [text, fg, bg, flags] of runs) {
+        const inv = flags & 8;
+        let f = color(inv ? bg : fg), b = color(inv ? fg : bg);
+        if (inv) { f = f || "#0b0e17"; b = b || "#d7dbe6"; }
+        const cls = [flags & 1 ? "b" : "", flags & 2 ? "i" : "", flags & 4 ? "u" : ""].filter(Boolean).join(" ");
+        const chars = [...text];
+        const cur = scr.cursor.visible && scr.cursor.row === row && scr.cursor.col >= col && scr.cursor.col < col + chars.length;
+        const style = (f ? "color:" + f + ";" : "") + (b ? "background:" + b + ";" : "");
+        if (cur) {
+          const k = scr.cursor.col - col;
+          if (k) frag.append(el("span", { class: cls, style }, chars.slice(0, k).join("")));
+          frag.append(el("span", { class: "cur" }, chars[k]));
+          if (k + 1 < chars.length) frag.append(el("span", { class: cls, style }, chars.slice(k + 1).join("")));
+        } else frag.append(f || b || cls ? el("span", { class: cls, style }, text) : document.createTextNode(text));
+        col += chars.length;
+      }
+      if (scr.cursor.visible && scr.cursor.row === row && scr.cursor.col >= col) {
+        frag.append(" ".repeat(scr.cursor.col - col)); frag.append(el("span", { class: "cur" }, " "));
+      }
+      frag.append("\n");
+    });
+    pre.textContent = ""; pre.append(frag);
+    document.title = scr.title ? scr.title + " · ProNesia CLI 2" : "ProNesia CLI 2";
+  } catch (e) { /* terminal mungkin sudah ditutup */ } finally { rendering = false; }
+}
+
+function termSize() {
+  const wrap = $("term-wrap");
+  const probe = el("span", { class: "term", style: "position:absolute;visibility:hidden" }, "MMMMMMMMMM");
+  wrap.append(probe); const r = probe.getBoundingClientRect(); probe.remove();
+  const cw = r.width / 10 || 8, ch = r.height || 17;
+  return { cols: Math.max(20, Math.floor((wrap.clientWidth - 18) / cw)), rows: Math.max(5, Math.floor((wrap.clientHeight - 14) / ch)) };
+}
+let fitTimer, lastSize = "";
+function fitTerminal() {
+  clearTimeout(fitTimer);
+  fitTimer = setTimeout(async () => {
+    if (!S.term || S.tab !== "terminal") return;
+    const s = termSize(), key = S.term + ":" + s.cols + "x" + s.rows;
+    if (key === lastSize) return; lastSize = key;
+    try { await api("/api/terminal/resize", { id: S.term, cols: s.cols, rows: s.rows }); } catch (e) { /* abaikan */ }
+  }, 120);
+}
+window.addEventListener("resize", fitTerminal);
+
+let inputQueue = "", sending = false;
+function sendInput(data) {
+  if (!S.term || !data) return;
+  termScroll = 0; inputQueue += data; flushInput();
+}
+async function flushInput() {
+  if (sending || !inputQueue) return;
+  sending = true; const data = inputQueue; inputQueue = "";
+  try { await api("/api/terminal/input", { id: S.term, data }); } catch (e) { toast(e.message, true); }
+  sending = false; if (inputQueue) flushInput();
+}
+const KEYS = { Enter: "\r", Backspace: "\x7f", Tab: "\t", Escape: "\x1b", ArrowUp: "\x1b[A", ArrowDown: "\x1b[B", ArrowRight: "\x1b[C", ArrowLeft: "\x1b[D",
+  Home: "\x1b[H", End: "\x1b[F", Delete: "\x1b[3~", Insert: "\x1b[2~", PageUp: "\x1b[5~", PageDown: "\x1b[6~",
+  F1: "\x1bOP", F2: "\x1bOQ", F3: "\x1bOR", F4: "\x1bOS", F5: "\x1b[15~", F6: "\x1b[17~", F7: "\x1b[18~", F8: "\x1b[19~", F9: "\x1b[20~", F10: "\x1b[21~", F11: "\x1b[23~", F12: "\x1b[24~" };
+$("term-wrap").addEventListener("keydown", (e) => {
+  if (!S.term) return;
+  const k = e.key;
+  if (e.ctrlKey && !e.altKey && (k === "c" || k === "C") && window.getSelection().toString()) {
+    navigator.clipboard.writeText(window.getSelection().toString()); window.getSelection().removeAllRanges(); e.preventDefault(); return;
+  }
+  if (e.ctrlKey && !e.altKey && (k === "v" || k === "V")) return; // biarkan event paste
+  let data = null;
+  if (k === "Tab" && e.shiftKey) data = "\x1b[Z";
+  else if (KEYS[k]) data = (e.altKey ? "\x1b" : "") + KEYS[k];
+  else if (e.ctrlKey && !e.altKey && k.length === 1) {
+    const c = k.toUpperCase().charCodeAt(0);
+    if (c >= 64 && c <= 95) data = String.fromCharCode(c - 64); else if (k === " ") data = "\x00";
+  } else if (k.length === 1 && !e.metaKey) data = (e.altKey && !e.ctrlKey ? "\x1b" : "") + k;
+  if (data !== null) { e.preventDefault(); sendInput(data); }
+});
+$("term-wrap").addEventListener("paste", (e) => { e.preventDefault(); sendInput((e.clipboardData.getData("text") || "").replace(/\r?\n/g, "\r")); });
+$("term-wrap").addEventListener("wheel", (e) => {
+  if (!S.term) return; e.preventDefault();
+  termScroll = Math.max(0, Math.min(2000, termScroll + (e.deltaY < 0 ? 3 : -3))); renderScreen();
+}, { passive: false });
+
+// ---------- AI ----------
+async function loadAi() {
+  const cfg = await api("/api/ai/config");
+  S.providers = cfg.providers; S.defaults = cfg.defaults || {};
+  const sel = $("ai-provider"); const keep = sel.value || S.defaults.provider || "openai";
+  sel.textContent = "";
+  for (const p of S.providers) sel.append(el("option", { value: p.id }, p.name + (p.needsKey && !p.hasKey ? " (perlu kunci)" : "")));
+  sel.value = keep;
+  if (!$("ai-model").value && S.defaults.model) $("ai-model").value = S.defaults.model;
+  if (S.defaults.mode) $("ai-mode").value = S.defaults.mode;
+  if (S.defaults.effort !== undefined) $("ai-effort").value = S.defaults.effort || "";
+  fillModels();
+  await loadChats();
+}
+function provider() { return S.providers.find((p) => p.id === $("ai-provider").value) || {}; }
+function fillModels() {
+  const dl = $("ai-models"); dl.textContent = "";
+  for (const m of provider().models || []) dl.append(el("option", { value: m }));
+  updateKeyBox();
+}
+$("ai-provider").addEventListener("change", () => { $("ai-model").value = ""; fillModels(); });
+$("ai-keys").addEventListener("click", () => { $("ai-keybox").classList.toggle("hidden"); updateKeyBox(); });
+function updateKeyBox() {
+  const p = provider();
+  $("key-title").textContent = (p.name || "") + (p.hasKey ? ": kunci tersimpan" : p.needsKey ? ": belum ada kunci" : ": tanpa kunci (lokal)");
+  $("key-link").classList.toggle("hidden", !p.keyUrl); if (p.keyUrl) $("key-link").href = p.keyUrl;
+  $("key-url").value = p.baseUrl || ""; $("key-input").value = "";
+}
+$("key-save").addEventListener("click", guard(async () => {
+  const body = { id: provider().id, baseUrl: $("key-url").value };
+  if ($("key-input").value.trim()) body.apiKey = $("key-input").value.trim();
+  const r = await api("/api/ai/provider", body); S.providers = r.providers; updateKeyBox(); toast("Pengaturan provider disimpan.");
+}));
+$("key-models").addEventListener("click", guard(async () => {
+  $("key-status").textContent = "Memuat…";
+  try { const r = await api("/api/ai/models", { provider: provider().id }); provider().models = r.models; fillModels(); $("key-status").textContent = r.models.length + " model"; }
+  finally { if ($("key-status").textContent === "Memuat…") $("key-status").textContent = ""; }
+}));
+
+async function loadChats() {
+  const { chats } = await api("/api/ai/chats?" + P());
+  const list = $("chat-list"); list.textContent = "";
+  if (!S.chat && chats.length) S.chat = chats[0].id;
+  for (const c of chats) {
+    const item = el("div", { class: "item" + (c.id === S.chat ? " active" : ""), onclick: () => { S.chat = c.id; loadChats(); } },
+      el("div", {}, c.title || "Chat"), el("div", { class: "meta" }, fmtTime(c.updatedAt)));
+    item.append(el("div", { class: "row" },
+      el("button", { class: "small", onclick: guard(async (e) => { e.stopPropagation(); const t = prompt("Nama chat", c.title); if (t) { await api("/api/ai/chat/rename", { project: S.project, id: c.id, title: t }); loadChats(); } }) }, "Ganti nama"),
+      el("button", { class: "small danger", onclick: guard(async (e) => { e.stopPropagation(); if (!confirm("Hapus chat ini?")) return; await api("/api/ai/chat/delete", { project: S.project, id: c.id }); if (S.chat === c.id) S.chat = null; loadChats(); }) }, "Hapus")));
+    list.append(item);
+  }
+  await loadChat();
+}
+$("chat-new").addEventListener("click", guard(async () => { const c = await api("/api/ai/chats", { project: S.project }); S.chat = c.id; await loadChats(); $("ai-input").focus(); }));
+
+const TOOL_NAMES = { get_context: "Baca konteks", project_tree: "Lihat struktur", search_scripts: "Cari script", read_script: "Baca script", get_selection: "Lihat seleksi",
+  list_docs: "Daftar dokumen", read_doc: "Baca dokumen", read_skill: "Baca skill", read_skill_file: "Baca berkas skill", save_skill: "Simpan skill", propose_change: "Usulkan perubahan",
+  change_status: "Cek status perubahan", update_tasks: "Perbarui tugas", run_luau: "Jalankan Luau", anim_rig: "Baca rig", anim_build: "Bangun animasi", studio_output: "Baca Output",
+  save_checkpoint: "Simpan checkpoint", remember_work: "Catat pekerjaan" };
+
+async function loadChat() {
+  const log = $("ai-log"); log.textContent = ""; $("ai-tasks").classList.add("hidden");
+  S.run = null; S.runAfter = 0; setRunning(false);
+  if (!S.chat) { log.append(el("div", { class: "empty" }, "Mulai chat baru. AI bisa membaca place, mengusulkan perubahan ke tab Perubahan, dan menjalankan Luau setelah kamu setujui.")); return; }
+  const chat = await api("/api/ai/chat?" + P({ id: S.chat }));
+  if (chat.provider) $("ai-provider").value = chat.provider, fillModels();
+  if (chat.model) $("ai-model").value = chat.model;
+  if (chat.mode) $("ai-mode").value = chat.mode;
+  const results = {};
+  for (const m of chat.messages) if (m.role === "tool") results[m.toolCallId] = m;
+  for (const m of chat.messages) {
+    if (m.role === "user") log.append(el("div", { class: "msg user" }, m.content));
+    if (m.role === "assistant") {
+      if (m.content) log.append(el("div", { class: "msg assistant" }, m.content));
+      for (const call of m.toolCalls || []) { const r = results[call.id]; log.append(toolLine(call.name, r ? r.summary : "", r ? !String(r.content).startsWith("Error:") : null, r ? r.content : "")); }
+    }
+  }
+  if (chat.run && chat.run.status === "running") { S.run = chat.run.id; S.runAfter = 0; liveText = null; renderEvents(chat.run.events.filter((e) => !["text"].includes(e.kind) || true), true); setRunning(true); }
+  log.scrollTop = log.scrollHeight;
+}
+
+function toolLine(name, summary, ok, result) {
+  const label = (TOOL_NAMES[name] || name) + (summary ? ": " + summary : "");
+  const line = el("div", { class: "tool" + (ok === true ? " ok" : ok === false ? " fail" : "") });
+  if (result) line.append(el("details", {}, el("summary", {}, label), el("div", {}, String(result).slice(0, 1500))));
+  else line.append(label + (ok === null ? " …" : ""));
+  return line;
+}
+
+let liveText = null;
+function renderEvents(events, replay) {
+  const log = $("ai-log"); const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  for (const ev of events) {
+    S.runAfter = Math.max(S.runAfter, ev.seq || 0);
+    if (replay && ["text", "tool"].includes(ev.kind)) continue; // sudah tampil dari pesan tersimpan
+    switch (ev.kind) {
+      case "status": break;
+      case "text":
+        if (!liveText) { liveText = el("div", { class: "msg assistant" }); log.append(liveText); }
+        liveText.textContent += ev.text; break;
+      case "tool":
+        liveText = null;
+        if (ev.phase === "start") log.append(Object.assign(toolLine(ev.name, ev.summary, null, ""), { id: "tool-" + ev.id }));
+        else { const old = document.getElementById("tool-" + ev.id); const n = toolLine(ev.name, ev.summary, ev.ok, ev.result); if (old) old.replaceWith(n); else log.append(n); }
+        break;
+      case "approval": liveText = null; log.append(approvalCard(ev)); break;
+      case "approval_done": { const c = document.getElementById("ap-" + ev.id); if (c) { c.querySelectorAll("button").forEach((b) => b.remove()); c.append(el("div", { class: "muted" }, ev.decision === "deny" ? "Ditolak." : "Disetujui.")); } break; }
+      case "tasks": showTasks(ev.tasks); break;
+      case "notice": liveText = null; log.append(el("div", { class: "msg notice" }, ev.text)); break;
+      case "error": liveText = null; log.append(el("div", { class: "msg error" }, ev.text)); break;
+      case "done": liveText = null; setRunning(false); S.run = null; break;
+    }
+  }
+  if (atBottom || !replay) log.scrollTop = log.scrollHeight;
+}
+
+function approvalCard(ev) {
+  const what = ev.tool === "run_luau" ? "AI ingin menjalankan kode Luau di Studio:" : "AI ingin menjalankan " + (TOOL_NAMES[ev.tool] || ev.tool) + ":";
+  const answer = (decision) => guard(async () => { await api("/api/ai/approve", { id: ev.id, decision }); });
+  return el("div", { class: "approval", id: "ap-" + ev.id }, el("b", {}, what), el("pre", {}, ev.preview),
+    el("div", { class: "row" }, el("button", { class: "primary", onclick: answer("once") }, "Izinkan sekali"),
+      el("button", { onclick: answer("chat") }, "Izinkan di chat ini"), el("button", { class: "danger", onclick: answer("deny") }, "Tolak")));
+}
+function showTasks(tasks) {
+  const box = $("ai-tasks"); box.textContent = "";
+  if (!Array.isArray(tasks) || !tasks.length) { box.classList.add("hidden"); return; }
+  box.append(el("b", {}, "Tugas AI"));
+  for (const t of tasks) box.append(el("div", {}, (t.status === "done" ? "✓ " : t.status === "in_progress" ? "✱ " : "○ ") + (t.title || t.text || t.content || "")));
+  box.classList.remove("hidden");
+}
+function setRunning(on) { $("ai-send").classList.toggle("hidden", on); $("ai-stop").classList.toggle("hidden", !on); }
+
+let polling = false;
+async function pollRun() {
+  if (!S.run || polling) return;
+  polling = true;
+  try { const r = await api("/api/ai/events?" + qs({ run: S.run, after: S.runAfter })); renderEvents(r.events, false); if (r.status !== "running" && S.run) { setRunning(false); S.run = null; loadChats(); } }
+  catch (e) { /* run lama sudah hilang */ } finally { polling = false; }
+}
+
+async function sendAi() {
+  const text = $("ai-input").value.trim(); if (!text) return;
+  if (!$("ai-model").value.trim()) { toast("Isi nama model dulu (atau muat daftar model di Kunci API).", true); return; }
+  if (!S.chat) { const c = await api("/api/ai/chats", { project: S.project }); S.chat = c.id; }
+  const r = await api("/api/ai/send", { project: S.project, chat: S.chat, text, provider: $("ai-provider").value, model: $("ai-model").value.trim(), mode: $("ai-mode").value, effort: $("ai-effort").value });
+  $("ai-input").value = "";
+  $("ai-log").append(el("div", { class: "msg user" }, text));
+  S.run = r.run; S.runAfter = 0; liveText = null; setRunning(true); await pollRun();
+}
+$("ai-send").addEventListener("click", guard(sendAi));
+$("ai-input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); guard(sendAi)(); } });
+$("ai-stop").addEventListener("click", guard(async () => { if (S.run) await api("/api/ai/stop", { run: S.run }); }));
+
+// ---------- Perubahan ----------
+function diffLines(a, b) {
+  const x = a.split("\n"), y = b.split("\n");
+  let s = 0; while (s < x.length && s < y.length && x[s] === y[s]) s++;
+  let e = 0; while (e < x.length - s && e < y.length - s && x[x.length - 1 - e] === y[y.length - 1 - e]) e++;
+  const xm = x.slice(s, x.length - e), ym = y.slice(s, y.length - e), out = [];
+  for (let i = Math.max(0, s - 3); i < s; i++) out.push([" ", x[i]]);
+  if (xm.length * ym.length <= 4000000) {
+    const n = xm.length, m = ym.length, L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = xm[i] === ym[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    let i = 0, j = 0;
+    while (i < n || j < m) {
+      if (i < n && j < m && xm[i] === ym[j]) { out.push([" ", xm[i]]); i++; j++; }
+      else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) out.push(["+", ym[j++]]);
+      else out.push(["-", xm[i++]]);
+    }
+  } else { xm.forEach((l) => out.push(["-", l])); ym.forEach((l) => out.push(["+", l])); }
+  for (let i = y.length - e; i < Math.min(y.length, y.length - e + 3); i++) out.push([" ", y[i]]);
+  return out;
+}
+function diffView(oldText, newText) {
+  const pre = el("pre", { class: "diff" });
+  for (const [t, line] of diffLines(oldText, newText)) pre.append(el("div", { class: t === "+" ? "add" : t === "-" ? "del" : "" }, t + " " + line));
+  return pre;
+}
+const STATUS = { pending: "menunggu", applying: "sedang diterapkan", applied: "diterapkan", failed: "gagal", rejected: "ditolak", unknown: "tidak pasti" };
+async function loadChanges() {
+  const { proposals } = await api("/api/changes?" + P());
+  const all = $("changes-all").checked;
+  const rows = proposals.filter((p) => all || p.status === "pending" || p.status === "applying");
+  const box = $("changes"); box.textContent = "";
+  if (!rows.length) box.append(el("div", { class: "empty" }, "Tidak ada usulan yang menunggu."));
+  for (const p of rows) {
+    const target = p.kind === "update_script" ? pathText(p.path) : p.kind === "create_instance" ? pathText(p.parent) + "/" + p.name + " (" + p.className + ")" : "dokumen " + (p.docName || "");
+    const card = el("div", { class: "card" },
+      el("div", { class: "row" }, el("b", {}, p.reason || "Perubahan"), el("span", { class: "spacer" }), el("span", { class: "status-" + p.status }, STATUS[p.status] || p.status)),
+      el("div", { class: "muted mono small" }, target + " · " + fmtTime(p.at)));
+    if (p.source !== undefined) card.append(p.expectedSource !== undefined ? diffView(p.expectedSource || "", p.source || "") : diffView("", p.source || ""));
+    if (p.error) card.append(el("div", { class: "status-failed" }, p.error));
+    if (p.status === "pending") card.append(el("div", { class: "row" },
+      el("button", { class: "primary", onclick: guard(async () => { await api("/api/changes/decide", { project: S.project, id: p.id, decision: "apply" }); toast("Diterapkan ke Studio…"); setTimeout(loadChanges, 800); }) }, "Terapkan"),
+      el("button", { class: "danger", onclick: guard(async () => { await api("/api/changes/decide", { project: S.project, id: p.id, decision: "reject" }); loadChanges(); }) }, "Tolak")));
+    box.append(card);
+  }
+  const { history } = await api("/api/history?" + P());
+  const h = $("history"); h.textContent = "";
+  for (const e of history.slice(0, 80)) h.append(el("div", { class: "muted" }, fmtTime(e.at) + " · " + (e.kind || "") + (e.status ? " (" + (STATUS[e.status] || e.status) + ")" : "") + " · " + (e.summary || "")));
+}
+$("changes-all").addEventListener("change", guard(loadChanges));
+
+// ---------- Dokumen ----------
+async function loadDocs() {
+  const { docs } = await api("/api/docs?" + P());
+  const list = $("doc-list"); list.textContent = "";
+  if (!S.doc || !docs.some((d) => d.name === S.doc)) S.doc = docs[0] && docs[0].name;
+  for (const d of docs) list.append(el("div", { class: "item" + (d.name === S.doc ? " active" : ""), onclick: () => { S.doc = d.name; loadDocs(); } },
+    el("div", {}, (d.pinned ? "📌 " : "") + d.name + (d.main ? " (utama)" : "")), el("div", { class: "meta" }, fmtTime(d.modified))));
+  if (S.doc) {
+    const r = await api("/api/doc?" + P({ name: S.doc }));
+    $("doc-name").textContent = S.doc; $("doc-text").value = r.content;
+    const d = docs.find((x) => x.name === S.doc);
+    $("doc-pin").textContent = d && d.pinned ? "Lepas sematan" : "Sematkan";
+    $("doc-delete").disabled = !!(d && d.main);
+  }
+}
+$("doc-save").addEventListener("click", guard(async () => { await api("/api/doc/save", { project: S.project, name: S.doc, content: $("doc-text").value }); toast("Dokumen disimpan."); }));
+$("doc-new").addEventListener("click", guard(async () => {
+  let name = $("doc-new-name").value.trim(); if (!name) return; if (!name.endsWith(".md")) name += ".md";
+  await api("/api/doc/save", { project: S.project, name, content: "# " + name.replace(/\.md$/, "") + "\n" }); S.doc = name; $("doc-new-name").value = ""; loadDocs();
+}));
+$("doc-delete").addEventListener("click", guard(async () => { if (!confirm("Hapus " + S.doc + "? Salinannya disimpan di folder backups.")) return; await api("/api/doc/delete", { project: S.project, name: S.doc }); S.doc = null; loadDocs(); }));
+$("doc-pin").addEventListener("click", guard(async () => { await api("/api/doc/pin", { project: S.project, name: S.doc, pinned: $("doc-pin").textContent === "Sematkan" }); loadDocs(); }));
+
+// ---------- Explorer ----------
+const studio = (name, args) => api("/api/studio/command", { project: S.project, name, args: args || {} });
+async function loadExplorer() {
+  const tree = $("ex-tree"); tree.textContent = "";
+  if (!S.status.connected) { tree.append(el("div", { class: "empty" }, "Buka place di Roblox Studio dengan plugin penghubung terpasang.")); return; }
+  S.exLoaded = true;
+  const r = await studio("explorer_children", { path: [] });
+  for (const c of r.children) tree.append(treeNode(c));
+}
+function treeNode(c) {
+  const wrap = el("div"); const kids = el("div", { class: "kids hidden" });
+  let loaded = false;
+  const node = el("div", { class: "node" }, el("span", { class: "tw" }, c.childCount ? "▸" : ""), c.name, el("span", { class: "cls" }, c.className));
+  node.addEventListener("click", guard(async () => {
+    document.querySelectorAll(".node.active").forEach((n) => n.classList.remove("active")); node.classList.add("active");
+    S.exPath = c.path; $("ex-path").textContent = c.path.join("/");
+    if (c.isScript) { const s = await studio("read_script", { path: c.path }); $("ex-view").textContent = s.source !== undefined ? s.source : JSON.stringify(s, null, 2); }
+    else $("ex-view").textContent = c.className + " · " + c.childCount + " anak";
+    if (!c.childCount) return;
+    if (!loaded) { loaded = true; const r = await studio("explorer_children", { path: c.path }); for (const k of r.children) kids.append(treeNode(k)); if (r.truncated) kids.append(el("div", { class: "muted small" }, "(lebih dari 500, sisanya tidak ditampilkan)")); }
+    kids.classList.toggle("hidden"); node.firstChild.textContent = kids.classList.contains("hidden") ? "▸" : "▾";
+  }));
+  wrap.append(node, kids); return wrap;
+}
+$("ex-refresh").addEventListener("click", guard(() => { S.exLoaded = false; return loadExplorer(); }));
+$("ex-select").addEventListener("click", guard(async () => { if (S.exPath) await studio("select_path", { path: S.exPath }); }));
+$("ex-open").addEventListener("click", guard(async () => { if (S.exPath) await studio("open_script", { path: S.exPath, line: 1 }); }));
+$("ex-selection").addEventListener("click", guard(async () => { const r = await studio("get_selection"); $("ex-path").textContent = "Seleksi Studio"; $("ex-view").textContent = JSON.stringify(r, null, 2); }));
+const exSearch = guard(async () => { const q = $("ex-search").value.trim(); if (!q) return; const r = await studio("search_scripts", { query: q }); $("ex-path").textContent = "Hasil cari: " + q; $("ex-view").textContent = JSON.stringify(r, null, 2); });
+$("ex-search-go").addEventListener("click", exSearch);
+$("ex-search").addEventListener("keydown", (e) => { if (e.key === "Enter") exSearch(); });
+
+// ---------- Output ----------
+async function loadLogs() {
+  const { entries } = await api("/api/logs?" + P({ after: S.logsAfter }));
+  const box = $("logs");
+  for (const e of entries) {
+    S.logsAfter = Math.max(S.logsAfter, e.seq || 0);
+    const type = String(e.type || e.messageType || "").toLowerCase();
+    const cls = type.includes("error") ? "log-error" : type.includes("warn") ? "log-warn" : type.includes("info") ? "log-info" : "";
+    box.append(el("span", { class: cls }, (e.source ? "[" + e.source + "] " : "") + (e.message || e.text || "") + "\n"));
+  }
+  while (box.childNodes.length > 3000) box.firstChild.remove();
+  if ($("logs-follow").checked) box.scrollTop = box.scrollHeight;
+}
+$("logs-clear").addEventListener("click", guard(async () => { await api("/api/logs/clear", { project: S.project }); $("logs").textContent = ""; }));
+
+// ---------- Skill ----------
+async function loadSkills() {
+  const { skills } = await api("/api/skills?" + P());
+  const list = $("skill-list"); list.textContent = "";
+  for (const s of skills) {
+    const toggle = el("input", { type: "checkbox" }); toggle.checked = !!s.enabled;
+    toggle.addEventListener("click", (e) => e.stopPropagation());
+    toggle.addEventListener("change", guard(async () => { await api("/api/skill/toggle", { project: S.project, id: s.id, enabled: toggle.checked }); }));
+    const item = el("div", { class: "item", onclick: guard(async () => { const r = await api("/api/skill?" + P({ id: s.id })); $("skill-view").textContent = r.content; $("skill-form").classList.add("hidden"); }) },
+      el("div", { class: "row" }, toggle, el("b", {}, s.name || s.id), el("span", { class: "spacer" }), el("span", { class: "meta" }, s.bundled ? "bawaan" : "lokal")),
+      el("div", { class: "meta" }, s.description || ""));
+    if (!s.bundled) item.append(el("div", { class: "row" },
+      el("button", { class: "small", onclick: guard(async (e) => { e.stopPropagation(); const src = await api("/api/skill/source?" + P({ id: s.id })); S.skillEditing = s.id; $("sk-name").value = src.name || s.name || ""; $("sk-desc").value = src.description || ""; $("sk-body").value = src.instructions || ""; $("skill-form").classList.remove("hidden"); }) }, "Ubah"),
+      el("button", { class: "small danger", onclick: guard(async (e) => { e.stopPropagation(); if (!confirm("Hapus skill " + (s.name || s.id) + "?")) return; await api("/api/skill/remove", { project: S.project, id: s.id }); loadSkills(); }) }, "Hapus")));
+    list.append(item);
+  }
+}
+$("skill-new").addEventListener("click", () => { S.skillEditing = null; $("sk-name").value = ""; $("sk-desc").value = ""; $("sk-body").value = ""; $("skill-form").classList.remove("hidden"); });
+$("sk-cancel").addEventListener("click", () => $("skill-form").classList.add("hidden"));
+$("sk-save").addEventListener("click", guard(async () => {
+  const body = { project: S.project, name: $("sk-name").value, description: $("sk-desc").value, instructions: $("sk-body").value };
+  if (S.skillEditing) body.id = S.skillEditing;
+  await api("/api/skill/save", body); $("skill-form").classList.add("hidden"); toast("Skill disimpan."); loadSkills();
+}));
+$("skill-all-on").addEventListener("click", guard(async () => { await api("/api/skill/toggle", { project: S.project, all: true, enabled: true }); loadSkills(); }));
+$("skill-all-off").addEventListener("click", guard(async () => { await api("/api/skill/toggle", { project: S.project, all: true, enabled: false }); loadSkills(); }));
+
+// ---------- Pengaturan ----------
+async function loadSettings() {
+  const s = await api("/api/settings");
+  $("set-plugin").textContent = s.pluginsDir ? (s.pluginInstalled ? "Terpasang di " : "Belum terpasang. Folder plugin: ") + s.pluginsDir : "Folder plugin Roblox Studio tidak ditemukan di PC ini.";
+  for (const n of ["claude", "codex", "gemini", "devin"]) $("cli-" + n).value = (s.cliPaths && s.cliPaths[n]) || "";
+  $("set-about").textContent = `Versi: ${s.version}\nPort: ${s.port}\nFolder data: ${s.dataRoot}\nAplikasi: ${s.exe}`;
+}
+$("set-install").addEventListener("click", guard(async () => { const r = await api("/api/plugin/install", {}); $("set-install-status").textContent = r.message; loadSettings(); }));
+$("set-save").addEventListener("click", guard(async () => {
+  const cliPaths = {}; for (const n of ["claude", "codex", "gemini", "devin"]) cliPaths[n] = $("cli-" + n).value;
+  await api("/api/settings", { cliPaths }); $("set-status").textContent = "Disimpan. Berlaku untuk terminal baru.";
+}));
+
+// ---------- mulai ----------
+(async () => {
+  try { await loadState(); await refreshTab(); } catch (e) { toast(e.message, true); }
+  syncLoop();
+})();

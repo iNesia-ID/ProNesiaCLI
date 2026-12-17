@@ -1,0 +1,39 @@
+//! ProNesia CLI 2: ProNesiaCLI sebagai aplikasi terpisah di luar Roblox Studio, ditulis dengan Rust.
+pub mod ai;
+pub mod app;
+pub mod changes;
+pub mod install;
+pub mod mcp;
+pub mod providers;
+pub mod server;
+pub mod skills;
+pub mod store;
+pub mod studio;
+pub mod terminal;
+pub mod tools;
+pub mod util;
+pub mod window;
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+/// Mulai server di port yang diberikan (0 = port acak, untuk tes). Mengembalikan port yang dipakai.
+pub async fn serve(app: Arc<app::App>, port: u16) -> anyhow::Result<(u16, tokio::task::JoinHandle<()>)> {
+    let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port))).await?;
+    let port = listener.local_addr()?.port();
+    app.port.store(port, std::sync::atomic::Ordering::Relaxed);
+    let router = server::router(app.clone());
+    // Studio memakai "localhost", yang di Windows bisa menjadi ::1. Dengarkan keduanya seperti v1.
+    if let Ok(v6) = tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0, 0, 0, 0, 1], port))).await {
+        let router6 = router.clone();
+        tokio::spawn(async move {
+            let _ = axum::serve(v6, router6).await;
+        });
+    }
+    let handle = tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    Ok((port, handle))
+}

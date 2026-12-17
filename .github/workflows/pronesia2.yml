@@ -1,0 +1,33 @@
+name: ProNesia CLI 2
+
+on:
+  pull_request:
+    paths: ["pronesia2/**", "dist/ProNesiaCLI.rbxmx", "skills/**", ".github/workflows/pronesia2.yml"]
+  push:
+    branches: [main]
+    paths: ["pronesia2/**", "dist/ProNesiaCLI.rbxmx", "skills/**", ".github/workflows/pronesia2.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: pronesia2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Plugin penghubung terbaru
+        run: python connector/build.py --check
+      - name: Format
+        run: cargo fmt --check
+      - name: Tes
+        run: cargo test
+      - name: Build rilis
+        run: cargo build --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pronesia2-windows
+          path: pronesia2/target/release/pronesia2.exe

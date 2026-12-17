@@ -1,0 +1,1444 @@
+<roblox version="4"><Item class="Script" referent="PNC2_Main"><Properties><string name="Name">ProNesiaConnector</string><ProtectedString name="Source">-- ProNesia Connector: plugin penghubung tanpa panel untuk ProNesia CLI 2 (aplikasi di luar Roblox Studio).
+-- Plugin ini hanya menjalankan perintah Studio dari aplikasi (baca/ubah script, bangun, animasi) dan mengirim Output.
+-- Jangan pernah memasukkan Script ini ke experience yang dipublikasikan.
+assert(plugin, "Install ProNesia Connector as a local Studio plugin")
+-- Saat Play, Studio menjalankan salinan plugin di DataModel server dan client: salinan itu hanya meneruskan Output.
+if not game:GetService("RunService"):IsEdit() then
+	require(script.LogForwarder).start(plugin)
+	return
+end
+
+local LogService = game:GetService("LogService")
+local Bridge = require(script.Bridge)
+local StudioTools = require(script.StudioTools)
+local Extras = require(script.Extras)
+
+local bridge = Bridge.new(plugin)
+StudioTools.bridge = bridge
+local alive = true
+local status = ""
+
+local toolbar = plugin:CreateToolbar("ProNesia CLI 2")
+local button = toolbar:CreateButton("ProNesiaConnector", "Sambungan ke ProNesia CLI 2. Klik untuk menyambung ulang.", "", "ProNesia 2")
+button.ClickableWhenViewportHidden = true
+
+local function setStatus(text)
+	if status == text then return end
+	status = text
+	print("[ProNesia CLI 2] " .. text)
+end
+
+local function dispatch(name, args)
+	local extra = Extras[name]
+	if extra then return extra(args or {}, StudioTools) end
+	return StudioTools.dispatch(name, args)
+end
+
+button.Click:Connect(function()
+	bridge.connected = false
+	status = ""
+end)
+
+-- Output mode edit dikirim ke tab Logs aplikasi.
+local buffer = {}
+local logConnection = LogService.MessageOut:Connect(function(message, messageType)
+	table.insert(buffer, { at = os.time(), type = messageType.Name, source = "edit", message = string.sub(message, 1, 8000) })
+	if #buffer &gt; 2000 then table.remove(buffer, 1) end
+end)
+task.spawn(function()
+	while alive do
+		if bridge.connected and #buffer &gt; 0 then
+			local batch = {}
+			for index = 1, math.min(#buffer, 400) do batch[index] = buffer[index] end
+			local ok = pcall(function() bridge:request("/logs/push", { entries = batch }) end)
+			if ok then
+				for _ = 1, #batch do table.remove(buffer, 1) end
+			end
+		end
+		task.wait(0.5)
+	end
+end)
+
+-- Sambung, lalu long-poll /sync. Gagal = coba lagi dengan jeda, tanpa mengganggu Studio.
+task.spawn(function()
+	local failures = 0
+	while alive do
+		if bridge.token == "" then
+			setStatus("Token belum ada. Pasang ulang plugin dari ProNesia CLI 2 (Settings &gt; Pasang plugin).")
+			task.wait(10)
+			continue
+		end
+		if not bridge.connected then
+			local ok, err = pcall(function() bridge:connect(bridge.token, bridge.project) end)
+			if ok then
+				failures = 0
+				button:SetActive(true)
+				setStatus("Tersambung ke ProNesia CLI 2 (place " .. bridge.project .. ").")
+			else
+				failures += 1
+				button:SetActive(false)
+				if bridge.unauthorized then
+					setStatus("Token tidak cocok. Pasang ulang plugin dari ProNesia CLI 2.")
+				else
+					setStatus("Menunggu ProNesia CLI 2 dibuka… (" .. tostring(err) .. ")")
+				end
+				task.wait(math.min(15, 2 + failures))
+				continue
+			end
+		end
+		local ok, result = pcall(function() return bridge:sync({ wait = 8000 }) end)
+		if ok then
+			bridge:handleCommands(result.commands, dispatch)
+		else
+			if not string.find(tostring(result), "slowing down", 1, true) then
+				bridge.connected = false
+				button:SetActive(false)
+			end
+			task.wait(2)
+		end
+	end
+end)
+
+plugin.Unloading:Connect(function()
+	alive = false
+	logConnection:Disconnect()
+	bridge:disconnect()
+end)
+</ProtectedString></Properties><Item class="ModuleScript" referent="PNC2_Animation"><Properties><string name="Name">Animation</string><ProtectedString name="Source">-- Keyframe animation core shared by the Animate tab and the AI tools: rig joints, pose evaluation with easing, and
+-- KeyframeSequence save/load in ServerStorage.RBX_ANIMSAVES (the same place Studio's Animation Editor uses).
+-- Poses are Motor6D transforms keyed by the joint's Part1 name, like Roblox's Pose objects.
+local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
+local ServerStorage = game:GetService("ServerStorage")
+
+local Ease = require(script.Parent.AnimationEase)
+local Animation = {}
+
+Animation.STYLES = { "Linear", "Constant", "Sine", "Quad", "Cubic", "Quart", "Quint", "Sextic", "Expo", "Circ", "Back", "Elastic", "Bounce" }
+Animation.DIRECTIONS = { "In", "Out", "InOut", "OutIn" }
+Animation.PRIORITIES = { "Idle", "Movement", "Action", "Action2", "Action3", "Action4", "Core" }
+local REST_ATTRIBUTE = "ProNesiaRestC0"
+
+-- A rig's joints can be Motor6Ds (classic R15/R6), AnimationConstraints (avatar joint upgrade rigs) or Bones (skinned
+-- meshes). Every joint is described the same way: Part1 frame = Part0 frame * c0 * pose * c1:Inverse().
+local REST_CFRAME = "ProNesiaRestCFrame"
+
+local function link(item, rig)
+	if item:IsA("Motor6D") then
+		if item.Part0 and item.Part1 and item.Part0:IsDescendantOf(rig) and item.Part1:IsDescendantOf(rig) then
+			return { kind = "motor", inst = item, part0 = item.Part0, part1 = item.Part1 }
+		end
+	elseif item:IsA("AnimationConstraint") then
+		local a0, a1 = item.Attachment0, item.Attachment1
+		local p0, p1 = a0 and a0.Parent, a1 and a1.Parent
+		if p0 and p1 and p0:IsA("BasePart") and p1:IsA("BasePart") and p0:IsDescendantOf(rig) and p1:IsDescendantOf(rig) then
+			return { kind = "constraint", inst = item, part0 = p0, part1 = p1, a0 = a0, a1 = a1 }
+		end
+	elseif item:IsA("Bone") then
+		local parent = item.Parent
+		if parent and (parent:IsA("Bone") or parent:IsA("BasePart")) then return { kind = "bone", inst = item, part0 = parent, part1 = item } end
+	end
+	return nil
+end
+
+local function rootOf(rig, links)
+	local hrp = rig:FindFirstChild("HumanoidRootPart")
+	if hrp and hrp:IsA("BasePart") then return hrp end
+	if rig.PrimaryPart then return rig.PrimaryPart end
+	local driven = {}
+	for _, l in ipairs(links) do driven[l.part1] = true end
+	for _, l in ipairs(links) do if not driven[l.part0] then return l.part0 end end
+	return nil
+end
+
+-- Joints in hierarchy order: { name, kind, inst, part0, part1, parent (name or nil), depth, c0, c1, restRot }.
+-- restRot is the joint frame's rotation relative to the root at rest (for character-space rotations).
+function Animation.joints(rig)
+	assert(typeof(rig) == "Instance" and rig:IsA("Model"), "Pick a rig (a Model with joints)")
+	local links = {}
+	for _, item in ipairs(rig:GetDescendants()) do
+		local l = link(item, rig)
+		if l then table.insert(links, l) end
+	end
+	assert(#links &gt; 0, rig.Name .. " has no animatable joints (Motor6D, AnimationConstraint or Bone). Use an R15/R6 character or a rig from the Rig Builder.")
+	local root = rootOf(rig, links)
+	assert(root, "Could not find the root part of " .. rig.Name)
+	local byParent = {}
+	for _, l in ipairs(links) do byParent[l.part0] = byParent[l.part0] or {}; table.insert(byParent[l.part0], l) end
+	local list, seen = {}, {}
+	local function visit(node, parentName, depth, frame)
+		local children = byParent[node] or {}
+		table.sort(children, function(a, b) return a.part1.Name &lt; b.part1.Name end)
+		for _, l in ipairs(children) do
+			if not seen[l.part1] then
+				seen[l.part1] = true
+				local c0, c1
+				if l.kind == "motor" then
+					c0, c1 = Animation.restC0(l.inst), l.inst.C1
+				elseif l.kind == "constraint" then
+					local saved = l.part1:GetAttribute(REST_CFRAME)
+					local part1CF = if typeof(saved) == "CFrame" then saved else l.part1.CFrame
+					local part0CF = l.part0:GetAttribute(REST_CFRAME)
+					part0CF = if typeof(part0CF) == "CFrame" then part0CF else l.part0.CFrame
+					c1 = l.a1.CFrame
+					-- Rest offset between the attachments (the constraint's rest Transform) folded into c0.
+					c0 = l.a0.CFrame * ((part0CF * l.a0.CFrame):Inverse() * part1CF * c1)
+				else
+					c0, c1 = l.inst.CFrame, CFrame.identity
+				end
+				local jointFrame = frame * c0
+				local entry = { name = l.part1.Name, kind = l.kind, inst = l.inst, motor = if l.kind == "motor" then l.inst else nil, part0 = l.part0, part1 = l.part1,
+					parent = parentName, depth = depth, c0 = c0, c1 = c1, restC0 = c0, restRot = jointFrame.Rotation }
+				table.insert(list, entry)
+				visit(l.part1, l.part1.Name, depth + 1, jointFrame * c1:Inverse())
+			end
+		end
+	end
+	visit(root, nil, 0, CFrame.identity)
+	-- Bones under parts that are not joints themselves (skinned meshes): start from those parts too.
+	for _, l in ipairs(links) do
+		if l.kind == "bone" and not seen[l.part1] and l.part0:IsA("BasePart") then
+			visit(l.part0, l.part0.Name, 0, root.CFrame:ToObjectSpace(l.part0.CFrame))
+		end
+	end
+	return list, root
+end
+
+function Animation.restC0(motor)
+	local saved = motor:GetAttribute(REST_ATTRIBUTE)
+	return if typeof(saved) == "CFrame" then saved else motor.C0
+end
+-- A part (or bone) the user can click to pose a joint.
+function Animation.handlePart(joint)
+	if joint.part1:IsA("BasePart") then return joint.part1 end
+	local cursor = joint.part1
+	while cursor and not cursor:IsA("BasePart") do cursor = cursor.Parent end
+	return cursor
+end
+
+-- Shows a pose in edit mode, joints in hierarchy order. Motor6D: C0 = rest * pose (rest kept in an attribute);
+-- AnimationConstraint: places Part1 from its (already placed) Part0; Bone: its Transform.
+function Animation.applyPose(joints, poses, disabled)
+	for _, joint in ipairs(joints) do
+		local inst = joint.inst
+		if inst.Parent and not (disabled and disabled[joint.name]) then
+			local pose = poses[joint.name] or CFrame.identity
+			if joint.kind == "motor" then
+				if inst:GetAttribute(REST_ATTRIBUTE) == nil then inst:SetAttribute(REST_ATTRIBUTE, inst.C0) end
+				inst.C0 = joint.c0 * pose
+			elseif joint.kind == "constraint" then
+				for _, part in ipairs({ joint.part0, joint.part1 }) do
+					if part:GetAttribute(REST_CFRAME) == nil then part:SetAttribute(REST_CFRAME, part.CFrame) end
+				end
+				joint.part1.CFrame = joint.part0.CFrame * joint.c0 * pose * joint.c1:Inverse()
+			else
+				if inst:GetAttribute("ProNesiaRestTransform")==nil then inst:SetAttribute("ProNesiaRestTransform",inst.Transform) end
+				inst.Transform = pose
+			end
+		end
+	end
+end
+function Animation.restore(root)
+	for _, item in ipairs((root or workspace):GetDescendants()) do
+		if item:IsA("Motor6D") then
+			local saved = item:GetAttribute(REST_ATTRIBUTE)
+			if typeof(saved) == "CFrame" then item.C0 = saved; item:SetAttribute(REST_ATTRIBUTE, nil) end
+		elseif item:IsA("BasePart") then
+			local saved = item:GetAttribute(REST_CFRAME)
+			if typeof(saved) == "CFrame" then item.CFrame = saved; item:SetAttribute(REST_CFRAME, nil) end
+		elseif item:IsA("Bone") then
+			local saved=item:GetAttribute("ProNesiaRestTransform")
+			if typeof(saved)=="CFrame" then item.Transform=saved;item:SetAttribute("ProNesiaRestTransform",nil) end
+		end
+	end
+end
+
+-- Interpolation: the easing of the key at the start of a segment shapes the way to the next key.
+local alphaOf = Ease.value
+Animation.alphaOf = alphaOf
+function Animation.evaluate(track, t)
+	if not track or #track == 0 then return CFrame.identity end
+	if t &lt; track[1].t then
+  return CFrame.identity:Lerp(track[1].cf, if track[1].t &gt; 0 then math.clamp(t / track[1].t, 0, 1) else 1)
+ end
+ if t == track[1].t then return track[1].cf end
+	for index = 1, #track - 1 do
+		local a, b = track[index], track[index + 1]
+		if t &lt; b.t then
+			if a.style == "Constant" then return a.cf end
+			local span = b.t - a.t
+			return a.cf:Lerp(b.cf, alphaOf(a.style, a.dir, if span &gt; 0 then (t - a.t) / span else 1, a.params))
+		end
+	end
+	return track[#track].cf
+end
+function Animation.poseAt(anim, t)
+	local poses = {}
+	for name, track in pairs(anim.tracks) do if not (anim.disabled and anim.disabled[name]) then poses[name] = Animation.evaluate(track, t) end end
+	return poses
+end
+
+-- Adds or replaces the key of one joint at time t (keys stay sorted).
+function Animation.setKey(anim, name, t, cf, style, dir, params)
+	if style == "CubicV2" then style = "Cubic" end
+	if style and not table.find(Animation.STYLES, style) then style = "Cubic" end
+	if dir and not table.find(Animation.DIRECTIONS, dir) then dir = "InOut" end
+	local track = anim.tracks[name]
+	if not track then track = {}; anim.tracks[name] = track end
+	for _, key in ipairs(track) do
+		if math.abs(key.t - t) &lt; 1e-4 then key.cf = cf; key.style = style or key.style; key.dir = dir or key.dir; if params then key.params = Ease.parameters(params) end; return key end
+	end
+	local key = { t = t, cf = cf, style = style or "Cubic", dir = dir or "InOut", params = if params then Ease.parameters(params) else nil }
+	table.insert(track, key)
+	table.sort(track, function(a, b) return a.t &lt; b.t end)
+	return key
+end
+function Animation.removeKey(anim, name, key)
+	local track = anim.tracks[name]
+	if not track then return end
+	local at = table.find(track, key)
+	if at then table.remove(track, at) end
+	if #track == 0 then anim.tracks[name] = nil end
+end
+function Animation.keyTimes(anim)
+	local times, seen = {}, {}
+	for _, track in pairs(anim.tracks) do
+		for _, key in ipairs(track) do
+			local k = math.round(key.t * 10000)
+			if not seen[k] then seen[k] = true; table.insert(times, key.t) end
+		end
+	end
+	table.sort(times)
+	return times
+end
+
+function Animation.new(name)
+	return { name = name or "Animation", length = 2, fps = 30, loop = true, priority = "Action", tracks = {}, markers = {}, annotations = {}, disabled = {} }
+end
+
+-- Save folder: ServerStorage.RBX_ANIMSAVES.&lt;rig name&gt;
+function Animation.folder(rig, create)
+	local saves = ServerStorage:FindFirstChild("RBX_ANIMSAVES")
+	if not saves and create then saves = Instance.new("Folder"); saves.Name = "RBX_ANIMSAVES"; saves.Parent = ServerStorage end
+	if not saves then return nil end
+	local folder
+ for _,candidate in ipairs(saves:GetChildren()) do
+  if candidate:IsA("ObjectValue") and candidate.Value==rig then folder=candidate;break end
+ end
+ if not folder then
+  local candidate=saves:FindFirstChild(rig.Name)
+  if candidate and candidate:IsA("Folder") then folder=candidate end
+ end
+ if not folder and create then
+  local name=rig.Name;local index=2
+  while saves:FindFirstChild(name) do name=rig.Name.." ("..index..")";index+=1 end
+  folder=Instance.new("ObjectValue");folder.Name=name;folder.Value=rig;folder.Parent=saves
+ end
+	return folder
+end
+-- Saved animations of a rig (RBX_ANIMSAVES and the older rig.AnimSaves).
+function Animation.saved(rig)
+	local out = {}
+	for _, holder in pairs({ current = Animation.folder(rig, false), legacy = rig:FindFirstChild("AnimSaves") }) do
+		if holder then for _, item in ipairs(holder:GetChildren()) do if item:IsA("KeyframeSequence") then table.insert(out, item) end end end
+	end
+	table.sort(out, function(a, b) return a.Name &lt; b.Name end)
+	return out
+end
+
+-- Change detector for editable metadata: external native-pose edits take precedence.
+function Animation.nativeDigest(sequence)
+ local records={}
+ for _,frame in ipairs(sequence:GetKeyframes()) do
+  for _,pose in ipairs(frame:GetDescendants()) do
+   if pose:IsA("Pose") and pose.Weight&gt;0 then
+    local path={pose.Name};local parent=pose.Parent
+    while parent and parent~=frame do table.insert(path,1,parent.Name);parent=parent.Parent end
+    local values={};for _,v in ipairs({pose.CFrame:GetComponents()}) do table.insert(values,string.format("%.6f",v)) end
+    table.insert(records,string.format("%.6f",frame.Time).."|"..table.concat(path,"/").."|"..table.concat(values,",").."|"..pose.EasingStyle.Name.."|"..pose.EasingDirection.Name.."|"..tostring(pose.Weight))
+   end
+  end
+ end
+ table.sort(records);local hash=17
+ for index,record in ipairs(records) do
+  for i=1,#record do hash=(hash*131+string.byte(record,i))%2147483647 end
+  if index%1000==0 then task.wait() end
+ end
+ return tostring(hash)
+end
+function Animation.copy(value)
+ if type(value)~="table" then return value end
+ local result={};for k,v in pairs(value)do result[k]=Animation.copy(v)end;return result
+end
+-- anim -&gt; KeyframeSequence with the Pose hierarchy Roblox expects (unkeyed parents get Weight 0).
+function Animation.toSequence(anim, joints, root)
+ anim=Animation.copy(anim)
+	local sequence = Instance.new("KeyframeSequence")
+	sequence.Name = anim.name
+	sequence.Loop = anim.loop
+	sequence.Priority = Enum.AnimationPriority[anim.priority] or Enum.AnimationPriority.Action
+	sequence:SetAttribute("ProNesiaFps", anim.fps)
+ sequence:SetAttribute("ProNesiaAnnotations",HttpService:JSONEncode(anim.annotations or {}))
+	sequence:SetAttribute("ProNesiaDisabledTracks", HttpService:JSONEncode(anim.disabled or {}))
+	local byName = {}
+	for _, joint in ipairs(joints) do byName[joint.name] = joint end
+	local times = Animation.keyTimes(anim)
+ local native = { Linear = true, Constant = true }
+ local editable, bakedTimes = {}, {}
+ local seen = {}
+ local function addTime(t)
+  local id = math.round(t * 1000000)
+  if not seen[id] then table.insert(bakedTimes, t); seen[id] = true end
+ end
+ for _, t in ipairs(times) do addTime(t) end
+ for _, marker in ipairs(anim.markers or {}) do addTime(marker.time) end
+ for _,annotation in ipairs(anim.annotations or {})do addTime(annotation.time);addTime(math.min(anim.length,annotation.time+annotation.length))end
+ for name, track in pairs(anim.tracks) do
+  local keys = {}
+  for index, key in ipairs(track) do
+   table.insert(keys, { t = key.t, cf = { key.cf:GetComponents() }, style = key.style, dir = key.dir, params = key.params, group = key.group })
+   local following = track[index + 1]
+   if following and (not native[key.style]) then
+    for frame = math.floor(key.t * anim.fps) + 1, math.ceil(following.t * anim.fps) - 1 do addTime(frame / anim.fps);if frame%1000==0 then task.wait() end end
+   end
+  end
+  if #track &gt; 0 and track[1].t &gt; 0 then addTime(0) end
+  editable[name] = keys
+ end
+ sequence:SetAttribute("ProNesiaEditableTracks", HttpService:JSONEncode(editable))
+ times = bakedTimes
+ table.sort(times)
+ local last = 0
+	for frameIndex, t in ipairs(times) do
+		if frameIndex%1000==0 then task.wait() end
+		local keyframe = Instance.new("Keyframe")
+		keyframe.Time = t
+  for _,annotation in ipairs(anim.annotations or {})do if math.abs(annotation.time-t)&lt;1e-5 and annotation.label~=""then keyframe.Name=annotation.label end end
+		local rootPose = Instance.new("Pose"); rootPose.Name = root.Name; rootPose.Weight = 0; rootPose.Parent = keyframe
+		local poses = {}
+		local function poseFor(name)
+			if poses[name] then return poses[name] end
+			local joint = byName[name]
+			local parent = if joint and joint.parent and joint.parent ~= root.Name then poseFor(joint.parent) else rootPose
+			local pose = Instance.new("Pose"); pose.Name = name; pose.Weight = 0; pose.Parent = parent
+			poses[name] = pose
+			return pose
+		end
+  for name, track in pairs(anim.tracks) do
+   if byName[name] and #track &gt; 0 and not (anim.disabled and anim.disabled[name]) then
+    local source = track[1]
+    for _, key in ipairs(track) do if key.t &lt;= t + 1e-6 then source = key else break end end
+    local pose = poseFor(name)
+    pose.CFrame = Animation.evaluate(track, t); pose.Weight = 1
+    pose.EasingStyle = if source.style == "Constant" and t &gt;= source.t then Enum.PoseEasingStyle.Constant else Enum.PoseEasingStyle.Linear
+    pose.EasingDirection = Enum.PoseEasingDirection.InOut
+    for _, original in ipairs(track) do
+     if math.abs(original.t-t)&lt;1e-5 then
+      local folder=Instance.new("Folder");folder.Name="Ease"
+      local kind=Instance.new("StringValue");kind.Name="Type";kind.Value=original.style;kind.Parent=folder
+      local parameters=Instance.new("Folder");parameters.Name="Params";parameters.Parent=folder
+      local direction=Instance.new("StringValue");direction.Name="Direction";direction.Value=original.dir;direction.Parent=parameters
+      for param,value in pairs(original.params or {}) do local v=Instance.new("NumberValue");v.Name=param;v.Value=value;v.Parent=parameters end
+      folder.Parent=pose
+      break
+     end
+    end
+   end
+  end
+  for _, marker in ipairs(anim.markers or {}) do
+   if math.abs(marker.time - t) &lt; 1e-4 then
+    local event = Instance.new("KeyframeMarker")
+    event.Name = marker.name; event.Value = marker.value or ""; event.Parent = keyframe
+   end
+  end
+		keyframe.Parent = sequence
+		last = t
+	end
+	-- The sequence lasts until its last keyframe: an end marker keeps the chosen length.
+	if anim.length &gt; last + 1e-3 then
+		local finish = Instance.new("Keyframe"); finish.Time = anim.length; finish.Name = "End"
+		local rootPose = Instance.new("Pose"); rootPose.Name = root.Name; rootPose.Weight = 0; rootPose.Parent = finish
+		finish.Parent = sequence
+	end
+	sequence:SetAttribute("ProNesiaNativeDigest",Animation.nativeDigest(sequence))
+	return sequence
+end
+function Animation.fromSequence(sequence)
+	local anim = Animation.new(sequence.Name)
+	anim.loop = sequence.Loop
+	anim.priority = sequence.Priority.Name
+	local fps=tonumber(sequence:GetAttribute("ProNesiaFps")) or 30
+	anim.fps=if fps==fps and math.abs(fps)&lt;math.huge then math.clamp(math.round(fps),1,240) else 30
+	local ok,disabled=pcall(function() return HttpService:JSONDecode(sequence:GetAttribute("ProNesiaDisabledTracks") or "{}") end)
+	if ok and type(disabled)=="table" then for name,value in pairs(disabled) do if type(name)=="string" and value==true then anim.disabled[name]=true end end end
+	local length = 0
+	for _, keyframe in ipairs(sequence:GetKeyframes()) do
+		length = math.max(length, keyframe.Time)
+  for _, marker in ipairs(keyframe:GetMarkers()) do
+   table.insert(anim.markers, { time = keyframe.Time, name = marker.Name, value = marker.Value })
+  end
+		for _, pose in ipairs(keyframe:GetDescendants()) do
+			if pose:IsA("Pose") and pose.Weight &gt; 0 then
+				local style,dir,params=pose.EasingStyle.Name,pose.EasingDirection.Name,nil
+    local ease=pose:FindFirstChild("Ease")
+    if ease and ease:FindFirstChild("Type") and ease.Type:IsA("StringValue") then
+     style=ease.Type.Value;params={}
+     local options=ease:FindFirstChild("Params")
+     if options then for _,v in ipairs(options:GetChildren()) do
+      if v:IsA("StringValue") and v.Name=="Direction" then dir=v.Value elseif v:IsA("NumberValue") then params[v.Name]=v.Value end
+     end end
+    end
+    Animation.setKey(anim, pose.Name, keyframe.Time, pose.CFrame, style, dir, params)
+			end
+		end
+	end
+	anim.length = math.max(length, 0.1)
+ local annotationData=sequence:GetAttribute("ProNesiaAnnotations")
+ if type(annotationData)=="string"then
+  local ok,list=pcall(function()
+   local values=HttpService:JSONDecode(annotationData);assert(type(values)=="table")
+   for _,annotation in ipairs(values)do
+    assert(type(annotation.time)=="number"and annotation.time==annotation.time and annotation.time&gt;=0 and annotation.time&lt;=anim.length)
+    assert(type(annotation.length)=="number"and annotation.length==annotation.length and annotation.length&gt;=0 and annotation.time+annotation.length&lt;=anim.length+1e-4)
+    assert(type(annotation.label)=="string")
+   end
+   return values
+  end)
+  if ok then anim.annotations=list end
+ else
+  for _,frame in ipairs(sequence:GetKeyframes())do
+   if frame.Name~="Keyframe"and frame.Name~="End"and frame.Name~=""then table.insert(anim.annotations,{time=frame.Time,length=0,label=frame.Name})end
+  end
+ end
+ local metadata = sequence:GetAttribute("ProNesiaEditableTracks")
+ if type(metadata) == "string" and (not sequence:GetAttribute("ProNesiaNativeDigest") or sequence:GetAttribute("ProNesiaNativeDigest")==Animation.nativeDigest(sequence)) then
+  local ok, tracks = pcall(function()
+   local restored = Animation.new(anim.name)
+   for name, keys in pairs(HttpService:JSONDecode(metadata)) do
+    for _, key in ipairs(keys) do
+     assert(type(key.t) == "number" and key.t &gt;= 0 and key.t &lt;= anim.length)
+     assert(table.find(Animation.STYLES, key.style) and table.find(Animation.DIRECTIONS, key.dir))
+     assert(type(key.cf) == "table" and #key.cf == 12)
+     local restoredKey = Animation.setKey(restored, name, key.t, CFrame.new(table.unpack(key.cf)), key.style, key.dir, key.params)
+     restoredKey.group = if type(key.group)=="string" then key.group else nil
+    end
+   end
+   return restored.tracks
+  end)
+  if ok then anim.tracks = tracks end
+ end
+ return anim
+end
+function Animation.save(rig, anim, joints, root, augment)
+	local folder = Animation.folder(rig, true)
+	local old = folder:FindFirstChild(anim.name)
+	assert(not old or old:IsA("KeyframeSequence"),"An unrelated object uses this animation name")
+	local sequence = Animation.toSequence(anim, joints, root)
+	if augment then local ok,err=pcall(augment,sequence);if not ok then sequence:Destroy();error(err,0) end end
+	if old and old:IsA("KeyframeSequence") then old:Destroy() end
+	sequence.Parent = folder
+	return sequence
+end
+
+-- Character-space rotation (degrees around the rig's own X right, Y up, Z back axes, at the joint) -&gt; joint transform.
+-- Lets the same numbers mean the same motion on R15, R6 and custom rigs whose joint frames are rotated differently.
+function Animation.fromCharacterSpace(joint, rotation, position)
+	local r = rotation or { 0, 0, 0 }
+	local p = position or { 0, 0, 0 }
+	local around = CFrame.Angles(math.rad(r[1] or 0), math.rad(r[2] or 0), math.rad(r[3] or 0))
+	local rest = joint.restRot
+	local turn = rest:Inverse() * around * rest
+	local offset = rest:VectorToObjectSpace(Vector3.new(p[1] or 0, p[2] or 0, p[3] or 0))
+	return CFrame.new(offset) * turn
+end
+
+-- AI spec -&gt; anim. spec = { name, length, fps, loop, priority, keyframes = { { time, easing = "Cubic", direction = "InOut",
+-- poses = { [joint] = { rotation = {x, y, z}, position = {x, y, z} } } } } }
+function Animation.fromSpec(spec, joints)
+	local anim = Animation.new(tostring(spec.name or "Animation"))
+	local fps=tonumber(spec.fps) or 30
+ assert(fps==fps and math.abs(fps)&lt;math.huge,"fps must be finite")
+ anim.fps = math.clamp(math.round(fps),1,240)
+ local length=tonumber(spec.length) or 2
+ assert(length==length and math.abs(length)&lt;math.huge,"length must be finite")
+ anim.length=math.clamp(length,.1,216000/anim.fps)
+	anim.loop = spec.loop ~= false
+	anim.priority = if table.find(Animation.PRIORITIES, spec.priority) then spec.priority else "Action"
+	local byName, unknown = {}, {}
+	for _, joint in ipairs(joints) do byName[string.lower(joint.name)] = joint end
+	assert(type(spec.keyframes) == "table" and #spec.keyframes &gt; 0, "keyframes required")
+	for _, frame in ipairs(spec.keyframes) do
+		local t = math.clamp(tonumber(frame.time) or 0, 0, anim.length)
+		t = math.min(anim.length, math.round(t * anim.fps) / anim.fps)
+		local style = if table.find(Animation.STYLES, frame.easing) then frame.easing else "Cubic"
+		local dir = if table.find(Animation.DIRECTIONS, frame.direction) then frame.direction else "InOut"
+		for name, pose in pairs(frame.poses or {}) do
+			local joint = byName[string.lower(tostring(name))]
+			if joint then
+				Animation.setKey(anim, joint.name, t, Animation.fromCharacterSpace(joint, pose.rotation, pose.position), if table.find(Animation.STYLES, pose.easing) then pose.easing else style, if table.find(Animation.DIRECTIONS, pose.direction) then pose.direction else dir, pose.params or frame.params)
+			else
+				unknown[tostring(name)] = true
+			end
+		end
+	end
+ for _, marker in ipairs(spec.markers or {}) do
+  assert(type(marker.name) == "string" and marker.name ~= "", "marker.name required")
+  local t = math.clamp(tonumber(marker.time) or 0, 0, anim.length)
+  table.insert(anim.markers, { time = math.min(anim.length, math.round(t * anim.fps) / anim.fps), name = marker.name, value = tostring(marker.value or "") })
+ end
+	local missing = {}
+	for name in pairs(unknown) do table.insert(missing, name) end
+	return anim, missing
+end
+
+return Animation
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="PNC2_AnimationEase"><Properties><string name="Name">AnimationEase</string><ProtectedString name="Source">-- Scalar easing with Nesia-compatible direction and parameter semantics.
+local Ease = {}
+local function finite(n, default)
+ n=tonumber(n);return if n and n==n and math.abs(n)&lt;math.huge then n else default
+end
+function Ease.parameters(p)
+ p=p or {}
+ return {Overshoot=math.clamp(finite(p.Overshoot or p.overshoot,1.70158),-100,100),Amplitude=math.clamp(finite(p.Amplitude or p.amplitude,1),0,100),Period=math.clamp(finite(p.Period or p.period,.3),0,100)}
+end
+local function bounce(x)
+ if x&lt;1/2.75 then return 7.5625*x*x end
+ if x&lt;2/2.75 then x-=1.5/2.75;return 7.5625*x*x+.75 end
+ if x&lt;2.5/2.75 then x-=2.25/2.75;return 7.5625*x*x+.9375 end
+ x-=2.625/2.75;return 7.5625*x*x+.984375
+end
+local powers={Quad=2,Cubic=3,Quart=4,Quint=5,Sextic=6}
+local function elastic(u, amplitude, period, scale)
+ local c=scale or 1
+ local p=if period==0 then .3 else period
+ local phase, gain
+ if amplitude&lt;c then
+  phase=p/4;gain=amplitude/c
+  if math.abs(u)&lt;math.abs(phase) then gain=1+(gain-1)*math.abs(u)/math.abs(phase) end
+  amplitude=c
+ else phase=p/(2*math.pi)*math.asin(c/amplitude);gain=1 end
+ return gain*amplitude*2^(10*u)*math.sin((u-phase)*2*math.pi/p)
+end
+local calculate
+calculate=function(style,dir,t,p,scale)
+ local c=scale or 1
+ if style=="Linear" then return c*t end
+ if style=="Constant" then return if t==1 then c else 0 end
+ if dir=="OutIn" then
+  return if t&lt;.5 then calculate(style,"Out",t*2,p,c/2) else c/2+calculate(style,"In",t*2-1,p,c/2)
+ end
+ local power=powers[style]
+ if power then
+  if dir=="In" then return c*t^power end
+  if dir=="Out" then return c*(1-(1-t)^power) end
+  return if t&lt;.5 then c*(2*t)^power/2 else c*(1-(2-2*t)^power/2)
+ end
+ if style=="Sine" then
+  if dir=="In" then return c*(1-math.cos(t*math.pi/2)) end
+  if dir=="Out" then return c*math.sin(t*math.pi/2) end
+  return c*(1-math.cos(t*math.pi))/2
+ end
+ if style=="Expo" then
+  if dir=="In" then return if t==0 then 0 else c*(2^(10*(t-1))-.001) end
+  if dir=="Out" then return if t==1 then c else c*1.001*(1-2^(-10*t)) end
+  if t==0 or t==1 then return c*t end
+  return if t&lt;.5 then c*(2^(10*(2*t-1))/2-.0005) else c*1.0005*(2-2^(-10*(2*t-1)))/2
+ end
+ if style=="Circ" then
+  if dir=="In" then return c*(1-math.sqrt(math.max(0,1-t*t))) end
+  if dir=="Out" then return c*math.sqrt(math.max(0,1-(t-1)^2)) end
+  return if t&lt;.5 then c*(1-math.sqrt(math.max(0,1-(2*t)^2)))/2 else c*(1+math.sqrt(math.max(0,1-(2*t-2)^2)))/2
+ end
+ if style=="Back" then
+  local s=p.Overshoot
+  if dir=="In" then return c*t*t*((s+1)*t-s) end
+  if dir=="Out" then local x=t-1;return c*(1+x*x*((s+1)*x+s)) end
+  s*=1.525;local x=2*t
+  if t&lt;.5 then return c*x*x*((s+1)*x-s)/2 end
+  x-=2;return c*(x*x*((s+1)*x+s)+2)/2
+ end
+ if style=="Bounce" then
+  if dir=="In" then return c*(1-bounce(1-t)) end
+  if dir=="Out" then return c*bounce(t) end
+  return if t&lt;.5 then c*(1-bounce(1-2*t))/2 else c*(1+bounce(2*t-1))/2
+ end
+ if style=="Elastic" then
+  if t==0 or t==1 then return c*t end
+  if dir=="In" then return -elastic(t-1,p.Amplitude,p.Period,c) end
+  if dir=="Out" then return c+elastic(-t,p.Amplitude,p.Period,c) end
+  local x=2*t-1
+  local period=if p.Period==0 then .45 else p.Period
+  return if x&lt;0 then -elastic(x,p.Amplitude,period,c)/2 else c+elastic(-x,p.Amplitude,period,c)/2
+ end
+ return c*t
+end
+function Ease.value(style,direction,t,params)
+ assert(type(t)=="number" and t==t,"Invalid easing time")
+ return calculate(style or "Linear",direction or "InOut",math.clamp(t,0,1),Ease.parameters(params))
+end
+return Ease
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="PNC2_Attach"><Properties><string name="Name">Attach</string><ProtectedString name="Source">-- Reference files for the AI: pick files with Studio's file dialog and upload them to the bridge in base64 chunks
+-- (Studio cannot hand the bridge a file path). Used by the AI tab (attachments) and the Terminal (file path for CLIs).
+local StudioService = game:GetService("StudioService")
+
+local Attach = {}
+
+Attach.EXTENSIONS = { "png", "jpg", "jpeg", "webp", "gif", "pdf", "txt", "md", "markdown", "lua", "luau", "json", "csv", "tsv",
+	"xml", "html", "htm", "css", "js", "ts", "py", "yaml", "yml", "toml", "ini", "cfg", "log", "rbxmx", "glsl", "cs", "cpp", "c", "h" }
+Attach.MAX_BYTES = 20 * 1024 * 1024
+local CHUNK = 400000 -- base64 characters per request (the bridge accepts up to 2.5 MB per request)
+
+local ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local CODES = {}
+for i = 1, 64 do CODES[i - 1] = string.byte(ALPHABET, i) end
+
+-- Base64 of a string. Uses EncodingService when this Studio has it, otherwise a buffer-based encoder.
+function Attach.encode64(data)
+	local ok, encoded = pcall(function()
+		local service = game:GetService("EncodingService")
+		return buffer.tostring(service:Base64Encode(buffer.fromstring(data)))
+	end)
+	if ok and type(encoded) == "string" and #encoded == math.ceil(#data / 3) * 4 then return encoded end
+	local length = #data
+	local input = buffer.fromstring(data)
+	local out = buffer.create(math.ceil(length / 3) * 4)
+	local o = 0
+	local full = length - length % 3
+	for i = 0, full - 1, 3 do
+		local n = buffer.readu8(input, i) * 65536 + buffer.readu8(input, i + 1) * 256 + buffer.readu8(input, i + 2)
+		buffer.writeu8(out, o, CODES[n // 262144])
+		buffer.writeu8(out, o + 1, CODES[(n // 4096) % 64])
+		buffer.writeu8(out, o + 2, CODES[(n // 64) % 64])
+		buffer.writeu8(out, o + 3, CODES[n % 64])
+		o += 4
+	end
+	local rest = length - full
+	if rest &gt; 0 then
+		local a = buffer.readu8(input, full)
+		local b = if rest == 2 then buffer.readu8(input, full + 1) else 0
+		local n = a * 65536 + b * 256
+		buffer.writeu8(out, o, CODES[n // 262144])
+		buffer.writeu8(out, o + 1, CODES[(n // 4096) % 64])
+		buffer.writeu8(out, o + 2, if rest == 2 then CODES[(n // 64) % 64] else 61)
+		buffer.writeu8(out, o + 3, 61)
+	end
+	return buffer.tostring(out)
+end
+
+local VALUES = {}
+for i = 1, 64 do VALUES[string.byte(ALPHABET, i)] = i - 1 end
+-- Buffer from base64 text (EncodingService when available).
+function Attach.decode64(text)
+	local ok, decoded = pcall(function()
+		return game:GetService("EncodingService"):Base64Decode(buffer.fromstring(text))
+	end)
+	if ok and typeof(decoded) == "buffer" then return decoded end
+	local length = #text
+	local padding = if string.sub(text, -2) == "==" then 2 elseif string.sub(text, -1) == "=" then 1 else 0
+	local size = length // 4 * 3 - padding
+	local out = buffer.create(size)
+	local o = 0
+	for i = 1, length, 4 do
+		local a, b, c, d = string.byte(text, i, i + 3)
+		local n = VALUES[a] * 262144 + VALUES[b] * 4096 + (VALUES[c or 61] or 0) * 64 + (VALUES[d or 61] or 0)
+		buffer.writeu8(out, o, n // 65536)
+		if o + 1 &lt; size then buffer.writeu8(out, o + 1, (n // 256) % 256) end
+		if o + 2 &lt; size then buffer.writeu8(out, o + 2, n % 256) end
+		o += 3
+	end
+	return out
+end
+
+-- Opens Studio's file dialog (several files allowed). Returns a list of File objects (empty when cancelled).
+function Attach.pick()
+	local ok, files = pcall(function() return StudioService:PromptImportFilesAsync(Attach.EXTENSIONS) end)
+	if not ok then error("The file picker is not available here (" .. tostring(files) .. ")", 0) end
+	return files or {}
+end
+
+local function uploadId()
+	return string.gsub(game:GetService("HttpService"):GenerateGUID(false), "[^%w]", "")
+end
+
+-- Uploads one File (or { name, data }) and returns the bridge's metadata { id, name, kind, sizeLabel, file }.
+-- onProgress(fraction) is called after every chunk.
+function Attach.upload(app, file, onProgress)
+	local name = if typeof(file) == "Instance" then file.Name else file.name
+	local data = if typeof(file) == "Instance" then file:GetBinaryContents() else file.data
+	assert(#data &gt; 0, name .. " is empty")
+	assert(#data &lt;= Attach.MAX_BYTES, name .. " is larger than 20 MB")
+	local encoded = Attach.encode64(data)
+	local upload = uploadId()
+	local total = math.max(1, math.ceil(#encoded / CHUNK))
+	for index = 0, total - 1 do
+		app:request("/attach/chunk", { upload = upload, index = index, data = string.sub(encoded, index * CHUNK + 1, (index + 1) * CHUNK) })
+		if onProgress then onProgress((index + 1) / total) end
+	end
+	return app:request("/attach/commit", { upload = upload, total = total, name = name })
+end
+
+return Attach
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="PNC2_Bridge"><Properties><string name="Name">Bridge</string><ProtectedString name="Source">-- HTTP client for ProNesia CLI 2 (localhost:38475).
+-- Studio refuses HttpService requests to private IP addresses such as 127.0.0.1 ("Request to private/reserved IP
+-- addresses is not allowed"), so the plugin uses the hostname localhost, like Rojo does.
+-- Roblox allows a plugin about 500 HTTP requests per minute; going over it fails every request with
+-- "Number of requests exceeded limit". All requests pass through a token bucket that stays below that.
+local HttpService = game:GetService("HttpService")
+
+local Bridge = {}
+Bridge.__index = Bridge
+
+local BUCKET_SIZE = 30
+local REFILL_PER_SECOND = 6.5 -- ~390 per minute, leaves headroom for other plugins' requests
+local SESSION_ERRORS = { "Connect this Studio session first", "Studio session disconnected" }
+
+-- Studio's refusals of the address itself, as opposed to a bridge that does not answer.
+function Bridge.isBlockedAddress(message)
+	local lowered = string.lower(tostring(message))
+	return string.find(lowered, "private/reserved", 1, true) ~= nil or string.find(lowered, "trust check failed", 1, true) ~= nil
+end
+
+function Bridge.new(owner)
+	local self = setmetatable({}, Bridge)
+	self.owner = owner
+	self.url = "http://localhost:38475"
+	-- The one-click installer builds this PC's token into the plugin (Config module), so no copy/paste is needed.
+	local config = script.Parent:FindFirstChild("Config")
+	local ok, embedded = pcall(function() return if config then require(config) else nil end)
+	self.embeddedToken = if ok and type(embedded) == "table" and type(embedded.token) == "string" then embedded.token else nil
+	self.token = self.embeddedToken or owner:GetSetting("ProNesiaToken") or ""
+	local keys = owner:GetSetting("ProNesiaProjectKeys") or {}
+	self.placeKey = Bridge.placeIdentity(owner, keys)
+	self.project = keys[self.placeKey] or self.placeKey
+	self.session = HttpService:GenerateGUID(false)
+	self.connected = false
+	self.cache = {}
+	self.cacheOrder = {}
+	self.tokens = BUCKET_SIZE
+	self.refilledAt = os.clock()
+	self.sent = {} -- timestamps of the last minute, for the Settings readout
+	keys[self.placeKey] = self.project
+	owner:SetSetting("ProNesiaProjectKeys", keys)
+	return self
+end
+
+-- One project (memory, docs, chats, terminal folder, CLI history) per map:
+--  * published places use their PlaceId;
+--  * unpublished maps get their own id, stored as an attribute on Workspace so it is saved inside the map file
+--    and comes back when the map is reopened. A brand-new map therefore never shares a session with another one.
+function Bridge.placeIdentity(owner, keys)
+	if game.PlaceId ~= 0 then return "place_" .. tostring(game.PlaceId) end
+	local existing = workspace:GetAttribute("ProNesiaProject")
+	if type(existing) == "string" and string.match(existing, "^local_[%w_%-]+$") and #existing &lt;= 100 then return existing end
+	-- Older versions shared one "local" project between every unpublished map; hand it to the first map that opens.
+	local legacy = keys["local"]
+	local id = if type(legacy) == "string" then legacy else "local_" .. string.sub(string.gsub(HttpService:GenerateGUID(false), "-", ""), 1, 20)
+	keys["local"] = nil
+	if game:GetService("RunService"):IsEdit() then pcall(function() workspace:SetAttribute("ProNesiaProject", id) end) end
+	return id
+end
+
+function Bridge:acquire()
+	while true do
+		local now = os.clock()
+		self.tokens = math.min(BUCKET_SIZE, self.tokens + (now - self.refilledAt) * REFILL_PER_SECOND)
+		self.refilledAt = now
+		if self.tokens &gt;= 1 then self.tokens -= 1; break end
+		task.wait((1 - self.tokens) / REFILL_PER_SECOND)
+	end
+	local now = os.clock()
+	table.insert(self.sent, now)
+	while self.sent[1] and now - self.sent[1] &gt; 60 do table.remove(self.sent, 1) end
+end
+function Bridge:requestsPerMinute() return #self.sent end
+
+function Bridge.isSessionError(message)
+	for _, needle in ipairs(SESSION_ERRORS) do
+		if string.find(tostring(message), needle, 1, true) then return true end
+	end
+	return false
+end
+
+function Bridge:request(endpoint, body)
+	body = body or {}
+	body.project = self.project
+	body.session = self.session
+	self:acquire()
+	local ok, response = pcall(HttpService.RequestAsync, HttpService, {
+		Url = self.url .. endpoint,
+		Method = "POST",
+		Headers = { ["Content-Type"] = "application/json", Authorization = "Bearer " .. self.token },
+		Body = HttpService:JSONEncode(body),
+	})
+	if not ok then
+		local message = tostring(response)
+		if string.find(message, "exceeded limit", 1, true) then
+			-- Another plugin used up Studio's shared budget; slow down instead of failing hard.
+			self.tokens = -BUCKET_SIZE
+			error("Studio HTTP limit reached, slowing down…", 0)
+		end
+		-- Keep Studio's own reason: "bridge is not running" alone hid why the request failed while the bridge was running.
+		local reason = string.sub(string.gsub(message, "^[%w_%.%-]+:%d+: ", ""), 1, 160)
+		if Bridge.isBlockedAddress(message) then
+			-- Studio refused the address itself and sent nothing, so the bridge may well be running: don't say it isn't.
+			error("Studio blocked the connection to the local bridge (" .. self.url .. "), so the bridge itself may be running fine. Reinstall the connector from ProNesia CLI 2 (Settings). (Studio: " .. reason .. ")", 0)
+		end
+		error("ProNesia CLI 2 is not running. Open pronesia2.exe. (Studio: " .. reason .. ")", 0)
+	end
+	local parsed, decoded = pcall(HttpService.JSONDecode, HttpService, response.Body)
+	if not parsed then error("Bridge HTTP " .. tostring(response.StatusCode) .. ": " .. string.sub(tostring(response.Body), 1, 200), 0) end
+	if not response.Success then
+		if response.StatusCode == 401 then self.unauthorized = true end
+		error(decoded.error or "Bridge HTTP " .. tostring(response.StatusCode), 0)
+	end
+	return decoded
+end
+
+function Bridge:connect(token, project)
+	assert(type(project) == "string" and project:match("^[%w_-]+$") and #project &lt;= 100, "Project key: letters, numbers, _ and - only")
+	if self.connected and (token ~= self.token or project ~= self.project) then self:disconnect() end
+	self.token = token
+	self.project = project
+	self.unauthorized = false
+	local result = self:request("/connect", { label = game.Name })
+	self.owner:SetSetting("ProNesiaToken", token)
+	local keys = self.owner:GetSetting("ProNesiaProjectKeys") or {}
+	keys[self.placeKey] = project
+	self.owner:SetSetting("ProNesiaProjectKeys", keys)
+	self.connected = true
+	self.cache = {}
+	self.cacheOrder = {}
+	return result
+end
+
+-- Re-registers the Studio session. Existing terminals survive a lease refresh, not a bridge process restart.
+function Bridge:reconnect()
+	return self:request("/connect", { label = game.Name })
+end
+
+function Bridge:disconnect()
+	if self.connected then pcall(function() self:request("/disconnect") end) end
+	self.connected = false
+end
+
+function Bridge:sync(args)
+	return self:request("/sync", args)
+end
+
+-- Runs Studio commands requested by the CLI's MCP tools. Each runs in its own thread so a slow
+-- script search never blocks terminal updates.
+function Bridge:handleCommands(commands, handler)
+	for _, command in ipairs(commands or {}) do
+		task.spawn(function()
+			local result = self.cache[command.id]
+			if not result then
+				if self.running and self.running[command.id] then return end
+				self.running = self.running or {}
+				self.running[command.id] = true
+				local ok, data = pcall(handler, command.name, command.args)
+				self.running[command.id] = nil
+				result = { id = command.id, ok = ok }
+				if ok then result.data = data else result.error = tostring(data) end
+				self.cache[command.id] = result
+				table.insert(self.cacheOrder, command.id)
+				if #self.cacheOrder &gt; 256 then self.cache[table.remove(self.cacheOrder, 1)] = nil end
+			end
+			pcall(function() self:request("/results", result) end)
+		end)
+	end
+end
+
+return Bridge
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="PNC2_Extras"><Properties><string name="Name">Extras</string><ProtectedString name="Source">-- Perintah tambahan khusus ProNesia CLI 2: tab Explorer di aplikasi (anak instance, pilih, buka script).
+local RunService = game:GetService("RunService")
+
+local Extras = {}
+local roots = { "Workspace", "ReplicatedStorage", "ServerScriptService", "ServerStorage", "StarterGui", "StarterPack", "StarterPlayer", "Lighting", "SoundService", "Teams" }
+local allowedRoots = {}
+for _, name in ipairs(roots) do allowedRoots[name] = true end
+
+local function resolve(segments)
+	assert(type(segments) == "table" and #segments &gt; 0 and #segments &lt;= 30, "Invalid instance path")
+	assert(allowedRoots[segments[1]], "Path must start with a service: " .. table.concat(roots, ", "))
+	local cursor = game:GetService(segments[1])
+	for index = 2, #segments do
+		local found = nil
+		for _, child in ipairs(cursor:GetChildren()) do
+			if child.Name == segments[index] then
+				assert(not found, "Ambiguous path: multiple instances have the same name")
+				found = child
+			end
+		end
+		assert(found, "Instance not found: " .. table.concat(segments, "/"))
+		cursor = found
+	end
+	return cursor
+end
+
+local function row(instance, path)
+	return {
+		name = instance.Name,
+		className = instance.ClassName,
+		childCount = #instance:GetChildren(),
+		isScript = instance:IsA("LuaSourceContainer"),
+		path = path,
+	}
+end
+
+function Extras.explorer_children(args)
+	local rows = {}
+	if type(args.path) ~= "table" or #args.path == 0 then
+		for _, name in ipairs(roots) do
+			table.insert(rows, row(game:GetService(name), { name }))
+		end
+		return { children = rows }
+	end
+	local parent = resolve(args.path)
+	local children = parent:GetChildren()
+	table.sort(children, function(a, b) return string.lower(a.Name) &lt; string.lower(b.Name) end)
+	local truncated = false
+	for index, child in ipairs(children) do
+		if index &gt; 500 then truncated = true; break end
+		local path = table.clone(args.path)
+		table.insert(path, child.Name)
+		table.insert(rows, row(child, path))
+	end
+	return { children = rows, truncated = truncated }
+end
+
+function Extras.select_path(args, tools)
+	tools.selectPath(args.path)
+	return { selected = true }
+end
+
+function Extras.open_script(args, tools)
+	local instance = resolve(args.path)
+	tools.openScriptAt(instance, tonumber(args.line))
+	return { opened = true }
+end
+
+function Extras.studio_info()
+	return { name = game.Name, placeId = game.PlaceId, running = RunService:IsRunning(), version = require(script.Parent.Version) }
+end
+
+return Extras
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="PNC2_LogForwarder"><Properties><string name="Name">LogForwarder</string><ProtectedString name="Source">-- Runs instead of the panel inside Play-mode DataModels (server and client). Studio starts a copy of every plugin
+-- there; opening a second panel would replace the real one, so this copy only forwards Output to the bridge,
+-- where the panel's Logs tab shows it live.
+local LogService = game:GetService("LogService")
+local RunService = game:GetService("RunService")
+local Bridge = require(script.Parent.Bridge)
+
+local Forwarder = {}
+
+function Forwarder.start(plugin)
+	local bridge = Bridge.new(plugin)
+	if bridge.token == "" then return end
+	local source = if RunService:IsServer() then "server" else "client"
+	local buffer = {}
+	local alive = true
+	local function add(message, kind)
+		table.insert(buffer, { at = os.time(), type = kind, source = source, message = string.sub(message, 1, 8000) })
+		if #buffer &gt; 2000 then table.remove(buffer, 1) end
+	end
+	add(string.format("Playtest started (%s)", source), "MessageInfo")
+	local connection = LogService.MessageOut:Connect(function(message, messageType) add(message, messageType.Name) end)
+	plugin.Unloading:Connect(function()
+		alive = false; connection:Disconnect()
+		-- Best effort: report the end of the session.
+		pcall(function() bridge:request("/logs/push", { entries = { { at = os.time(), type = "MessageInfo", source = source, message = "■ Playtest stopped (" .. source .. ")" } } }) end)
+	end)
+	task.spawn(function()
+		local failures = 0
+		while alive do
+			if #buffer &gt; 0 then
+				local batch = {}
+				for index = 1, math.min(#buffer, 400) do batch[index] = buffer[index] end
+				local ok = pcall(function() bridge:request("/logs/push", { entries = batch }) end)
+				if ok then
+					for _ = 1, #batch do table.remove(buffer, 1) end
+					failures = 0
+				else
+					failures += 1
+				end
+			end
+			task.wait(if failures &gt; 0 then math.min(5, failures) else 0.4)
+		end
+	end)
+end
+
+return Forwarder
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="PNC2_StudioTools"><Properties><string name="Name">StudioTools</string><ProtectedString name="Source">-- Dispatcher tool Studio untuk baca/edit script, Luau, gambar, dan animasi.
+-- Validasi argumen serta pencatatan Undo wajib dipertahankan untuk operasi mutasi.
+
+local ScriptEditorService = game:GetService("ScriptEditorService")
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+local Selection = game:GetService("Selection")
+local RunService = game:GetService("RunService")
+
+local StudioTools = {}
+local roots = { "Workspace", "ReplicatedStorage", "ServerScriptService", "ServerStorage", "StarterGui", "StarterPack", "StarterPlayer", "Lighting", "SoundService", "Teams" }
+local allowedRoots = {}
+for _, name in ipairs(roots) do allowedRoots[name] = true end
+local allowedClasses = {}
+for _, name in ipairs({ "Folder", "Model", "Part", "RemoteEvent", "RemoteFunction", "BindableEvent", "BindableFunction", "Script", "LocalScript", "ModuleScript", "ScreenGui", "Frame", "TextLabel", "TextButton" }) do allowedClasses[name] = true end
+
+local function sourceOf(instance)
+	assert(instance:IsA("LuaSourceContainer"), "Instance is not a script")
+	return ScriptEditorService:GetEditorSource(instance)
+end
+
+local function pathOf(instance)
+	local segments = {}
+	local cursor = instance
+	while cursor and cursor ~= game do
+		table.insert(segments, 1, if cursor.Parent == game and allowedRoots[cursor.ClassName] then cursor.ClassName else cursor.Name)
+		cursor = cursor.Parent
+	end
+	return segments
+end
+
+local function resolve(segments)
+	assert(type(segments) == "table" and #segments &gt; 0 and #segments &lt;= 30, "Invalid instance path")
+	assert(allowedRoots[segments[1]], "Path must start with a service: " .. table.concat(roots, ", "))
+	local cursor = game:GetService(segments[1])
+	for index = 2, #segments do
+		local found = nil
+		for _, child in ipairs(cursor:GetChildren()) do
+			if child.Name == segments[index] then
+				assert(not found, "Ambiguous path: multiple instances have the same name")
+				found = child
+			end
+		end
+		assert(found, "Instance not found: " .. table.concat(segments, "/"))
+		cursor = found
+	end
+	return cursor
+end
+
+local function snapshot(instance)
+	return { name = instance.Name, className = instance.ClassName, path = pathOf(instance) }
+end
+
+function StudioTools.project_tree(args)
+	local remaining = 400
+	local truncated = false
+	local function visit(instance, depth)
+		remaining -= 1
+		local result = snapshot(instance)
+		result.childCount = #instance:GetChildren()
+		if depth &gt; 0 then
+			result.children = {}
+			for _, child in ipairs(instance:GetChildren()) do
+				if remaining &lt;= 0 then truncated = true; break end
+				table.insert(result.children, visit(child, depth - 1))
+			end
+		end
+		return result
+	end
+	local trees = {}
+	if args.path and #args.path &gt; 0 then
+		table.insert(trees, visit(resolve(args.path), math.clamp(args.depth or 2, 1, 4)))
+	else
+		for _, name in ipairs(roots) do
+			if remaining &lt;= 0 then truncated = true; break end
+			table.insert(trees, visit(game:GetService(name), math.clamp(args.depth or 2, 1, 4) - 1))
+		end
+	end
+	return { roots = trees, truncated = truncated }
+end
+
+function StudioTools.search_scripts(args)
+	local query = string.lower(tostring(args.query or args.pattern or args.text or ""))
+	assert(#query &gt; 0, 'search_scripts needs {"query": "text to find"}')
+	local results = {}
+	local scanned = 0
+	local truncated = false
+	for _, root in ipairs(roots) do
+		for _, instance in ipairs(game:GetService(root):GetDescendants()) do
+			if instance:IsA("LuaSourceContainer") and not instance:FindFirstAncestor("ProNesiaCLI") then
+				scanned += 1
+				if scanned % 100 == 0 then task.wait() end
+				if scanned &gt; 2000 or #results &gt;= 60 then truncated = true; break end
+				local ok, content = pcall(sourceOf, instance)
+				if ok then
+					local nameMatch = string.find(string.lower(instance.Name), query, 1, true)
+					local position = string.find(string.lower(content), query, 1, true)
+					if nameMatch or position then
+						local row = snapshot(instance)
+						row.line = if position then select(2, string.gsub(string.sub(content, 1, position - 1), "\n", "")) + 1 else 1
+						row.snippet = if position then string.sub(content, math.max(1, position - 50), position + 150) else "Name match"
+						table.insert(results, row)
+					end
+				end
+			end
+		end
+		if truncated then break end
+	end
+	return { matches = results, scanned = scanned, truncated = truncated }
+end
+
+function StudioTools.read_script(args)
+	local instance = resolve(args.path)
+	local content = sourceOf(instance)
+	local lines = string.split(content, "\n")
+	local first = math.max(1, math.floor(args.startLine or 1))
+	local last = math.min(#lines, first + math.clamp(math.floor(args.lineCount or 200), 1, 200) - 1)
+	local selected = {}
+	local size = 0
+	for index = first, last do
+		assert(#lines[index] &lt;= 100000, "A single source line exceeds the v0.1 read limit")
+		if size + #lines[index] &gt; 100000 then last = index - 1; break end
+		table.insert(selected, lines[index])
+		size += #lines[index] + 1
+	end
+	return { path = args.path, source = table.concat(selected, "\n"), startLine = first, endLine = last, totalLines = #lines, complete = first == 1 and last == #lines }
+end
+
+function StudioTools.get_selection()
+	local rows = {}
+	for index, instance in ipairs(Selection:Get()) do
+		if index &gt; 100 then break end
+		table.insert(rows, snapshot(instance))
+	end
+	return { selection = rows }
+end
+
+function StudioTools.apply_change(change)
+	assert(not RunService:IsRunning(), "Stop Play/Test mode before applying changes")
+	local instance
+	local created = false
+	if change.kind == "update_script" then
+		instance = resolve(change.path)
+		assert(sourceOf(instance) == change.expectedSource, "Script changed since AI read it. Reject and ask AI to re-read the latest source.")
+	elseif change.kind == "create_instance" then
+		assert(allowedClasses[change.className], "Unsupported instance class")
+		local parent = resolve(change.parent)
+		assert(not parent:FindFirstChild(change.name), "An instance with that name already exists")
+		instance = Instance.new(change.className)
+		instance.Name = change.name
+		if instance:IsA("BaseScript") then instance.Enabled = false end
+		if instance:IsA("LuaSourceContainer") then instance.Source = change.source or "" end
+		created = true
+	else
+		error("Unsupported change kind")
+	end
+	local recording = ChangeHistoryService:TryBeginRecording("ProNesiaCLI_" .. change.id, "ProNesiaCLI: " .. string.sub(change.reason, 1, 80))
+	if not recording then
+		if created then instance:Destroy() end
+		error("Studio is busy with another edit. Try again after it finishes.")
+	end
+	local ok, err = pcall(function()
+		if created then
+			instance.Parent = resolve(change.parent)
+		else
+			local conflict = false
+			ScriptEditorService:UpdateSourceAsync(instance, function(current)
+				if current ~= change.expectedSource then conflict = true; return nil end
+				return change.source
+			end)
+			assert(not conflict, "Concurrent script edit detected; no source was overwritten")
+		end
+	end)
+	ChangeHistoryService:FinishRecording(recording, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
+	if not ok then
+		if created then instance:Destroy() end
+		error(err, 0)
+	end
+	return { path = pathOf(instance), message = if created and instance:IsA("BaseScript") then "Created script disabled. Review and enable it manually when ready." else "Applied. Use Studio Undo to revert." }
+end
+
+-- Guest code (AI builds, custom plugin commands) runs without this plugin's script tree, Plugin object, settings or
+-- globals: they hold the bridge connection token, which grants shell access on this PC.
+local GUEST_BLOCKED = { script = true, plugin = true, getfenv = true, setfenv = true, debug = true, _G = true }
+local GUEST_DEBUG = table.freeze({ traceback = debug.traceback, profilebegin = debug.profilebegin, profileend = debug.profileend })
+local function guestEnv(overrides)
+	local globals = getfenv(1)
+	local env = overrides
+	env._G = env._G or {}
+	env.debug = GUEST_DEBUG
+	env.loadstring = function(source, chunkName)
+		local fn, err = loadstring(source, chunkName)
+		if fn then setfenv(fn, env) end
+		return fn, err
+	end
+	return setmetatable(env, { __index = function(_, key) if GUEST_BLOCKED[key] then return nil end return globals[key] end, __metatable = "locked" })
+end
+StudioTools.guestEnv = guestEnv
+
+-- Runs AI-written Luau in the edit DataModel (fallback when Roblox Studio's own MCP server is not enabled).
+-- print/warn output is captured and returned; the whole run is one Studio Undo step.
+function StudioTools.validate_custom_plugin(args)
+ assert(type(args.code) == "string" and #args.code &gt; 0 and #args.code &lt;= 700000, "Luau code required")
+ local fn, compileError = loadstring(args.code, "=CustomPlugin")
+ return { valid = fn ~= nil, error = compileError, executed = false }
+end
+
+function StudioTools.execute_luau(args)
+	assert(type(args.code) == "string" and #args.code &gt; 0 and #args.code &lt;= 700000, "Luau code required (up to 700 KB)")
+	assert(not RunService:IsRunning(), "Stop Play/Test mode before building")
+	local fn, compileError = loadstring(args.code, "=AI")
+	assert(fn, "Compile error: " .. tostring(compileError))
+	local output = {}
+	local function capture(prefix)
+		return function(...)
+			local parts = table.create(select("#", ...))
+			for index = 1, select("#", ...) do parts[index] = tostring((select(index, ...))) end
+			table.insert(output, prefix .. table.concat(parts, " "))
+		end
+	end
+	setfenv(fn, guestEnv({ print = capture(""), warn = capture("warning: ") }))
+	-- noUndo: read-only checks (inspect_build) must not add an Undo step.
+	local recording = if args.noUndo == true then nil else ChangeHistoryService:TryBeginRecording("ProNesiaCLI_AI", "ProNesiaCLI AI build")
+	local results = table.pack(pcall(fn))
+	if recording then
+		-- Commit even on error so a partial build can still be undone in one step.
+		ChangeHistoryService:FinishRecording(recording, Enum.FinishRecordingOperation.Commit)
+	end
+	if not results[1] then error("Runtime error: " .. tostring(results[2]) .. (if #output &gt; 0 then "\nOutput:\n" .. table.concat(output, "\n") else ""), 0) end
+	local returned = {}
+	for index = 2, results.n do returned[index - 1] = tostring(results[index]) end
+	return { output = string.sub(table.concat(output, "\n"), 1, 20000), returned = table.concat(returned, ", ") }
+end
+
+-- Uploads an attached image to Roblox as an Image asset for GUIs (no API key: AssetService:CreateAssetAsync as the
+-- signed-in Studio user). The pixels come from the bridge (decoded, at most 1024 px wide).
+function StudioTools.upload_image(args)
+	assert(StudioTools.bridge, "Bridge not ready")
+	assert(type(args.id) == "string", "Image id required")
+	local pixels = StudioTools.bridge:request("/screens/pixels", { id = args.id, width = math.clamp(tonumber(args.width) or 512, 16, 1024) })
+	local Attach = require(script.Parent.Attach)
+	local AssetService = game:GetService("AssetService")
+	local size = Vector2.new(pixels.width, pixels.height)
+	local image = AssetService:CreateEditableImage({ Size = size })
+	image:WritePixelsBuffer(Vector2.zero, size, Attach.decode64(pixels.data))
+	local result, assetId = AssetService:CreateAssetAsync(image, Enum.AssetType.Image, { Name = tostring(args.name or "UI image"), Description = "Uploaded by ProNesiaCLI for a GUI" })
+	image:Destroy()
+	assert(result == Enum.CreateAssetResult.Success and assetId, "Roblox did not accept the upload (" .. tostring(result) .. ")")
+	return { assetId = tostring(assetId) }
+end
+
+-- Animation (AI tools anim_rig / anim_build). path = rig path; omitted = the selected rig.
+local function rigFrom(args)
+	local target
+	if type(args.path) == "table" and #args.path &gt; 0 then target = resolve(args.path)
+	else
+		local picked = Selection:Get()[1]
+		target = picked and (if picked:IsA("Model") then picked else picked:FindFirstAncestorWhichIsA("Model"))
+	end
+	assert(target and target:IsA("Model"), "Give the rig path (e.g. {\"Workspace\",\"Rig\"}) or select the rig in Studio")
+	return target
+end
+local function pathText(instance)
+	return table.concat(pathOf(instance), "/")
+end
+function StudioTools.anim_rig(args)
+	local Animation = require(script.Parent.Animation)
+	local rig = rigFrom(args)
+	local joints, root = Animation.joints(rig)
+	local humanoid = rig:FindFirstChildOfClass("Humanoid")
+	local list = {}
+	for _, joint in ipairs(joints) do
+		table.insert(list, string.format("%s%s (parent %s, part %.1fx%.1fx%.1f)", string.rep("  ", joint.depth), joint.name, joint.parent or root.Name,
+			if joint.part1:IsA("BasePart") then joint.part1.Size.X else 0, if joint.part1:IsA("BasePart") then joint.part1.Size.Y else 0, if joint.part1:IsA("BasePart") then joint.part1.Size.Z else 0))
+	end
+	local saved = {}
+	for _, sequence in ipairs(Animation.saved(rig)) do table.insert(saved, sequence.Name) end
+	return {
+		rig = pathText(rig), root = root.Name, rigType = if humanoid then humanoid.RigType.Name else "Custom", jointKind = if joints[1] then joints[1].kind else nil,
+		joints = table.concat(list, "\n"), saved = saved,
+	}
+end
+function StudioTools.anim_build(args)
+	local Animation = require(script.Parent.Animation)
+	local rig = rigFrom(args)
+	local joints, root = Animation.joints(rig)
+	local anim, missing = Animation.fromSpec(args.animation or {}, joints)
+	local recording = ChangeHistoryService:TryBeginRecording("ProNesiaCLI_Animation", "ProNesiaCLI animation " .. anim.name)
+	local ok, sequence = pcall(Animation.save, rig, anim, joints, root)
+	if recording then ChangeHistoryService:FinishRecording(recording, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel) end
+	if not ok then error(sequence, 0) end
+	if StudioTools.onAnimation then task.spawn(StudioTools.onAnimation, rig, sequence) end
+	local keys = 0
+	for _, track in pairs(anim.tracks) do keys += #track end
+	return { saved = pathText(sequence), keyframes = #Animation.keyTimes(anim), poses = keys, length = anim.length,
+		unknownJoints = if #missing &gt; 0 then missing else nil }
+end
+
+function StudioTools.anim_nesia(args)
+ assert(StudioTools.onNesiaCommand,"Native Nesia editor is not ready")
+ return StudioTools.onNesiaCommand(args)
+end
+
+function StudioTools.selectPath(path)
+	local instance = resolve(path)
+	Selection:Set({ instance })
+	if instance:IsA("LuaSourceContainer") then ScriptEditorService:OpenScriptDocumentAsync(instance) end
+end
+
+-- Finds the edit-time script behind a path from playtest output, e.g. "Players.Ana.PlayerScripts.UIController"
+-- (a copy of StarterPlayerScripts.UIController) or "ServerScriptService.Main".
+local PLAYER_FOLDERS = { PlayerScripts = { "StarterPlayer", "StarterPlayerScripts" }, PlayerGui = { "StarterGui" }, Backpack = { "StarterPack" } }
+function StudioTools.findScript(fullName)
+	local parts = string.split(fullName, ".")
+	local function walk(cursor, from)
+		for index = from, #parts do
+			if not cursor then return nil end
+			cursor = cursor:FindFirstChild(parts[index])
+		end
+		return if cursor and cursor:IsA("LuaSourceContainer") then cursor else nil
+	end
+	if parts[1] == "Players" and PLAYER_FOLDERS[parts[3] or ""] then
+		local map = PLAYER_FOLDERS[parts[3]]
+		local root = game:GetService(map[1])
+		if map[2] then root = root:FindFirstChildOfClass(map[2]) end
+		return walk(root, 4)
+	end
+	local ok, service = pcall(function() return game:GetService(parts[1]) end)
+	local found = if ok and service then walk(service, 2) else nil
+	if found then return found end
+	-- Character scripts run as Workspace.&lt;character&gt;.&lt;script&gt;: they live in StarterCharacterScripts.
+	if parts[1] == "Workspace" and #parts &gt;= 3 then
+		return walk(game:GetService("StarterPlayer"):FindFirstChildOfClass("StarterCharacterScripts"), 3)
+	end
+	return nil
+end
+function StudioTools.openScriptAt(target, line)
+	local instance = if typeof(target) == "Instance" then target else StudioTools.findScript(target)
+	assert(instance, "Script not found in the place (it may have been created while playing)")
+	Selection:Set({ instance })
+	local ok, err = ScriptEditorService:OpenScriptDocumentAsync(instance)
+	if ok == false then error(err or "Could not open the script", 0) end
+	if line then
+		local document = ScriptEditorService:FindScriptDocument(instance)
+		if document then pcall(function() document:ForceSetSelectionAsync(line, 1, line, 1) end) end
+	end
+	return instance
+end
+
+function StudioTools.hosted_plugin(args)
+ local runtime = assert(StudioTools.hostedPlugins, "Update Nesia plugin to enable local packages")
+ if args.operation == "list" then return runtime:list() end
+ if args.operation == "refresh" then return runtime:refresh() end
+ if args.operation == "install" then return runtime:install(args.package, args.expectedVersion) end
+ if args.operation == "export" then return runtime:export(args.id) end
+ if args.operation == "open" then return runtime:open(args.id) end
+ if args.operation == "stop" then runtime:stop(args.id); return {stopped = true} end
+ if args.operation == "toggle" then return runtime:toggle(args.id, args.enabled) end
+ if args.operation == "rollback" then return runtime:rollback(args.id) end
+ if args.operation == "remove" then return runtime:remove(args.id) end
+ error("Unknown hosted plugin operation")
+end
+
+function StudioTools.dispatch(name, args)
+	local handler = StudioTools[name]
+	assert(handler and name ~= "dispatch" and name ~= "selectPath" and name ~= "findScript" and name ~= "openScriptAt", "Unsupported Studio command")
+	return handler(args or {})
+end
+
+return StudioTools
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="PNC2_Version"><Properties><string name="Name">Version</string><ProtectedString name="Source">-- Versi plugin yang dibaca UI.
+-- Nilainya harus sama dengan package.json; checker repositori memvalidasi keduanya.
+
+return "0.5.12"
+</ProtectedString></Properties></Item><!--PRONESIA_CONFIG--></Item></roblox>
