@@ -123,6 +123,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/hooks/test", post(hooks_test))
         .route("/api/settings", get(settings_get).post(settings_save))
         .route("/api/plugin/install", post(plugin_install))
+        .route("/api/plugin/animator", post(animator_install))
+        .route("/api/plugin/animator/remove", post(animator_remove))
         .route("/api/quit", post(api_quit))
         .merge(crate::telegram::ui_routes())
         .route_layer(middleware::from_fn_with_state(app.clone(), ui_guard));
@@ -785,9 +787,18 @@ async fn studio_command(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<
     let project = project_of(&body)?;
     let name = body["name"].as_str().unwrap_or("");
     check(
-        ["explorer_children", "read_script", "get_selection", "select_path", "open_script", "studio_info", "project_tree", "search_scripts"].contains(&name),
+        ["explorer_children", "read_script", "get_selection", "select_path", "open_script", "studio_info", "project_tree", "search_scripts", "anim_nesia"]
+            .contains(&name),
         "Command not allowed from the window",
     )?;
+    if name == "anim_nesia" {
+        // Dari jendela hanya membuka dan membaca editor; aksi editor lewat AI (dengan persetujuan) atau di Studio.
+        let operation = body["args"]["operation"].as_str().unwrap_or("");
+        check(["open", "status"].contains(&operation), "Command not allowed from the window")?;
+        let window = body["args"]["data"]["window"].as_str().unwrap_or("NesiaAnimator");
+        check(["NesiaAnimator", "CharacterInserter", "Welder"].contains(&window), "Unknown animator window")?;
+        return Ok(AxJson(app.hub.command(&project, name, json!({ "operation": operation, "data": { "window": window } })).await?));
+    }
     let mut args = body["args"].clone();
     if args.get("path").is_some() {
         args["path"] = json!(crate::changes::normalize_path(&args["path"]));
@@ -954,6 +965,7 @@ async fn settings_get(State(app): S) -> R<AxJson<Value>> {
     Ok(AxJson(json!({
         "version": crate::VERSION, "dataRoot": app.store.root, "port": app.port(),
         "cliPaths": app.store.config()["cliPaths"], "pluginsDir": plugins, "pluginInstalled": installed,
+        "animatorInstalled": crate::install::animator_installed(None),
         "exe": app.exe,
     })))
 }
@@ -972,6 +984,19 @@ async fn settings_save(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<V
     }
     app.store.save_config(&config)?;
     Ok(AxJson(json!({ "ok": true })))
+}
+
+async fn animator_install() -> R<AxJson<Value>> {
+    let written = crate::install::install_animator(None)?;
+    let message =
+        if written.is_some() { "ProNesia Animator terpasang. Tutup lalu buka lagi place di Roblox Studio." } else { "ProNesia Animator sudah terbaru." };
+    Ok(AxJson(json!({ "path": written, "message": message })))
+}
+
+async fn animator_remove() -> R<AxJson<Value>> {
+    let removed = crate::install::remove_animator(None)?;
+    let message = if removed { "ProNesia Animator dilepas. Berlaku setelah Studio dibuka ulang." } else { "ProNesia Animator memang belum terpasang." };
+    Ok(AxJson(json!({ "removed": removed, "message": message })))
 }
 
 async fn plugin_install(State(app): S) -> R<AxJson<Value>> {

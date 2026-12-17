@@ -67,6 +67,10 @@ fn fake_studio(env: &Env, project: &str, applied: Arc<Mutex<Vec<Value>>>) {
                     "explorer_children" => {
                         json!({ "children": [{ "name": "Workspace", "className": "Workspace", "childCount": 3, "isScript": false, "path": ["Workspace"] }] })
                     }
+                    "anim_nesia" => {
+                        applied.lock().unwrap().push(json!({ "anim_nesia": command["args"].clone() }));
+                        json!({ "loaded": true, "mode": "native-nesia", "windows": { "NesiaAnimator": true } })
+                    }
                     "apply_change" => {
                         applied.lock().unwrap().push(command["args"].clone());
                         json!({ "applied": true })
@@ -107,6 +111,49 @@ async fn window_needs_launch_code_host_and_origin() {
     assert_eq!(health["name"], "ProNesia CLI 2");
     let wrong = env.http.post(format!("{}/connect", env.base)).bearer_auth("00").json(&json!({ "project": "p" })).send().await.unwrap();
     assert_eq!(wrong.status(), 401, "plugin dengan token salah ditolak");
+    let _ = std::fs::remove_dir_all(&env.root);
+}
+
+#[tokio::test]
+async fn animator_editor_from_window_and_tool() {
+    let env = start().await;
+    let project = "place-anim";
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    fake_studio(&env, project, sent.clone());
+    for _ in 0..50 {
+        if env.app.hub.is_connected(project) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    // Jendela: hanya buka atau baca status, dengan nama jendela yang dikenal.
+    let opened = env
+        .post_ok(
+            "/api/studio/command",
+            json!({ "project": project, "name": "anim_nesia", "args": { "operation": "open", "data": { "window": "Welder" }, "extra": 1 } }),
+        )
+        .await;
+    assert_eq!(opened["mode"], "native-nesia");
+    assert_eq!(sent.lock().unwrap()[0]["anim_nesia"], json!({ "operation": "open", "data": { "window": "Welder" } }));
+    for args in [json!({ "operation": "action", "action": "Save" }), json!({ "operation": "open", "data": { "window": "Explorer" } })] {
+        let blocked = env.post("/api/studio/command", json!({ "project": project, "name": "anim_nesia", "args": args })).await;
+        assert_eq!(blocked.status(), 400, "jendela tidak menjalankan aksi editor: {args}");
+    }
+    let settings = env.get("/api/settings").await;
+    assert!(settings["animatorInstalled"].is_boolean());
+
+    // Tool AI: mengubah editor, jadi perlu persetujuan dan diblokir di mode plan; data JSON teks diurai.
+    let def = pronesia2::tools::definitions().into_iter().find(|d| d["name"] == "anim_nesia").expect("anim_nesia");
+    assert!(!pronesia2::agents::read_only(&def));
+    assert!(pronesia2::tools::NEEDS_APPROVAL.contains(&"anim_nesia"));
+    let plan = pronesia2::tools::ToolCtx { app: env.app.clone(), project: project.into(), mode: "plan".into(), chat: None };
+    assert!(plan.execute("anim_nesia", &json!({ "operation": "status" })).await.is_err());
+    let ctx = pronesia2::tools::ToolCtx { app: env.app.clone(), project: project.into(), mode: "review".into(), chat: None };
+    let missing = ctx.execute("anim_nesia", &json!({ "operation": "action" })).await.unwrap_err();
+    assert!(missing.message.contains("Native action required"));
+    assert!(ctx.execute("anim_nesia", &json!({ "operation": "fly" })).await.is_err());
+    ctx.execute("anim_nesia", &json!({ "operation": "action", "action": "AddKeyframe", "data": "{\"frame\":12}" })).await.unwrap();
+    assert_eq!(sent.lock().unwrap()[1]["anim_nesia"], json!({ "operation": "action", "action": "AddKeyframe", "data": { "frame": 12 } }));
     let _ = std::fs::remove_dir_all(&env.root);
 }
 

@@ -46,7 +46,7 @@ menimpa berkas yang sama.
 | --- | --- |
 | `pronesia2` | Buka aplikasi (sama dengan klik dua kali) |
 | `pronesia2 serve` | Server saja, mencetak alamat jendela sekali pakai |
-| `pronesia2 install [--plugins-dir DIR]` | Pasang atau perbarui plugin penghubung |
+| `pronesia2 install [--plugins-dir DIR] [--animator]` | Pasang atau perbarui plugin penghubung (dan editor animasi) |
 | `pronesia2 token` | Tampilkan folder data dan lokasi token |
 | `pronesia2 telegram [status\|token\|on\|off\|pair\|unpair\|notif on\|off]` | Atur bot Telegram dari terminal (token dibaca dari pipa, bukan argumen) |
 | `pronesia2 mcp` | Server MCP stdio, dipakai otomatis oleh CLI di terminal ProNesia |
@@ -60,7 +60,7 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   `claude`, `codex` dan `gemini` otomatis memakai tool ProNesia lewat MCP dengan token khusus terminal itu.
 - **AI**: chat dengan OpenAI, Anthropic, Gemini, OpenRouter, Groq, DeepSeek, Mistral, xAI, 9router, Ollama, LM Studio
   dan provider custom. Mode Tinjau, Langsung dan Rencana, effort, daftar model, tugas AI, kartu persetujuan untuk
-  `run_luau` dan `anim_build` (sekali, untuk chat ini, atau tolak).
+  `run_luau`, `anim_build` dan `anim_nesia` (sekali, untuk chat ini, atau tolak).
 - **Tool Studio untuk AI dan CLI**: struktur place, cari dan baca script, seleksi, usul perubahan script/instance/dokumen,
   status perubahan, jalankan Luau, baca rig dan bangun animasi, Output Studio, checkpoint dan catatan kerja, dokumen,
   skill.
@@ -131,6 +131,12 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   dan JSON publik DevForum; host lain ditolak. Daftar halaman disimpan sehari di `cache/roblox-docs-index.json` (file
   yang sama dengan v1). Bisa dipakai di mode Rencana, oleh sub-agen, dan oleh CLI di terminal. Keluarannya sama persis
   dengan v1 (dites pada file referensi Roblox asli).
+- **Editor animasi Nesia** (Pengaturan > Editor animasi): editor animasi v1 lengkap dengan Masukkan Karakter dan Weld
+  Cepat, dipasang sebagai plugin Studio terpisah `ProNesiaAnimator.rbxmx` (sekitar 11 MB) hanya kalau diminta, supaya
+  plugin penghubung tetap ringan. Mesinnya sama dengan v1 dan baru dimuat saat editor dibuka. Tombolnya ada di toolbar
+  Studio dan di Pengaturan. Animasi dari `anim_build` langsung terbuka di editor, dan AI bisa memakai editor lewat
+  `anim_nesia` (status, buka, aksi editor; perlu persetujuan). Kalau sudah terpasang, ikut diperbarui saat aplikasi
+  dibuka. Dari terminal: `pronesia2 install --animator`. Jangan aktifkan editor animasi di plugin v1 bersamaan.
 - **Bot Telegram** (Pengaturan > Telegram): perintah dari HP lewat bot sendiri (buat di @BotFather). Tidak membuka
   port; aplikasi yang menghubungi Telegram. Hanya satu chat pribadi yang dipasangkan dengan kode 6 angka dari PC
   (berlaku 10 menit, 5 kali salah) yang bisa memberi perintah. Token dan HP yang sudah dipasangkan di v1 ikut terpakai
@@ -143,7 +149,7 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 
 ## Belum ada di versi ini
 
-Animator UI (Nesia), hub MCP dan konektor (Figma dll.), plugin custom/hosted,
+Hub MCP dan konektor (Figma dll.), plugin custom/hosted,
 pasang skill dari GitHub, konfigurasi MCP untuk Devin,
 pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.
 

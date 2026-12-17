@@ -32,9 +32,9 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
 
 /// Tool yang mengubah sesuatu; diblokir di mode plan.
 pub const CHANGING: &[&str] =
-    &["propose_change", "run_luau", "ui_install", "anim_build", "save_skill", "save_checkpoint", "remember_work", "playtest", "draw_flow"];
+    &["propose_change", "run_luau", "ui_install", "anim_build", "anim_nesia", "save_skill", "save_checkpoint", "remember_work", "playtest", "draw_flow"];
 /// Tool yang perlu persetujuan pengguna di tab AI (kecuali sudah diizinkan untuk chat ini).
-pub const NEEDS_APPROVAL: &[&str] = &["run_luau", "ui_install", "anim_build"];
+pub const NEEDS_APPROVAL: &[&str] = &["run_luau", "ui_install", "anim_build", "anim_nesia"];
 
 pub fn definitions() -> Vec<Value> {
     vec![
@@ -75,6 +75,8 @@ pub fn definitions() -> Vec<Value> {
             json!({ "id": s("Example id from the list, e.g. \"shop\"") }), &[]),
         tool("anim_rig", "Describe a rig's joints (Motor6D) for animation. path = rig model; omitted = the selected rig.", json!({ "path": path_schema("Rig path") }), &[]),
         tool("anim_build", "Build and save a KeyframeSequence animation on a rig from keyframes (poses per joint). Needs the user's approval.", json!({ "path": path_schema("Rig path"), "animation": { "type": "object", "description": "{ name, loop, priority, keyframes: [{ time, poses: { JointName: { rotation: [x,y,z], position: [x,y,z], easing } } }] }" } }), &["animation"]),
+        tool("anim_nesia", "Use the full native Nesia workspace (the ProNesia Animator plugin). operation open opens the editor directly without activation. status returns native action names and enabled state. action delegates to the original action with the active Nesia selection/project; inspect status first. Does not bypass disabled actions, focus or save prompts.",
+            json!({ "operation": { "type": "string", "enum": ["open", "status", "action"] }, "action": s("Native action name returned by status"), "data": s("Optional action arguments as JSON text") }), &["operation"]),
         tool("studio_output", "Read the Roblox Studio Output / console (edit and Play mode), newest last: prints, warnings and errors. Use it after a playtest or a change to check for errors.", json!({ "limit": { "type": "integer", "minimum": 1, "maximum": 300 }, "errorsOnly": { "type": "boolean" } }), &[]),
         tool("playtest", "Start or stop a playtest in Roblox Studio (like pressing Play / Stop). action \"test\" starts Play, waits `seconds` (default 6), returns the Output and stops again: use it to verify scripts after a change. Uses Studio's built-in MCP server.", json!({
             "action": { "type": "string", "enum": ["start", "stop", "test"] }, "seconds": { "type": "integer", "minimum": 1, "maximum": 60, "description": "test only: how long to play before reading the Output" },
@@ -503,8 +505,21 @@ impl ToolCtx {
                 check((1..=400).contains(&count), "animation.keyframes: 1-400 keyframes")?;
                 let result = self.studio("anim_build", json!({ "path": studio_path(&args, "path"), "animation": animation })).await?;
                 Ok(
-                    json!({ "result": result, "message": "Saved on the rig. Check it in Studio and fix timing or poses with another anim_build using the same name." }),
+                    json!({ "result": result, "message": "Saved on the rig (and opened in the ProNesia Animator editor when that plugin is installed). Check it in Studio and fix timing or poses with another anim_build using the same name." }),
                 )
+            }
+            "anim_nesia" => {
+                let operation = args["operation"].as_str().unwrap_or("");
+                check(["open", "status", "action"].contains(&operation), "Unknown native Nesia operation")?;
+                let mut data = args["data"].clone();
+                if let Some(raw) = data.as_str() {
+                    data = if raw.trim().is_empty() { Value::Null } else { serde_json::from_str(raw).map_err(|_| ApiError::bad("data must be JSON text"))? };
+                }
+                let action = args["action"].as_str().unwrap_or("");
+                if operation == "action" {
+                    check(!action.is_empty(), "Native action required")?;
+                }
+                self.studio("anim_nesia", json!({ "operation": operation, "action": action, "data": data })).await
             }
             "studio_output" => {
                 let limit = args["limit"].as_u64().unwrap_or(80).clamp(1, 300) as usize;
