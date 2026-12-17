@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 SOURCE = os.path.join(REPO, "dist", "ProNesiaCLI.rbxmx")
 OUT = os.path.join(HERE, "ProNesiaConnector.rbxmx")
-FROM_V1 = ["Bridge", "StudioTools", "Attach", "Animation", "AnimationEase", "LogForwarder", "Version"]
+FROM_V1 = ["Bridge", "StudioTools", "Attach", "Animation", "AnimationEase", "LogForwarder", "Version", "ScriptIndex", "Snapshot", "AnswerUndo"]
 PATCHES = {
     "Bridge": [
         ('self.url = "http://localhost:38471"', 'self.url = "http://localhost:38475"'),

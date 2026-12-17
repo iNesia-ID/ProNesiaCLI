@@ -237,8 +237,13 @@ pub fn send(app: &Arc<App>, project: &str, chat_id: &str, options: SendOptions) 
     run.push(app, json!({ "kind": "status", "text": "Berpikir…" }));
     let id = run.id.clone();
     let app = app.clone();
+    let (mode, label) = (options.mode.clone(), clip(options.text.trim(), 100));
     tokio::spawn(async move {
+        let tracking = begin_answer(&app, &run, &mode).await;
         let outcome = run_loop(&app, &run, options).await;
+        if tracking {
+            finish_answer(&app, &run, &label).await;
+        }
         let status = match outcome {
             Ok(()) if run.cancel.load(Ordering::Relaxed) => {
                 run.push(&app, json!({ "kind": "notice", "text": "Dihentikan." }));
@@ -619,6 +624,79 @@ pub fn sanitize(messages: Vec<Value>) -> Vec<Value> {
     }
     close(&mut out, &mut open);
     out
+}
+
+// ---------- Batalkan jawaban ini (seperti v1) ----------
+
+const UNDO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Sebelum agen bekerja: Studio mencatat isi semua script dan memantau instance baru (mode rencana tidak mengubah
+/// apa-apa, jadi dilewati). Mode langsung juga menyimpan snapshot otomatis, dilewati kalau tidak ada yang berubah.
+async fn begin_answer(app: &Arc<App>, run: &Arc<Run>, mode: &str) -> bool {
+    if mode == "plan" || !app.hub.is_connected(&run.project) {
+        return false;
+    }
+    let args = json!({ "run": run.id, "autoSnapshot": mode == "direct", "label": format!("Before AI task {}", chrono::Local::now().format("%H:%M")) });
+    match app.hub.command_with_timeout(&run.project, "answer_start", args, UNDO_TIMEOUT).await {
+        Ok(result) => {
+            if let Some(error) = result["snapshotError"].as_str() {
+                run.push(app, json!({ "kind": "notice", "text": format!("Snapshot otomatis dilewati: {error}") }));
+            }
+            true
+        }
+        Err(error) if error.message.contains("Unsupported Studio command") => {
+            run.push(app, json!({ "kind": "notice", "text": "Pasang ulang plugin penghubung (Pengaturan) supaya jawaban ini bisa dibatalkan nanti." }));
+            false
+        }
+        Err(_) => false,
+    }
+}
+
+/// Setelah agen selesai (juga kalau dihentikan atau gagal): simpan apa yang diubah jawaban ini dan pasang tombol
+/// "Batalkan jawaban ini" di pesan terakhirnya.
+async fn finish_answer(app: &Arc<App>, run: &Arc<Run>, label: &str) {
+    let args = json!({ "run": run.id, "chat": run.chat, "label": if label.is_empty() { "Jawaban AI" } else { label } });
+    let result = match app.hub.command_with_timeout(&run.project, "answer_finish", args, UNDO_TIMEOUT).await {
+        Ok(result) => result,
+        Err(error) => {
+            run.push(app, json!({ "kind": "notice", "text": format!("Catatan pembatalan untuk jawaban ini tidak bisa disimpan: {}", error.message) }));
+            return;
+        }
+    };
+    let Some(id) = result["id"].as_str() else { return };
+    let summary = result["summary"].as_str().unwrap_or("").to_string();
+    if let Ok(mut chat) = load_chat(app, &run.project, &run.chat) {
+        if let Some(messages) = chat["messages"].as_array_mut() {
+            let index = messages.iter().rposition(|m| m["role"] == "assistant" && m["run"] == run.id.as_str());
+            if let Some(message) = index.map(|i| &mut messages[i]) {
+                message["undo"] = json!(id);
+                message["undoSummary"] = json!(summary);
+                message.as_object_mut().map(|m| m.remove("undone"));
+                let _ = save_chat(app, &run.project, &chat);
+            }
+        }
+    }
+    run.push(app, json!({ "kind": "undo", "id": id, "summary": summary }));
+}
+
+/// Tombol "Batalkan jawaban ini": Studio mengembalikan script yang diubah jawaban itu dan menghapus yang dibuatnya,
+/// sebagai satu langkah Undo Studio. Yang diedit lagi sesudahnya dibiarkan dan disebutkan. `preview` hanya menghitung.
+pub async fn undo_answer(app: &Arc<App>, project: &str, chat_id: &str, id: &str, preview: bool) -> R<Value> {
+    let record = crate::snapshots::answer(&app.store, project, id)?;
+    check(record["undone"] != true, "Jawaban ini sudah dibatalkan sebelumnya")?;
+    let result = app.hub.command_with_timeout(project, "answer_undo", json!({ "id": id, "preview": preview }), UNDO_TIMEOUT).await?;
+    if !preview && result["applied"] == true {
+        crate::snapshots::mark_answer(&app.store, project, id, true)?;
+        let chat_id = record["chatId"].as_str().unwrap_or(chat_id);
+        if let Ok(mut chat) = load_chat(app, project, chat_id) {
+            if let Some(message) = chat["messages"].as_array_mut().and_then(|m| m.iter_mut().find(|m| m["undo"] == id)) {
+                message["undone"] = json!(true);
+                let _ = save_chat(app, project, &chat);
+            }
+        }
+        app.store.journal(project, json!({ "kind": "undo", "summary": format!("Undid an AI answer ({id})") }))?;
+    }
+    Ok(result)
 }
 
 #[cfg(test)]

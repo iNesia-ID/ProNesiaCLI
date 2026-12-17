@@ -81,6 +81,11 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   dengan namanya, dan persetujuan tetap ditanyakan ke kamu. Buat, matikan atau hapus sub-agen sendiri di tab Skill;
   file `agents/*.md` dan `agents.json` dipakai bersama v1.
 - **Aturan global** dari `global-rules.md` ikut dibaca AI.
+- **Snapshot dan batalkan jawaban** (sama seperti v1, filenya dipakai bersama): tab Perubahan menyimpan salinan semua
+  script (tanpa AI) dan memulihkannya sebagai satu langkah Undo Studio. Mode Langsung menyimpan snapshot otomatis
+  sebelum AI bekerja. Setiap jawaban AI yang mengubah place mendapat tombol "Batalkan jawaban ini" yang mengembalikan
+  hanya script dan instance dari jawaban itu; yang diedit lagi sesudahnya dibiarkan dan disebutkan. Lebih baik dari v1:
+  sebelum memulihkan atau membatalkan, jendela menunjukkan dulu script mana yang akan berubah.
 - **Bot Telegram** (Pengaturan > Telegram): perintah dari HP lewat bot sendiri (buat di @BotFather). Tidak membuka
   port; aplikasi yang menghubungi Telegram. Hanya satu chat pribadi yang dipasangkan dengan kode 6 angka dari PC
   (berlaku 10 menit, 5 kali salah) yang bisa memberi perintah. Token dan HP yang sudah dipasangkan di v1 ikut terpakai
@@ -94,7 +99,7 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 ## Belum ada di versi ini
 
 Flow, Animator UI (Nesia), hub MCP dan konektor (Figma dll.), hooks, plugin custom/hosted,
-tool `ui_*` (rbxui), pencarian dokumentasi Roblox, lampiran gambar dari pengguna (`upload_image`), snapshot/undo, ringkas
+tool `ui_*` (rbxui), pencarian dokumentasi Roblox, lampiran gambar dari pengguna (`upload_image`), ringkas
 chat, cabang dan antrean chat, `pronesia ask` dari terminal, pasang skill dari GitHub, konfigurasi MCP untuk Devin,
 pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.
 
