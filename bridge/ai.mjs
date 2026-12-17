@@ -687,7 +687,9 @@ export class AI {
       let level = this.app.permissions.level(run.project, mode, call.name, metaOf(call.name), chat);
       // pronesia ask (no panel, nobody to approve): tools that change the place are refused unless the command
       // allowed them with --allow <tool> or --allow-writes. A place's Deny rule and Plan mode still win.
-      if (run.headless && level !== 'deny' && gated(call.name, metaOf(call.name)))
+      // Bot Telegram (headless.approve): ada orang yang menyetujui lewat tombol di HP, jadi aturannya sama dengan
+      // panel (mode dan izin per tool place); hanya pronesia ask yang menolak tool yang mengubah place.
+      if (run.headless && !run.headless.approve && level !== 'deny' && gated(call.name, metaOf(call.name)))
         level = run.headless.allowWrites || run.headless.allow.has(call.name) ? 'allow' : 'headless';
       if (level === 'headless') {
         this.emit(run, { kind: 'tool', id: call.id, name: call.name, args: call.args, status: 'running', ...tag });

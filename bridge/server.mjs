@@ -33,6 +33,7 @@ import { AI } from './ai.mjs';
 import { Plugins } from './plugins.mjs';
 import { Permissions, gated } from './permissions.mjs';
 import { changeDiff } from './diff.mjs';
+import { TelegramBot } from './telegram.mjs';
 
 // A Studio window counts as connected while it has synced within this window.
 export const LEASE_MS = 45000;
@@ -58,6 +59,7 @@ export class App {
     this.commandTimeout = options.commandTimeout || 30000;
     this.terminals = new Terminals(this, options.terminal || {});
     this.ai = new AI(this, options.ai || {});
+    this.telegram = new TelegramBot(this, options.telegram || {}); // mati sampai dinyalakan (pronesia telegram on)
     this.logs = new Map(); // project -> { seq, entries } from playtest DataModels
     this.revision = 0; this.changes = new EventEmitter(); this.changes.setMaxListeners(100);
   }
@@ -466,6 +468,12 @@ export class App {
     if (url.pathname === '/ai/ask') return this.ask(body);
     if (url.pathname === '/ai/ask/poll') return this.askPoll(body);
     if (url.pathname === '/ai/ask/cancel') { const run = this.askRun(body.runId); if (run.status === 'running') run.abort.abort(); return { cancelled: true }; }
+    // Bot Telegram: diatur hanya dari PC ini (pronesia telegram). Token bot tidak pernah dikirim balik.
+    if (url.pathname === '/telegram') return this.telegram.status();
+    if (url.pathname === '/telegram/token') return this.telegram.setToken(body.token);
+    if (url.pathname === '/telegram/enable') return this.telegram.setEnabled(body.enabled === true);
+    if (url.pathname === '/telegram/pair') return this.telegram.pair();
+    if (url.pathname === '/telegram/unpair') return this.telegram.unpair();
     const { project, session } = body;
     const route = url.pathname;
     if (route === '/connect') return this.connect(project, session, body.label);
@@ -726,9 +734,11 @@ export class App {
     this.server.requestTimeout = 200000;
     await new Promise((resolve, reject) => { this.server.once('error', reject); this.server.listen(port, '127.0.0.1', resolve); });
     this.url = `http://127.0.0.1:${this.server.address().port}`;
+    this.telegram.start();
     return this.url;
   }
   async close() {
+    await this.telegram.stop();
     for (const terminal of this.terminals.items.values()) if (terminal.status !== 'closed') this.terminals.close(terminal);
     for (const r of this.runs.values()) if (r.status === 'running') this.cancel(r.id);
     for (const r of this.ai.runs.values()) if (r.status === 'running') r.abort.abort();

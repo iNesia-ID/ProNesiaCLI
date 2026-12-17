@@ -16,6 +16,8 @@ const help = `ProNesiaCLI ${version}
   pronesia ask "<task>" [--place <name>] [--json] [--allow <tool,...>] [--allow-writes]
                [--mode direct|review|plan] [--provider <id>] [--model <name>]
   pronesia places         list the places connected in Roblox Studio
+  pronesia telegram [status|token|on|off|pair|unpair]
+                          control the AI agent from your phone through your own Telegram bot (off by default)
   pronesia --version     version and build id (the build id changes with every update)
 
 ask uses the built-in AI agent of the AI tab, without the panel. Studio must be open with the place connected.
@@ -38,6 +40,9 @@ if (['help', '--help', '-h'].includes(command)) {
 } else if (command === 'ask' || command === 'places') {
   const { runAsk, runPlaces } = await import('./ask.mjs');
   process.exitCode = await (command === 'ask' ? runAsk(args) : runPlaces(args));
+} else if (command === 'telegram') {
+  const { runTelegram } = await import('./telegram.mjs');
+  process.exitCode = await runTelegram(args);
 } else {
   const scripts = { install: 'Install-ProNesiaCLI.ps1', start: 'Start-Bridge.ps1', stop: 'Stop-Bridge.ps1', uninstall: 'Uninstall-ProNesiaCLI.ps1' };
   if (!Object.hasOwn(scripts, command)) fail(`Unknown command: ${command}\n${help}`);

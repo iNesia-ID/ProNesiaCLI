@@ -1,0 +1,492 @@
+// telegram.mjs
+// Bot Telegram untuk memerintah agen AI ProNesiaCLI dari HP, tanpa membuka port: bridge yang menelepon Telegram
+// (long poll getUpdates), bukan sebaliknya. Mati sampai dinyalakan. Hanya satu chat pribadi yang dipasangkan lewat
+// kode sekali pakai dari PC yang bisa memberi perintah; chat lain diabaikan tanpa balasan.
+// Dari HP tersedia fitur yang sama dengan panel di PC: agen AI (dengan aturan mode dan izin tool yang sama), terminal
+// Studio (PowerShell/cmd beserta CLI AI di dalamnya), tab Perubahan, mode/model/izin tool, dokumen, dan restart bridge.
+// Kunci API provider sengaja tidak bisa diisi lewat Telegram supaya rahasia itu tidak lewat server Telegram.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { atomic, check } from './store.mjs';
+import { changeDiff } from './diff.mjs';
+
+export const TELEGRAM_FILE = 'telegram.json';
+export const PAIR_TTL_MS = 10 * 60000;
+export const PAIR_MAX_TRIES = 5;
+// Pesan yang menunggu selama bridge mati tidak dijalankan saat bridge hidup lagi.
+export const STALE_SECONDS = 120;
+export const MESSAGE_LIMIT = 4000; // Telegram menolak pesan di atas 4096 karakter.
+const POLL_SECONDS = 25;
+const TOKEN_PATTERN = /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/;
+
+export const HELP = [
+  'ProNesiaCLI di HP',
+  '',
+  'Tulis perintah biasa untuk agen AI. Aturan mode dan izin tool sama dengan di PC.',
+  '',
+  'Place',
+  '/places  daftar place yang terhubung',
+  '/place <nama>  pilih place',
+  '',
+  'Agen AI',
+  '/baru  percakapan baru',
+  '/batal  hentikan jawaban',
+  '/mode [direct|review|plan]  lihat atau ganti mode',
+  '/model [provider model]  lihat atau ganti model',
+  '/izin [tool allow|ask|deny|hapus]  izin tool place ini',
+  '/perubahan  perubahan yang menunggu (mode Review)',
+  '',
+  'Terminal',
+  '/terminal [powershell|cmd]  buka terminal; pesan biasa lalu masuk ke terminal',
+  '/layar  lihat layar terminal',
+  '/ai  kembali mengirim pesan ke agen AI',
+  '/tutup  tutup terminal',
+  '',
+  'Lainnya',
+  '/docs  daftar dokumen, /doc <nama> baca dokumen',
+  '/status  ringkasan keadaan',
+  '/restart  mulai ulang bridge',
+].join('\n');
+
+// Tombol tombol keyboard terminal (sama dengan baris tombol di tab Terminal).
+export const TERMINAL_KEYS = { enter: '\r', ctrlc: '\x03', esc: '\x1b', tab: '\t', up: '\x1b[A', down: '\x1b[B', left: '\x1b[D', right: '\x1b[C', y: 'y', n: 'n' };
+const KEYBOARD = { inline_keyboard: [
+  [{ text: 'Enter', callback_data: 'tk:enter' }, { text: 'Ctrl+C', callback_data: 'tk:ctrlc' }, { text: 'Esc', callback_data: 'tk:esc' }, { text: 'Tab', callback_data: 'tk:tab' }],
+  [{ text: '↑', callback_data: 'tk:up' }, { text: '↓', callback_data: 'tk:down' }, { text: '←', callback_data: 'tk:left' }, { text: '→', callback_data: 'tk:right' }],
+  [{ text: 'y', callback_data: 'tk:y' }, { text: 'n', callback_data: 'tk:n' }, { text: 'Muat ulang layar', callback_data: 'tk:screen' }],
+] };
+export const SCREEN_LINES = 45;
+const escapeHtml = value => String(value).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+// Akhir layar terminal: baris kosong di ujung dibuang, lalu baris terakhir sebanyak muat di satu pesan.
+export function screenTail(screenText, lines = SCREEN_LINES, limit = MESSAGE_LIMIT - 100) {
+  const rows = String(screenText || '').split('\n').map(line => line.trimEnd());
+  while (rows.length && !rows.at(-1)) rows.pop();
+  let out = rows.slice(-lines).join('\n');
+  if (out.length > limit) out = out.slice(-limit);
+  return out || '(layar kosong)';
+}
+
+export function validToken(token) { return typeof token === 'string' && TOKEN_PATTERN.test(token.trim()); }
+
+// Potong teks panjang jadi beberapa pesan, sebisa mungkin di batas baris.
+export function splitMessage(value, limit = MESSAGE_LIMIT) {
+  const parts = []; let rest = String(value || '').trim();
+  while (rest.length > limit) {
+    let cut = rest.lastIndexOf('\n', limit);
+    if (cut < limit / 2) cut = limit;
+    parts.push(rest.slice(0, cut)); rest = rest.slice(cut).replace(/^\n/, '');
+  }
+  if (rest) parts.push(rest);
+  return parts;
+}
+
+export class TelegramBot {
+  constructor(app, options = {}) {
+    this.app = app;
+    this.fetch = options.fetch || ((...args) => fetch(...args));
+    this.now = options.now || (() => Date.now());
+    this.retryMs = options.retryMs ?? 5000;
+    this.file = path.join(app.store.root, TELEGRAM_FILE);
+    this.offset = 0; this.loop = null; this.abort = null; this.lastError = null; this.botName = null;
+    this.pairing = null; // { code, expires, tries } hanya di memori
+    this.current = null; // { place, chatId } untuk chat yang dipasangkan
+    this.active = null; // { runId, project, chatId } jawaban yang sedang berjalan
+  }
+
+  config() {
+    try {
+      const data = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      return { enabled: data.enabled === true, token: typeof data.token === 'string' ? data.token : '', chatId: Number.isSafeInteger(data.chatId) ? data.chatId : null,
+        userName: typeof data.userName === 'string' ? data.userName : '' };
+    } catch { return { enabled: false, token: '', chatId: null, userName: '' }; }
+  }
+  save(config) { atomic(this.file, JSON.stringify(config, null, 2)); }
+
+  // Yang ditampilkan ke PC; token bot tidak pernah dikirim balik, hanya apakah sudah diisi.
+  status() {
+    const c = this.config();
+    return { enabled: c.enabled, hasToken: Boolean(c.token), paired: c.chatId !== null, userName: c.userName || null, running: Boolean(this.loop),
+      bot: this.botName, pairing: this.pairing && this.pairing.expires > this.now() ? { expiresAt: new Date(this.pairing.expires).toISOString() } : null,
+      lastError: this.lastError };
+  }
+  setToken(token) {
+    const value = String(token || '').trim();
+    check(validToken(value), 'Token bot tidak valid. Salin token dari pesan BotFather, bentuknya 123456789:ABC...');
+    const c = this.config();
+    // Bot baru: pasangan lama tidak berlaku lagi.
+    this.save({ ...c, token: value, chatId: c.token === value ? c.chatId : null, userName: c.token === value ? c.userName : '' });
+    this.botName = null; this.offset = 0;
+    this.restart(); return this.status();
+  }
+  setEnabled(enabled) {
+    const c = this.config();
+    check(!enabled || c.token, 'Isi token bot dulu: pronesia telegram token');
+    this.save({ ...c, enabled: enabled === true }); this.restart(); return this.status();
+  }
+  // Kode 6 angka, berlaku 10 menit dan 5 kali salah. Kirim "/pair <kode>" ke bot dari HP.
+  pair() {
+    const c = this.config();
+    check(c.token, 'Isi token bot dulu: pronesia telegram token');
+    check(c.enabled, 'Nyalakan bot dulu: pronesia telegram on');
+    this.pairing = { code: String(crypto.randomInt(0, 1000000)).padStart(6, '0'), expires: this.now() + PAIR_TTL_MS, tries: 0 };
+    return { code: this.pairing.code, expiresAt: new Date(this.pairing.expires).toISOString() };
+  }
+  unpair() { const c = this.config(); this.save({ ...c, chatId: null, userName: '' }); this.pairing = null; this.current = null; return this.status(); }
+
+  // start/stop ikut bridge (listen/close); perubahan pengaturan hanya memulai ulang bot bila bridge sedang berjalan.
+  start() { this.wanted = true; this.launch(); }
+  async stop() { this.wanted = false; await this.halt(); }
+  restart() { if (this.wanted) void this.halt().then(() => { if (this.wanted) this.launch(); }); }
+  launch() {
+    const c = this.config();
+    if (!c.enabled || !c.token || this.loop) return;
+    this.abort = new AbortController();
+    const signal = this.abort.signal;
+    this.loop = this.run(signal).catch(() => {}).finally(() => { if (this.abort?.signal === signal) this.loop = null; });
+  }
+  async halt() {
+    const loop = this.loop; this.abort?.abort(); this.loop = null;
+    if (loop) await loop;
+  }
+
+  // Pesan galat tanpa token bot (URL API memuat token).
+  clean(message) { const { token } = this.config(); return token ? String(message).split(token).join('<token>') : String(message); }
+
+  async api(method, body = {}, signal) {
+    const { token } = this.config();
+    const response = await this.fetch(`https://api.telegram.org/bot${token}/${method}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+    const data = await response.json().catch(() => ({}));
+    if (!data.ok) { const error = new Error(data.description || `Telegram menjawab ${response.status}`); error.code = data.error_code || response.status; throw error; }
+    return data.result;
+  }
+  async send(chatId, value, extra = {}) {
+    for (const part of splitMessage(value)) await this.api('sendMessage', { chat_id: chatId, text: part, ...extra });
+  }
+
+  async run(signal) {
+    try { const me = await this.api('getMe', {}, signal); this.botName = me.username ? `@${me.username}` : me.first_name || null; }
+    catch (error) { if (signal.aborted) return; this.lastError = this.clean(error.message); if (error.code === 401 || error.code === 404) return; }
+    while (!signal.aborted) {
+      try {
+        const updates = await this.api('getUpdates', { offset: this.offset, timeout: POLL_SECONDS, allowed_updates: ['message', 'callback_query'] }, signal);
+        this.lastError = null;
+        for (const update of updates) {
+          this.offset = Math.max(this.offset, update.update_id + 1);
+          try { await this.handle(update); } catch (error) { this.lastError = this.clean(error.message); }
+        }
+      } catch (error) {
+        if (signal.aborted) return;
+        this.lastError = this.clean(error.message);
+        // Token salah atau dicabut di BotFather: berhenti sampai token diganti.
+        if (error.code === 401 || error.code === 404) return;
+        await new Promise(resolve => { const timer = setTimeout(resolve, this.retryMs); timer.unref?.(); signal.addEventListener('abort', resolve, { once: true }); });
+      }
+    }
+  }
+
+  async handle(update) {
+    if (update.callback_query) return this.handleCallback(update.callback_query);
+    const message = update.message;
+    if (!message || typeof message.text !== 'string' || message.chat?.type !== 'private') return;
+    if (message.date && this.now() / 1000 - message.date > STALE_SECONDS) return;
+    const c = this.config();
+    const text = message.text.trim();
+    if (c.chatId === null) return this.handlePairing(message, text);
+    // Hanya chat yang dipasangkan; yang lain tidak dibalas sama sekali.
+    if (message.chat.id !== c.chatId || message.from?.id !== c.chatId) return;
+    const [command, ...rest] = text.split(/\s+/); const arg = rest.join(' ').trim();
+    const name = command.toLowerCase().replace(/@\S+$/, '');
+    const chatId = c.chatId;
+    try {
+      if (name === '/start' || name === '/help' || name === '/bantuan') return await this.send(chatId, HELP);
+      if (name === '/pair') return await this.send(chatId, 'Chat ini sudah terpasang dengan bridge di PC.');
+      if (name === '/places') return await this.send(chatId, this.placesText());
+      if (name === '/place') return await this.choosePlace(chatId, arg);
+      if (name === '/baru') { if (this.current) this.current.chatId = null; return await this.send(chatId, 'Percakapan baru dimulai. Perintah berikutnya tidak membawa riwayat sebelumnya.'); }
+      if (name === '/batal' || name === '/stop') return await this.cancel(chatId);
+      if (name === '/status') return await this.send(chatId, this.statusText());
+      if (name === '/mode') return await this.modeCommand(chatId, arg);
+      if (name === '/model') return await this.modelCommand(chatId, rest);
+      if (name === '/izin') return await this.permissionCommand(chatId, rest);
+      if (name === '/perubahan') return await this.changesCommand(chatId);
+      if (name === '/terminal') return await this.openTerminal(chatId, arg || 'powershell');
+      if (name === '/layar') return await this.sendScreen(chatId);
+      if (name === '/ai') { if (this.current) this.current.input = 'ai'; return await this.send(chatId, 'Pesan biasa sekarang dikirim ke agen AI. Kembali ke terminal dengan /terminal.'); }
+      if (name === '/tutup') return await this.closeTerminal(chatId);
+      if (name === '/docs') return await this.docsCommand(chatId);
+      if (name === '/doc') return await this.docCommand(chatId, arg);
+      if (name === '/restart') return await this.restartBridge(chatId);
+      // Di mode terminal, perintah garis miring yang bukan milik bot (misalnya /compact milik CLI) diteruskan ke terminal.
+      if (this.current?.input === 'terminal') return await this.terminalSubmit(chatId, text);
+      if (name.startsWith('/')) return await this.send(chatId, `Perintah tidak dikenal.\n\n${HELP}`);
+      return await this.ask(chatId, text);
+    } catch (error) { return this.send(chatId, error.message); }
+  }
+
+  async handlePairing(message, text) {
+    const match = /^\/pair(?:@\S+)?\s+(\d{6})$/i.exec(text);
+    const pairing = this.pairing;
+    if (!pairing || pairing.expires <= this.now()) {
+      if (/^\/(start|pair)/i.test(text)) await this.send(message.chat.id, 'Bot ini belum dipasangkan. Di PC jalankan: pronesia telegram pair, lalu kirim /pair <kode> ke sini.');
+      return;
+    }
+    if (!match) { if (/^\/(start|pair)/i.test(text)) await this.send(message.chat.id, 'Kirim /pair diikuti 6 angka kode dari PC.'); return; }
+    const ok = match[1].length === pairing.code.length && crypto.timingSafeEqual(Buffer.from(match[1]), Buffer.from(pairing.code));
+    if (!ok) {
+      pairing.tries++;
+      if (pairing.tries >= PAIR_MAX_TRIES) { this.pairing = null; await this.send(message.chat.id, 'Kode salah terlalu sering. Buat kode baru di PC.'); }
+      else await this.send(message.chat.id, 'Kode salah.');
+      return;
+    }
+    this.pairing = null;
+    const c = this.config();
+    this.save({ ...c, chatId: message.chat.id, userName: message.from?.username ? `@${message.from.username}` : message.from?.first_name || '' });
+    await this.send(message.chat.id, `Terpasang. Mulai sekarang bot hanya menerima perintah dari chat ini.\n\n${HELP}`);
+  }
+
+  placesText() {
+    const places = this.app.places();
+    if (!places.length) return 'Belum ada place terhubung. Buka place di Roblox Studio dengan plugin ProNesiaCLI tersambung.';
+    const chosen = this.current?.place;
+    return ['Place terhubung:', ...places.map(p => `${p.project === chosen ? '• ' : '  '}${p.name}`), '', 'Pilih dengan /place <nama>.'].join('\n');
+  }
+  async choosePlace(chatId, wanted) {
+    if (!wanted) return this.send(chatId, 'Tulis nama place-nya, misalnya /place Kampung Nelayan');
+    let place;
+    try { place = this.app.findPlace(wanted); } catch (error) { return this.send(chatId, error.message); }
+    this.current = { place: place.project, chatId: null, input: 'ai' };
+    return this.send(chatId, `Place dipilih: ${place.name}. Percakapan baru dimulai, pesan biasa dikirim ke agen AI.`);
+  }
+  statusText() {
+    const places = this.app.places();
+    const chosen = places.find(p => p.project === this.current?.place);
+    const defaults = this.app.ai.config().defaults || {};
+    const lines = [`Place: ${chosen ? chosen.name : places.length === 1 ? `${places[0].name} (satu-satunya yang terhubung)` : 'belum dipilih'}`, `Mode: ${this.app.ai.mode()}`,
+      `Model: ${defaults.provider && defaults.model ? `${defaults.provider} ${defaults.model}` : 'belum dipilih'}`,
+      `Pesan biasa ke: ${this.current?.input === 'terminal' ? 'terminal' : 'agen AI'}`];
+    const run = this.active && this.app.ai.runs.get(this.active.runId);
+    lines.push(run?.status === 'running' ? (run.approval ? `Menunggu izin untuk ${run.approval.name}.` : 'Sedang menjawab.') : 'Tidak ada jawaban yang berjalan.');
+    return lines.join('\n');
+  }
+  async cancel(chatId) {
+    const run = this.active && this.app.ai.runs.get(this.active.runId);
+    if (run?.status !== 'running') return this.send(chatId, 'Tidak ada jawaban yang berjalan.');
+    run.abort.abort();
+    return this.send(chatId, 'Dihentikan.');
+  }
+
+  async ask(chatId, message) {
+    const busy = this.active && this.app.ai.runs.get(this.active.runId);
+    if (busy?.status === 'running') return this.send(chatId, 'Masih menjawab perintah sebelumnya. Tunggu, atau kirim /batal.');
+    let place;
+    try { place = this.place(); }
+    catch (error) { return this.send(chatId, `${error.message.replace(/--place <name>/, '/place <nama>')}`); }
+    const defaults = this.app.ai.config().defaults || {};
+    if (!defaults.provider || !defaults.model) return this.send(chatId, 'Belum ada provider/model AI. Pilih dulu di tab AI plugin di Studio.');
+    let started;
+    try {
+      const session = this.app.sessions.get(place.project).id;
+      started = this.app.ai.send(place.project, session, { chatId: this.current.chatId || undefined, message, provider: defaults.provider, model: defaults.model },
+        { headless: { allow: new Set(), allowWrites: false, approve: true }, titlePrefix: '[telegram] ' });
+    } catch (error) { return this.send(chatId, error.message); }
+    this.current.chatId = started.chatId;
+    this.active = { runId: started.runId, project: place.project, chatId: started.chatId };
+    await this.send(chatId, `[${place.name} · ${defaults.model}] Mengerjakan...`);
+    void this.follow(chatId, started.runId).catch(error => { this.lastError = this.clean(error.message); });
+    return started;
+  }
+
+  // Ikuti event jawaban: teks dikumpulkan, permintaan izin dikirim sebagai tombol, ringkasan tool di akhir.
+  async follow(chatId, runId) {
+    const run = this.app.ai.runs.get(runId);
+    let after = 0; let answer = ''; let lastText = ''; const tools = new Map();
+    for (;;) {
+      const events = run.events.filter(e => e.seq > after);
+      for (const event of events) {
+        after = Math.max(after, event.seq);
+        if (event.kind === 'text') { answer += event.text; lastText += event.text; }
+        else if (event.kind === 'tool') {
+          if (event.status === 'running' && lastText) lastText = '';
+          const row = tools.get(event.id) || { name: event.name, status: event.status, summary: '' };
+          row.status = event.status; if (event.summary) row.summary = event.summary; tools.set(event.id, row);
+        } else if (event.kind === 'approval' && event.state === 'pending') {
+          const previewText = event.preview?.text ? `\n\n${event.preview.text.slice(0, 2500)}` : '';
+          await this.send(chatId, `Izinkan ${event.name}${event.agent ? ` (sub-agen ${event.agent})` : ''}?${previewText}`, { reply_markup: { inline_keyboard: [[
+            { text: 'Izinkan sekali', callback_data: `ap:${event.id}:once` }, { text: 'Selalu di chat ini', callback_data: `ap:${event.id}:chat` }],
+            [{ text: 'Tolak', callback_data: `ap:${event.id}:deny` }]] } });
+        } else if (event.kind === 'done' || event.kind === 'error') {
+          const finalText = (lastText || answer).trim();
+          const toolLines = [...tools.values()].filter(t => ['done', 'error'].includes(t.status))
+            .map(t => `${t.status === 'error' ? '✗' : '✓'} ${t.name}${t.summary ? `: ${t.summary}` : ''}`.slice(0, 300));
+          const head = event.kind === 'error' ? `Gagal: ${event.text}` : event.cancelled ? 'Dihentikan.' : '';
+          const body = [head, finalText, toolLines.length ? toolLines.join('\n') : ''].filter(Boolean).join('\n\n');
+          await this.send(chatId, body || 'Selesai tanpa jawaban teks.');
+          if (this.active?.runId === runId) this.active = null;
+          return;
+        }
+      }
+      if (run.status !== 'running' && run.seq <= after) { if (this.active?.runId === runId) this.active = null; return; }
+      await new Promise(resolve => {
+        const done = () => { clearTimeout(timer); this.app.changes.off('change', done); resolve(); };
+        const timer = setTimeout(done, 20000); timer.unref?.();
+        this.app.changes.on('change', done);
+      });
+    }
+  }
+
+  async handleCallback(query) {
+    const c = this.config();
+    const answer = text => this.api('answerCallbackQuery', { callback_query_id: query.id, ...(text ? { text } : {}) }).catch(() => {});
+    if (c.chatId === null || query.from?.id !== c.chatId || query.message?.chat?.id !== c.chatId) return answer();
+    const data = String(query.data || '');
+    const clearButtons = () => query.message?.message_id ? this.api('editMessageReplyMarkup', { chat_id: c.chatId, message_id: query.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {}) : null;
+    const key = /^tk:(\w{1,10})$/.exec(data);
+    if (key) {
+      try {
+        if (key[1] === 'screen') { await answer(); return await this.sendScreen(c.chatId); }
+        check(Object.hasOwn(TERMINAL_KEYS, key[1]), 'Tombol tidak dikenal');
+        const { place, session, terminal } = this.terminal();
+        await this.app.terminals.input(place.project, session, terminal.id, TERMINAL_KEYS[key[1]]);
+        await answer();
+        return await this.sendScreen(c.chatId, { settle: true });
+      } catch (error) { return answer(error.message.slice(0, 190)); }
+    }
+    const change = /^ch:([\w-]{1,64}):(apply|reject)$/.exec(data);
+    if (change) {
+      try {
+        const place = this.place(); const session = this.app.sessions.get(place.project).id;
+        const result = this.app.decide(place.project, session, change[1], change[2]);
+        await answer(change[2] === 'apply' ? 'Diterapkan' : 'Ditolak'); await clearButtons();
+        return await this.send(c.chatId, change[2] === 'apply' ? `Perubahan dikirim ke Studio (${result.status}).` : 'Perubahan ditolak.');
+      } catch { return answer('Perubahan ini sudah tidak menunggu.'); }
+    }
+    const match = /^ap:([\w-]{1,64}):(once|chat|deny)$/.exec(data);
+    if (!match || !this.active) return answer('Permintaan ini sudah tidak berlaku.');
+    try {
+      this.app.ai.approve(this.active.project, { chatId: this.active.chatId, approvalId: match[1], decision: match[2] });
+    } catch { return answer('Permintaan ini sudah tidak berlaku.'); }
+    await answer(match[2] === 'deny' ? 'Ditolak' : 'Diizinkan');
+    // Tombol dihapus supaya tidak ditekan dua kali.
+    await clearButtons();
+    return this.send(c.chatId, match[2] === 'deny' ? 'Ditolak.' : match[2] === 'chat' ? 'Diizinkan untuk chat ini, lanjut...' : 'Diizinkan, lanjut...');
+  }
+
+  // Place yang dipakai: pilihan /place, atau satu-satunya place yang terhubung.
+  place() {
+    const place = this.current?.place ? this.app.findPlace(this.current.place) : this.app.findPlace('');
+    if (this.current?.place !== place.project) this.current = { place: place.project, chatId: null, input: 'ai' };
+    return place;
+  }
+
+  // Mode, model dan izin tool: sama dengan pengaturan di tab AI.
+  async modeCommand(chatId, wanted) {
+    if (!wanted) return this.send(chatId, `Mode sekarang: ${this.app.ai.mode()}. Ganti dengan /mode direct, /mode review, atau /mode plan.`);
+    this.app.ai.setMode(wanted.toLowerCase());
+    return this.send(chatId, `Mode diganti ke ${this.app.ai.mode()}.`);
+  }
+  async modelCommand(chatId, args) {
+    if (!args.length) {
+      const defaults = this.app.ai.config().defaults || {};
+      const ready = (this.app.ai.providers().providers || []).filter(p => p.ready).map(p => p.id);
+      return this.send(chatId, [`Model sekarang: ${defaults.provider && defaults.model ? `${defaults.provider} ${defaults.model}` : 'belum dipilih'}`,
+        `Provider yang sudah punya kunci: ${ready.length ? ready.join(', ') : 'belum ada'}`, 'Ganti dengan /model <provider> <nama-model>.',
+        'Kunci API diisi di tab AI plugin di PC, tidak lewat Telegram.'].join('\n'));
+    }
+    check(args.length === 2, 'Tulis /model <provider> <nama-model>, misalnya /model openrouter anthropic/claude-sonnet');
+    this.app.ai.setDefaults(args[0], args[1]);
+    return this.send(chatId, `Model diganti ke ${args[0]} ${args[1]}.`);
+  }
+  async permissionCommand(chatId, args) {
+    const place = this.place();
+    const rules = this.app.permissions.rules(place.project);
+    if (!args.length) {
+      const rows = Object.entries(rules).map(([tool, level]) => `${tool}: ${level}`);
+      return this.send(chatId, [`Izin tool di ${place.name} (mode ${this.app.ai.mode()}):`, ...(rows.length ? rows : ['belum ada aturan, semua ikut mode']),
+        '', 'Ubah dengan /izin <tool> allow|ask|deny, hapus dengan /izin <tool> hapus.'].join('\n'));
+    }
+    check(args.length === 2, 'Tulis /izin <tool> allow|ask|deny|hapus');
+    const [tool, level] = args; const next = { ...rules };
+    if (level === 'hapus') delete next[tool]; else { check(['allow', 'ask', 'deny'].includes(level), 'Pilih allow, ask, deny, atau hapus'); next[tool] = level; }
+    this.app.permissions.save(place.project, next);
+    return this.send(chatId, level === 'hapus' ? `Aturan ${tool} dihapus.` : `${tool} sekarang ${level} di ${place.name}.`);
+  }
+
+  // Tab Perubahan: usulan mode Review yang menunggu, dengan tombol Terapkan / Tolak.
+  async changesCommand(chatId) {
+    const place = this.place(); const session = this.app.sessions.get(place.project).id;
+    const pending = [...this.app.proposals.entries()].filter(([, p]) => p.project === place.project && p.session === session && p.status === 'pending');
+    if (!pending.length) return this.send(chatId, `Tidak ada perubahan yang menunggu di ${place.name}.`);
+    for (const [key, p] of pending.slice(0, 10)) {
+      const target = Array.isArray(p.path) ? p.path.join('/') : Array.isArray(p.parent) ? [...p.parent, p.name].join('/') : p.docName || '';
+      let detail = '';
+      try { const d = changeDiff(p); detail = d ? `\n\n${d}`.slice(0, 2500) : ''; } catch { /* ringkasan saja */ }
+      await this.send(chatId, `${p.kind || 'change'}: ${target}\n${p.reason || ''}${detail}`, { reply_markup: { inline_keyboard: [[
+        { text: 'Terapkan', callback_data: `ch:${key}:apply` }, { text: 'Tolak', callback_data: `ch:${key}:reject` }]] } });
+    }
+    if (pending.length > 10) await this.send(chatId, `Masih ada ${pending.length - 10} perubahan lagi. Selesaikan ini dulu, lalu kirim /perubahan lagi.`);
+  }
+
+  // Terminal: berbagi terminal yang sama dengan tab Terminal di Studio (satu per place).
+  terminal() {
+    const place = this.place(); const session = this.app.sessions.get(place.project).id;
+    const id = this.current?.terminal;
+    const terminal = id && this.app.terminals.items.get(id);
+    check(terminal && terminal.project === place.project && terminal.status !== 'closed', 'Terminal belum dibuka. Kirim /terminal dulu.');
+    return { place, session, terminal };
+  }
+  async openTerminal(chatId, shell) {
+    const place = this.place(); const session = this.app.sessions.get(place.project).id;
+    const snapshot = this.app.terminals.open(place.project, session, shell.toLowerCase(), 100, 30);
+    this.current.terminal = snapshot.id; this.current.input = 'terminal';
+    await this.send(chatId, `Terminal ${snapshot.shell} terbuka di ${place.name}. Pesan biasa sekarang masuk ke terminal (lalu Enter). Kirim /ai untuk kembali ke agen AI.`);
+    return this.sendScreen(chatId, { settle: true });
+  }
+  async terminalSubmit(chatId, value) {
+    const { place, session, terminal } = this.terminal();
+    await this.app.terminals.submit(place.project, session, terminal.id, value);
+    return this.sendScreen(chatId, { settle: true });
+  }
+  // Tunggu layar tenang (tidak berubah 700 ms, paling lama 4 detik) supaya hasil perintah ikut terkirim.
+  async settle(terminal, quiet = this.settleQuietMs ?? 700, max = this.settleMaxMs ?? 4000) {
+    const end = Date.now() + max; let revision = terminal.screen.revision; let since = Date.now();
+    while (Date.now() < end && terminal.status === 'running') {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      if (terminal.screen.revision !== revision) { revision = terminal.screen.revision; since = Date.now(); }
+      else if (Date.now() - since >= quiet) break;
+    }
+  }
+  async sendScreen(chatId, { settle = false } = {}) {
+    const { terminal } = this.terminal();
+    if (settle) await this.settle(terminal);
+    const body = screenTail(terminal.screen.snapshot().text);
+    return this.api('sendMessage', { chat_id: chatId, text: `<pre>${escapeHtml(body)}</pre>`, parse_mode: 'HTML', reply_markup: KEYBOARD });
+  }
+  async closeTerminal(chatId) {
+    const { terminal } = this.terminal();
+    this.app.terminals.close(terminal);
+    this.current.terminal = null; this.current.input = 'ai';
+    return this.send(chatId, 'Terminal ditutup. Pesan biasa kembali ke agen AI.');
+  }
+
+  // Dokumen place (sama dengan tab Docs).
+  async docsCommand(chatId) {
+    const place = this.place(); const docs = this.app.store.listDocs(place.project);
+    if (!docs.length) return this.send(chatId, `Belum ada dokumen di ${place.name}.`);
+    return this.send(chatId, [`Dokumen di ${place.name}:`, ...docs.map(d => `${d.pinned ? '📌 ' : ''}${d.name}`), '', 'Baca dengan /doc <nama>.'].join('\n'));
+  }
+  async docCommand(chatId, name) {
+    check(name, 'Tulis nama dokumennya, misalnya /doc Kampung Nelayan');
+    const place = this.place();
+    const docs = this.app.store.listDocs(place.project);
+    const found = docs.find(d => d.name.toLowerCase() === name.toLowerCase()) || docs.find(d => d.name.toLowerCase().includes(name.toLowerCase()));
+    check(found, `Dokumen "${name}" tidak ada. Lihat daftarnya dengan /docs.`);
+    return this.send(chatId, `${found.name}\n\n${this.app.store.readDoc(place.project, found.name) || '(kosong)'}`);
+  }
+  async restartBridge(chatId) {
+    check(this.app.onRestart, 'Restart tidak tersedia di bridge ini.');
+    await this.send(chatId, 'Bridge dimulai ulang. Bot tersambung lagi dalam beberapa detik.');
+    setTimeout(this.app.onRestart, 100);
+  }
+}
