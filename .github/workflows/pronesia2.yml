@@ -22,11 +22,37 @@ jobs:
       - name: Plugin penghubung terbaru
         run: python connector/build.py --check
       - name: Format
-        run: cargo fmt --check
+        run: |
+          cargo fmt --check
+          cargo fmt --check --manifest-path viewer/Cargo.toml
       - name: Tes
         run: cargo test
       - name: Build rilis
         run: cargo build --release
+      - name: Uji jendela aplikasi (WebView2)
+        shell: pwsh
+        run: |
+          $env:PRONESIA_DATA = "$env:RUNNER_TEMP\pn2data"
+          $env:PRONESIA2_PORT = "38499"
+          $out = "$env:RUNNER_TEMP\serve.txt"
+          $server = Start-Process -FilePath target\release\pronesia2.exe -ArgumentList serve -RedirectStandardOutput $out -PassThru -NoNewWindow
+          $url = $null
+          for ($i = 0; $i -lt 100 -and -not $url; $i++) {
+            Start-Sleep -Milliseconds 200
+            $m = Select-String -Path $out -Pattern 'Buka jendela: (\S+)' -ErrorAction SilentlyContinue
+            if ($m) { $url = $m.Matches[0].Groups[1].Value }
+          }
+          if (-not $url) { throw "Server tidak mencetak alamat jendela" }
+          $exe = Get-ChildItem target\release\build -Recurse -Filter pronesia2-window.exe | Where-Object { $_.FullName -like '*\out\pronesia2-window.exe' } | Select-Object -First 1
+          $viewer = Start-Process -FilePath $exe.FullName -ArgumentList $url, "$env:RUNNER_TEMP\webview2" -WorkingDirectory $exe.DirectoryName -PassThru
+          $null = $viewer.Handle
+          Start-Sleep -Seconds 15
+          if ($viewer.HasExited) { throw "Jendela keluar dengan kode $($viewer.ExitCode)" }
+          $again = Invoke-WebRequest -Uri $url -SkipHttpErrorCheck -MaximumRedirection 0
+          if ($again.StatusCode -ne 403) { throw "Jendela belum membuka halaman (status $($again.StatusCode))" }
+          Stop-Process -Id $server.Id
+          if (-not $viewer.WaitForExit(15000)) { throw "Jendela tidak menutup sendiri setelah server berhenti" }
+          Write-Host "Jendela WebView2 tampil, membuka halaman, dan menutup sendiri saat server berhenti."
       - uses: actions/upload-artifact@v4
         with:
           name: pronesia2-windows

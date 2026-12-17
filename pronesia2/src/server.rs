@@ -265,7 +265,7 @@ async fn open(State(app): S, headers: HeaderMap, query: Q) -> Response {
     security_headers(response)
 }
 
-const NOT_AUTHORIZED: &str = "<!doctype html><meta charset=utf-8><title>ProNesia CLI 2</title><body style=\"font-family:sans-serif;background:#0f1320;color:#dde3f0;padding:40px\"><h2>ProNesia CLI 2</h2><p>Halaman ini hanya bisa dibuka dari aplikasi: klik dua kali <b>pronesia2.exe</b> lagi, dan ProNesia CLI 2 akan terbuka di browser.</p></body>";
+const NOT_AUTHORIZED: &str = "<!doctype html><meta charset=utf-8><title>ProNesia CLI 2</title><body style=\"font-family:sans-serif;background:#0f1320;color:#dde3f0;padding:40px\"><h2>ProNesia CLI 2</h2><p>Halaman ini hanya bisa dibuka dari aplikasi: klik dua kali <b>pronesia2.exe</b> lagi, dan jendela ProNesia CLI 2 akan terbuka.</p></body>";
 
 async fn index(State(app): S, headers: HeaderMap) -> Response {
     if !host_ok(&app, &headers) || !cookie_ok(&app, &headers) {

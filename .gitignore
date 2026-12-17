@@ -16,3 +16,4 @@ __pycache__/
 
 # ProNesia CLI 2 (Rust)
 pronesia2/target/
+pronesia2/viewer/target/

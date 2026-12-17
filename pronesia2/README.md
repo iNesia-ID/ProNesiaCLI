@@ -4,7 +4,7 @@ ProNesiaCLI sebagai **aplikasi terpisah di luar Roblox Studio**, ditulis dengan 
 penghubung kecil tanpa jendela (**ProNesia Connector**), karena API Studio hanya bisa dipakai dari dalam plugin.
 
 ```
-pronesia2.exe  ── jendela aplikasi (browser bawaan)
+pronesia2.exe  ── jendela aplikasi sendiri (WebView2 bawaan Windows)
      │   http://127.0.0.1:38475
      ├── terminal (PowerShell/cmd) + claude / codex / gemini tersambung ke tool ProNesia (MCP)
      ├── chat AI (12 provider) dengan tool Studio
@@ -20,8 +20,10 @@ Saat dibuka, aplikasi:
 
 - memasang atau memperbarui plugin penghubung di `%LOCALAPPDATA%\Roblox\Plugins\ProNesiaConnector.rbxmx` dengan token
   PC ini, lalu memberi tahu di jendela kalau Studio perlu membuka ulang place-nya;
-- membuka ProNesia CLI 2 di browser bawaan PC;
-- berjalan di latar belakang tanpa jendela konsol, supaya Studio tetap terhubung walau browser ditutup. Klik dua kali
+- membuka ProNesia CLI 2 di jendelanya sendiri yang ringan (WebView2 bawaan Windows, tanpa Chrome atau Edge).
+  Kalau WebView2 tidak ada atau tidak bisa dimulai, jendela dibuka di browser bawaan PC sebagai cadangan, dan
+  alasannya dicatat di `pronesia2.log`. Isi `PRONESIA2_BROWSER=1` untuk selalu memakai browser;
+- berjalan di latar belakang tanpa jendela konsol, supaya Studio tetap terhubung walau jendela ditutup. Klik dua kali
   `pronesia2.exe` lagi untuk membuka jendelanya lagi, dan tekan **Keluar** di pojok kanan atas untuk menghentikannya.
 
 Buka place di Roblox Studio. Di Output muncul `[ProNesia CLI 2] Tersambung ke ProNesia CLI 2.` dan di aplikasi lencana

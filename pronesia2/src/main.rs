@@ -96,6 +96,7 @@ fn main() {
             win::message(&format!("{text}\n\nCatatan ada di {}", log_path().display()), true);
         }
     }));
+    window::set_logger(log);
     if let Err(error) = run(&command, &args, gui) {
         let text = format!("{error:#}");
         log(&format!("Gagal: {text}"));
