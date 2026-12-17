@@ -71,6 +71,12 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/changes", get(changes_list))
         .route("/api/changes/decide", post(changes_decide))
         .route("/api/history", get(history))
+        .route("/api/snapshots", get(snapshots_list))
+        .route("/api/snapshot/save", post(snapshot_save))
+        .route("/api/snapshot/restore", post(snapshot_restore))
+        .route("/api/snapshot/delete", post(snapshot_delete))
+        .route("/api/snapshot/rename", post(snapshot_rename))
+        .route("/api/ai/undo", post(ai_undo))
         .route("/api/docs", get(docs_list))
         .route("/api/doc", get(doc_read))
         .route("/api/doc/save", post(doc_save))
@@ -98,6 +104,12 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/results", post(results))
         .route("/disconnect", post(disconnect))
         .route("/logs/push", post(logs_push))
+        .route("/snapshots/chunk", post(plugin_snapshots))
+        .route("/snapshots/commit", post(plugin_snapshots))
+        .route("/snapshots/get", post(plugin_snapshots))
+        .route("/ai/undo/chunk", post(plugin_snapshots))
+        .route("/ai/undo/commit", post(plugin_snapshots))
+        .route("/ai/undo/get", post(plugin_snapshots))
         .route("/screens/pixels", post(screens_pixels))
         .route("/launch", post(launch))
         .route("/window/focus", post(window_focus))
@@ -578,6 +590,66 @@ async fn studio_command(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<
         args["path"] = json!(crate::changes::normalize_path(&args["path"]));
     }
     Ok(AxJson(app.hub.command(&project, name, args).await?))
+}
+
+// ---------- Snapshot dan batalkan jawaban ----------
+
+/// Unggah/unduh snapshot dan catatan jawaban dari plugin penghubung (format sama dengan v1).
+async fn plugin_snapshots(State(app): S, uri: axum::http::Uri, headers: HeaderMap, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    connector_auth(&app, &headers)?;
+    let project = project_of(&body)?;
+    let store = &app.store;
+    Ok(AxJson(match uri.path() {
+        "/snapshots/chunk" | "/ai/undo/chunk" => crate::snapshots::chunk(&project, &body)?,
+        "/snapshots/commit" => crate::snapshots::commit(store, &project, &body)?,
+        "/snapshots/get" => crate::snapshots::get(store, &project, &body)?,
+        "/ai/undo/commit" => crate::snapshots::commit_answer(store, &project, &body)?,
+        _ => crate::snapshots::get_answer(store, &project, &body)?,
+    }))
+}
+
+const SNAPSHOT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
+
+async fn snapshots_list(State(app): S, query: Q) -> R<AxJson<Value>> {
+    Ok(AxJson(crate::snapshots::list(&app.store, &safe_id(q(&query, "project")?)?)?))
+}
+
+/// Simpan snapshot sekarang: Studio mengumpulkan semua script lalu mengunggahnya.
+async fn snapshot_save(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    let label = clip(body["label"].as_str().unwrap_or("").trim(), 120);
+    Ok(AxJson(app.hub.command_with_timeout(&project, "snapshot_save", json!({ "label": label }), SNAPSHOT_TIMEOUT).await?))
+}
+
+/// Pulihkan snapshot. `preview: true` hanya menghitung apa yang akan berubah, tanpa mengubah place.
+async fn snapshot_restore(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    let id = safe_id(body["id"].as_str().unwrap_or(""))?;
+    let preview = body["preview"] == true;
+    let result = app.hub.command_with_timeout(&project, "snapshot_restore", json!({ "id": id, "preview": preview }), SNAPSHOT_TIMEOUT).await?;
+    if !preview {
+        let label =
+            crate::snapshots::list(&app.store, &project)?["snapshots"].as_array().and_then(|rows| rows.iter().find(|r| r["id"] == id.as_str()).cloned());
+        let label = label.map(|r| r["label"].as_str().unwrap_or("").to_string()).unwrap_or_default();
+        app.store.journal(&project, json!({ "kind": "restore", "summary": format!("Restored snapshot: {label}") }))?;
+    }
+    Ok(AxJson(result))
+}
+
+async fn snapshot_delete(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    Ok(AxJson(crate::snapshots::remove(&app.store, &project, body["id"].as_str().unwrap_or(""))?))
+}
+
+async fn snapshot_rename(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    Ok(AxJson(crate::snapshots::rename(&app.store, &project, body["id"].as_str().unwrap_or(""), &body["label"])?))
+}
+
+async fn ai_undo(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    let id = safe_id(body["id"].as_str().unwrap_or(""))?;
+    Ok(AxJson(ai::undo_answer(&app, &project, body["chat"].as_str().unwrap_or(""), &id, body["preview"] == true).await?))
 }
 
 async fn logs_list(State(app): S, query: Q) -> R<AxJson<Value>> {

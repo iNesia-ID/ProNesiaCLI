@@ -8,6 +8,7 @@ pub mod providers;
 pub mod screens;
 pub mod server;
 pub mod skills;
+pub mod snapshots;
 pub mod store;
 pub mod studio;
 pub mod studio_mcp;

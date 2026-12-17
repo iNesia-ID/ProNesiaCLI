@@ -52,6 +52,7 @@ main{flex:1;min-height:0;position:relative}
 .msg.notice{color:var(--muted);font-size:12px;padding:2px 4px}
 .msg.error{color:var(--bad);border:1px solid var(--bad)}
 .tool{font:12px var(--mono);color:var(--muted);padding:3px 8px;border-left:2px solid var(--line)}
+.undo-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:2px 4px}
 .tool.ok{border-left-color:var(--ok)}.tool.fail{border-left-color:var(--bad)}
 .tool details summary{cursor:pointer}
 .tool img.shot{display:block;max-width:min(100%,520px);margin:6px 0;border:1px solid var(--line);border-radius:6px}

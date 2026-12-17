@@ -327,6 +327,7 @@ async function loadChat() {
     if (m.role === "assistant") {
       if (m.content) log.append(el("div", { class: "msg assistant" }, m.content));
       for (const call of m.toolCalls || []) { const r = results[call.id]; log.append(toolLine(call.name, r ? r.summary : "", r ? !String(r.content).startsWith("Error:") : null, r ? r.content : "", r ? r.images : null)); }
+      if (m.undo) log.append(undoRow(m.undo, m.undoSummary, m.undone === true));
     }
   }
   if (chat.run && chat.run.status === "running") { S.run = chat.run.id; S.runAfter = 0; liveText = null; renderEvents(chat.run.events.filter((e) => !["text"].includes(e.kind) || true), true); setRunning(true); }
@@ -366,10 +367,35 @@ function renderEvents(events, replay) {
       case "tasks": showTasks(ev.tasks); break;
       case "notice": liveText = null; log.append(el("div", { class: "msg notice" }, ev.text)); break;
       case "error": liveText = null; log.append(el("div", { class: "msg error" }, ev.text)); break;
+      case "undo": liveText = null; log.append(undoRow(ev.id, ev.summary, false)); break;
       case "done": liveText = null; setRunning(false); S.run = null; break;
     }
   }
   if (atBottom || !replay) log.scrollTop = log.scrollHeight;
+}
+
+// "Batalkan jawaban ini": kembalikan hanya yang diubah jawaban itu (script dan instance baru), seperti v1.
+function undoRow(id, summary, undone) {
+  const row = el("div", { class: "undo-row" });
+  if (undone) { row.append(el("span", { class: "muted small" }, "Jawaban ini sudah dibatalkan")); return row; }
+  row.append(el("button", { class: "small", onclick: guard(async () => {
+    const plan = await api("/api/ai/undo", { project: S.project, chat: S.chat, id, preview: true });
+    if (plan.already) { row.textContent = ""; row.append(el("span", { class: "muted small" }, "Jawaban ini sudah dibatalkan")); return; }
+    const kept = (plan.conflicts || []).length;
+    if (!plan.steps) { toast(kept ? "Tidak ada yang dibatalkan: semua yang diubahnya sudah diedit lagi sesudahnya." : "Tidak ada yang perlu dibatalkan: perubahan itu sudah tidak ada.", true); return; }
+    const note = kept ? "\n\nDibiarkan karena diedit lagi sesudahnya:\n" + plan.conflicts.slice(0, 8).join("\n") + (kept > 8 ? "\n…dan " + (kept - 8) + " lainnya" : "") : "";
+    if (!confirm("Batalkan jawaban ini di Studio (" + (summary || plan.steps + " langkah") + ")? Ctrl+Z di Studio mengembalikannya." + note)) return;
+    const r = await api("/api/ai/undo", { project: S.project, chat: S.chat, id });
+    const c = r.counts || {}; const parts = [];
+    if (c.update) parts.push(c.update + " script dipulihkan");
+    if (c.create) parts.push(c.create + " script yang dihapus dikembalikan");
+    if ((c.remove || 0) + (c.removeInstance || 0)) parts.push(((c.remove || 0) + (c.removeInstance || 0)) + " item baru dihapus");
+    row.textContent = "";
+    row.append(el("span", { class: "small" }, "Dibatalkan: " + (parts.join(", ") || "selesai") + ". Ctrl+Z di Studio mengembalikannya."));
+    if ((r.conflicts || []).length) row.append(el("div", { class: "muted small" }, "Dibiarkan: " + r.conflicts.slice(0, 8).join("; ")));
+  }) }, "Batalkan jawaban ini"));
+  if (summary) row.append(el("span", { class: "muted small" }, summary));
+  return row;
 }
 
 function approvalCard(ev) {
@@ -456,8 +482,43 @@ async function loadChanges() {
   const { history } = await api("/api/history?" + P());
   const h = $("history"); h.textContent = "";
   for (const e of history.slice(0, 80)) h.append(el("div", { class: "muted" }, fmtTime(e.at) + " · " + (e.kind || "") + (e.status ? " (" + (STATUS[e.status] || e.status) + ")" : "") + " · " + (e.summary || "")));
+  await loadSnapshots();
 }
 $("changes-all").addEventListener("change", guard(loadChanges));
+
+// ---------- Snapshot (format sama dengan v1, jadi snapshot dari v1 juga tampil di sini) ----------
+async function loadSnapshots() {
+  const { snapshots } = await api("/api/snapshots?" + P());
+  const box = $("snapshots"); box.textContent = "";
+  if (!snapshots.length) box.append(el("div", { class: "empty" }, "Belum ada snapshot."));
+  for (const snap of snapshots.slice(0, S.snapAll ? 70 : 6)) {
+    box.append(el("div", { class: "card" },
+      el("div", { class: "row" }, el("b", {}, snap.label), el("span", { class: "spacer" }),
+        el("button", { class: "small", onclick: guard(() => restoreSnapshot(snap)) }, "Pulihkan"),
+        el("button", { class: "small", onclick: guard(async () => { const t = prompt("Nama snapshot", snap.label); if (t) { await api("/api/snapshot/rename", { project: S.project, id: snap.id, label: t }); loadSnapshots(); } }) }, "Ganti nama"),
+        el("button", { class: "small danger", onclick: guard(async () => { if (!confirm("Hapus snapshot " + snap.label + "?")) return; await api("/api/snapshot/delete", { project: S.project, id: snap.id }); loadSnapshots(); }) }, "Hapus")),
+      el("div", { class: "muted small" }, fmtTime(snap.at) + " · " + snap.count + " script" + (snap.auto ? " · otomatis" : ""))));
+  }
+  if (snapshots.length > 6 && !S.snapAll) box.append(el("button", { class: "small", onclick: () => { S.snapAll = true; loadSnapshots(); } }, "Tampilkan semua " + snapshots.length));
+}
+async function restoreSnapshot(snap) {
+  toast("Membandingkan dengan Studio…");
+  const plan = await api("/api/snapshot/restore", { project: S.project, id: snap.id, preview: true });
+  if (!plan.update && !plan.create) { toast("Semua script sudah sama dengan snapshot ini."); return; }
+  const names = (plan.items || []).slice(0, 12).map((i) => (i.kind === "update" ? "↺ " : "+ ") + i.path).join("\n");
+  const newer = plan.newerCount ? "\n\n" + plan.newerCount + " script yang dibuat sesudah snapshot ini dibiarkan." : "";
+  if (!confirm("Pulihkan " + snap.label + "?\n\n" + plan.update + " script dikembalikan, " + plan.create + " script dibuat lagi:\n" + names + newer + "\n\nCtrl+Z di Studio mengembalikannya.")) return;
+  const r = await api("/api/snapshot/restore", { project: S.project, id: snap.id });
+  toast("Dipulihkan: " + r.update + " script dikembalikan, " + r.create + " dibuat lagi. Ctrl+Z di Studio mengembalikannya.");
+  loadChanges();
+}
+$("snap-save").addEventListener("click", guard(async () => {
+  toast("Menyimpan semua script dari Studio…");
+  const r = await api("/api/snapshot/save", { project: S.project, label: $("snap-label").value.trim() });
+  $("snap-label").value = "";
+  toast("Snapshot disimpan: " + r.snapshot.count + " script.");
+  loadSnapshots();
+}));
 
 // ---------- Dokumen ----------
 async function loadDocs() {
