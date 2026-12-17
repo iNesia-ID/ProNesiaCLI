@@ -198,7 +198,36 @@ pub async fn chat(settings: &Settings, system: &str, messages: &[Value], tools: 
     }
 }
 
-fn openai_messages(system: &str, messages: &[Value]) -> Vec<Value> {
+/// Pesan pengguna dengan gambar/PDF lampiran untuk Chat Completions (seperti openAIUser v1).
+fn openai_user(m: &Value, provider: &str) -> Value {
+    let text = m["content"].as_str().unwrap_or("");
+    let images = m["imageData"].as_array().cloned().unwrap_or_default();
+    let docs = m["docData"].as_array().cloned().unwrap_or_default();
+    if images.is_empty() && docs.is_empty() {
+        return json!({ "role": "user", "content": text });
+    }
+    let mut first = text.to_string();
+    let mut parts = Vec::new();
+    for i in &images {
+        let url = format!("data:{};base64,{}", i["mimeType"].as_str().unwrap_or("image/png"), i["data"].as_str().unwrap_or(""));
+        parts.push(json!({ "type": "image_url", "image_url": { "url": url } }));
+    }
+    for d in &docs {
+        let name = d["name"].as_str().unwrap_or("document.pdf");
+        if crate::attachments::PDF_PROVIDERS.contains(&provider) {
+            let data = format!("data:application/pdf;base64,{}", d["data"].as_str().unwrap_or(""));
+            parts.push(json!({ "type": "file", "file": { "filename": name, "file_data": data } }));
+        } else {
+            first.push_str(&format!(
+                "\n(PDF \"{name}\" could not be shown: this provider cannot read PDFs. Ask the user to paste the text or attach page images.)"
+            ));
+        }
+    }
+    parts.insert(0, json!({ "type": "text", "text": first }));
+    json!({ "role": "user", "content": parts })
+}
+
+fn openai_messages(system: &str, messages: &[Value], provider: &str) -> Vec<Value> {
     let mut out = vec![json!({ "role": "system", "content": system })];
     // Pesan tool OpenAI hanya berisi teks: screenshot dikirim sebagai pesan user sesudah deretan hasil tool.
     let mut pending: Vec<Value> = Vec::new();
@@ -215,7 +244,7 @@ fn openai_messages(system: &str, messages: &[Value]) -> Vec<Value> {
             }
         }
         match m["role"].as_str().unwrap_or("") {
-            "user" => out.push(json!({ "role": "user", "content": m["content"].as_str().unwrap_or("") })),
+            "user" => out.push(openai_user(m, provider)),
             "assistant" => {
                 let mut row = json!({ "role": "assistant", "content": m["content"].as_str().unwrap_or("") });
                 if let Some(calls) = m["toolCalls"].as_array().filter(|c| !c.is_empty()) {
@@ -288,7 +317,7 @@ async fn openai_chat(
     with_effort: bool,
     on_text: &mut (dyn FnMut(&str) + Send),
 ) -> R<Turn> {
-    let mut body = json!({ "model": s.model, "messages": openai_messages(system, messages), "stream": true });
+    let mut body = json!({ "model": s.model, "messages": openai_messages(system, messages, s.provider.id), "stream": true });
     if !tools.is_empty() {
         body["tools"] = Value::Array(openai_tools(tools));
     }
@@ -370,7 +399,19 @@ fn anthropic_messages(messages: &[Value]) -> Vec<Value> {
     };
     for m in messages {
         match m["role"].as_str().unwrap_or("") {
-            "user" => push("user", vec![json!({ "type": "text", "text": m["content"].as_str().filter(|s| !s.is_empty()).unwrap_or("(empty)") })]),
+            "user" => {
+                let mut blocks = vec![json!({ "type": "text", "text": m["content"].as_str().filter(|s| !s.is_empty()).unwrap_or("(empty)") })];
+                for i in m["imageData"].as_array().into_iter().flatten() {
+                    blocks.push(json!({ "type": "image", "source": { "type": "base64", "media_type": i["mimeType"].as_str().unwrap_or("image/png"), "data": i["data"] } }));
+                }
+                for d in m["docData"].as_array().into_iter().flatten() {
+                    let title: String = d["name"].as_str().unwrap_or("document.pdf").chars().take(200).collect();
+                    blocks.push(
+                        json!({ "type": "document", "source": { "type": "base64", "media_type": "application/pdf", "data": d["data"] }, "title": title }),
+                    );
+                }
+                push("user", blocks)
+            }
             "assistant" => {
                 let mut blocks: Vec<Value> = m["thinking"].as_array().cloned().unwrap_or_default();
                 if let Some(text) = m["content"].as_str().filter(|s| !s.is_empty()) {
@@ -539,7 +580,7 @@ mod tests {
             json!({ "role": "tool", "toolCallId": "c1", "name": "project_tree", "content": "{}" }),
             json!({ "role": "user", "content": "lanjut" }),
         ];
-        let openai = openai_messages("sys", &history);
+        let openai = openai_messages("sys", &history, "openai");
         assert_eq!(openai[0]["role"], "system");
         assert_eq!(openai[2]["tool_calls"][0]["function"]["arguments"], "{\"depth\":1}");
         assert_eq!(openai[3]["role"], "tool");
@@ -552,13 +593,34 @@ mod tests {
             json!({ "role": "assistant", "content": "", "toolCalls": [{ "id": "s1", "name": "studio_screenshot", "args": {} }] }),
             json!({ "role": "tool", "toolCallId": "s1", "name": "studio_screenshot", "content": "ok", "imageData": [{ "mimeType": "image/png", "data": "AAAA" }] }),
         ];
-        let shot_openai = openai_messages("sys", &shot);
+        let shot_openai = openai_messages("sys", &shot, "openai");
         assert_eq!(shot_openai[3]["role"], "tool");
         assert_eq!(shot_openai[4]["role"], "user");
         assert_eq!(shot_openai[4]["content"][1]["image_url"]["url"], "data:image/png;base64,AAAA");
         let shot_anthropic = anthropic_messages(&shot);
         assert_eq!(shot_anthropic[2]["content"][0]["content"][1]["type"], "image");
         assert_eq!(anthropic[2]["content"][1]["type"], "text");
+    }
+
+    #[test]
+    fn attached_images_and_pdfs_go_to_the_model() {
+        let message = json!({ "role": "user", "content": "buat ini", "imageData": [{ "mimeType": "image/jpeg", "data": "IMG" }],
+            "docData": [{ "name": "gdd.pdf", "data": "PDF" }] });
+        let openai = openai_messages("sys", std::slice::from_ref(&message), "openai");
+        let parts = &openai[1]["content"];
+        assert_eq!(parts[0]["text"], "buat ini");
+        assert_eq!(parts[1]["image_url"]["url"], "data:image/jpeg;base64,IMG");
+        assert_eq!(parts[2]["file"]["file_data"], "data:application/pdf;base64,PDF");
+        // Provider tanpa PDF: gambar tetap, PDF jadi catatan.
+        let groq = openai_messages("sys", std::slice::from_ref(&message), "groq");
+        assert_eq!(groq[1]["content"].as_array().unwrap().len(), 2);
+        assert!(groq[1]["content"][0]["text"].as_str().unwrap().contains("PDF \"gdd.pdf\" could not be shown"));
+        let anthropic = anthropic_messages(std::slice::from_ref(&message));
+        let blocks = &anthropic[0]["content"];
+        assert_eq!(blocks[1]["source"]["media_type"], "image/jpeg");
+        assert_eq!(blocks[2]["type"], "document");
+        assert_eq!(blocks[2]["title"], "gdd.pdf");
+        assert_eq!(openai_messages("sys", &[json!({ "role": "user", "content": "biasa" })], "openai")[1]["content"], "biasa");
     }
 
     #[test]

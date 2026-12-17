@@ -68,7 +68,15 @@ pub fn start(app: &Arc<App>, body: &Value) -> R<Value> {
     let chat = ai::create_chat(app, &project)?;
     let chat_id = chat["id"].as_str().unwrap_or("").to_string();
     let effort = defaults["effort"].as_str().unwrap_or("").to_string();
-    let options = SendOptions { text: message.clone(), provider: provider.clone(), model: model.clone(), mode: mode.clone(), effort, headless: Some(headless) };
+    let options = SendOptions {
+        text: message.clone(),
+        provider: provider.clone(),
+        model: model.clone(),
+        mode: mode.clone(),
+        effort,
+        headless: Some(headless),
+        attachments: Vec::new(),
+    };
     // Jawaban dari terminal tidak mengubah pilihan bawaan jendela (provider, model, mode).
     let saved = app.store.ai_config();
     let run = match ai::send(app, &project, &chat_id, options) {

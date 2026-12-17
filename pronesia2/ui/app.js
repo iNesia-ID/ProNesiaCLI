@@ -44,7 +44,7 @@ $("pending").addEventListener("click", () => showTab("changes"));
 $("place").addEventListener("change", () => { S.project = $("place").value; localStorage.setItem("pn2.project", S.project); resetProject(); });
 
 function resetProject() {
-  S.term = null; S.chat = null; S.run = null; S.doc = null; S.exPath = null; S.logsAfter = 0; $("logs").textContent = ""; S.changesShown = "";
+  S.term = null; S.chat = null; S.run = null; S.doc = null; S.attached = []; showAttached(); S.exPath = null; S.logsAfter = 0; $("logs").textContent = ""; S.changesShown = "";
   $("ai-log").textContent = ""; S.revision = 0; refreshTab().catch(() => {});
 }
 
@@ -345,7 +345,7 @@ async function loadChat() {
   if (chat.messages.length) answerEnds.add(chat.messages.length - 1);
   chat.messages.forEach((m, i) => {
     if (m.compact) { if (m.role === "user") log.append(compactBlock(m.compact.count, m.display || m.content)); return; }
-    if (m.role === "user") log.append(el("div", { class: "msg user" }, m.content));
+    if (m.role === "user") log.append(userMsg(m.attachments ? (m.display ?? m.content) : m.content, m.attachments));
     if (m.role === "assistant") {
       if (m.content) log.append(el("div", { class: "msg assistant" }, m.content));
       for (const call of m.toolCalls || []) {
@@ -403,8 +403,10 @@ function renderEvents(events, replay) {
         liveText = null;
         if (replay) break;
         if (ev.returned && ev.returned.length) {
-          const back = ev.returned.map((q) => q.text).join("\n\n"); const box = $("ai-input");
+          const back = ev.returned.map((q) => q.text).filter(Boolean).join("\n\n"); const box = $("ai-input");
           box.value = back + (box.value.trim() ? "\n\n" + box.value : "");
+          for (const q of ev.returned) for (const a of q.attachments || []) if (!S.attached.some((x) => x.id === a.id)) S.attached.push(Object.assign({ project: S.project }, a));
+          showAttached();
           toast(ev.returned.length + " pesan di antrean dikembalikan ke kotak ketik.");
         }
         showQueue(ev.queue || []);
@@ -476,14 +478,70 @@ async function pollRun() {
   if (S.refreshAfterRun && !S.run) { S.refreshAfterRun = false; await loadChats(); }
 }
 
+// ---------- Lampiran (gambar, PDF, berkas teks) ----------
+S.attached = [];
+const attachUrl = (id) => "/api/ai/attachment?" + P({ id });
+function attachmentView(a) {
+  if (a.kind === "image") return el("img", { src: attachUrl(a.id), alt: a.name, title: a.name + " (klik untuk membuka)", onclick: () => window.open(attachUrl(a.id), "_blank") });
+  return el("a", { href: attachUrl(a.id), target: "_blank", rel: "noopener", title: a.sizeLabel || "" }, (a.kind === "pdf" ? "PDF: " : "Berkas: ") + a.name);
+}
+function userMsg(text, files) {
+  const box = el("div", { class: "msg user" }, text || "");
+  if (Array.isArray(files) && files.length) box.append(el("div", { class: "msg-files" }, files.map(attachmentView)));
+  return box;
+}
+function showAttached() {
+  const box = $("ai-attached"); box.textContent = "";
+  S.attached = S.attached.filter((a) => a.project === S.project);
+  for (const a of S.attached) {
+    box.append(el("span", { class: "chip", title: a.sizeLabel || "" }, a.kind === "image" ? el("img", { src: attachUrl(a.id), alt: "" }) : null, a.name,
+      el("button", { class: "small", title: "Lepas lampiran ini", onclick: () => { S.attached = S.attached.filter((x) => x !== a); showAttached(); } }, "×")));
+  }
+  box.classList.toggle("hidden", !S.attached.length);
+}
+// Diunggah per potongan 400 KB (base64), seperti v1; server menentukan jenisnya dari isi berkas.
+async function uploadFile(file) {
+  if (S.attached.length >= 10) throw new Error("Paling banyak 10 lampiran per pesan.");
+  if (file.size > 20 * 1024 * 1024) throw new Error("\"" + file.name + "\" terlalu besar (maks. 20 MB).");
+  const project = S.project;
+  const b64 = await new Promise((ok, bad) => {
+    const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => bad(new Error("Berkas tidak bisa dibaca: " + file.name)); r.readAsDataURL(file);
+  });
+  const upload = "up-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  const size = 400000; const total = Math.max(1, Math.ceil(b64.length / size));
+  for (let i = 0; i < total; i++) await api("/api/ai/attach/chunk", { project, upload, index: i, data: b64.slice(i * size, (i + 1) * size) });
+  const ext = (file.type.split("/")[1] || "png").replace("jpeg", "jpg");
+  const meta = await api("/api/ai/attach/commit", { project, upload, total, name: file.name || ("tempelan." + ext) });
+  S.attached.push(Object.assign({ project }, meta)); showAttached();
+}
+async function attachFiles(files) {
+  for (const f of Array.from(files || [])) { try { await uploadFile(f); } catch (e) { toast(e.message, true); } }
+}
+$("ai-attach").addEventListener("click", () => $("ai-file").click());
+$("ai-file").addEventListener("change", guard(async () => { const files = Array.from($("ai-file").files || []); $("ai-file").value = ""; await attachFiles(files); }));
+$("ai-input").addEventListener("paste", (e) => {
+  const files = Array.from((e.clipboardData && e.clipboardData.files) || []);
+  if (files.length) { e.preventDefault(); guard(attachFiles)(files); }
+});
+for (const target of [$("ai-log"), document.querySelector("#tab-ai .composer")]) {
+  if (!target) continue;
+  target.addEventListener("dragover", (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) { e.preventDefault(); document.querySelector("#tab-ai .composer").classList.add("drop"); } });
+  target.addEventListener("dragleave", () => document.querySelector("#tab-ai .composer").classList.remove("drop"));
+  target.addEventListener("drop", (e) => { document.querySelector("#tab-ai .composer").classList.remove("drop"); if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); guard(attachFiles)(e.dataTransfer.files); } });
+}
+
 async function sendAi() {
-  const text = $("ai-input").value.trim(); if (!text) return;
+  const text = $("ai-input").value.trim();
+  showAttached();
+  const files = S.attached.slice();
+  if (!text && !files.length) return;
   if (!$("ai-model").value.trim()) { toast("Isi nama model dulu (atau muat daftar model di Kunci API).", true); return; }
   if (!S.chat) { const c = await api("/api/ai/chats", { project: S.project }); S.chat = c.id; }
-  const r = await api("/api/ai/send", { project: S.project, chat: S.chat, text, provider: $("ai-provider").value, model: $("ai-model").value.trim(), mode: $("ai-mode").value, effort: $("ai-effort").value });
-  $("ai-input").value = "";
+  const r = await api("/api/ai/send", { project: S.project, chat: S.chat, text, provider: $("ai-provider").value, model: $("ai-model").value.trim(), mode: $("ai-mode").value, effort: $("ai-effort").value,
+    attachments: files.map((a) => a.id) });
+  $("ai-input").value = ""; S.attached = []; showAttached();
   if (r.queued) { toast("Pesan menunggu di antrean (urutan " + r.position + "). Dikirim setelah jawaban ini selesai."); return; }
-  $("ai-log").append(el("div", { class: "msg user" }, text));
+  $("ai-log").append(userMsg(text, files));
   S.run = r.run; S.runAfter = 0; liveText = null; setRunning(true); await pollRun();
 }
 $("ai-send").addEventListener("click", guard(sendAi));
@@ -506,7 +564,7 @@ function showQueue(items) {
   const box = $("ai-queue"); box.textContent = "";
   if (!Array.isArray(items) || !items.length) { box.classList.add("hidden"); return; }
   box.append(el("b", { class: "small" }, "Menunggu dikirim (" + items.length + ")"));
-  for (const q of items) box.append(el("div", { class: "queue-item" }, el("span", { title: q.text }, q.text),
+  for (const q of items) box.append(el("div", { class: "queue-item" }, el("span", { title: q.text }, (q.text || "") + (q.attachments ? " (+" + q.attachments + " lampiran)" : "")),
     el("button", { class: "small", onclick: guard(async () => { const r = await api("/api/ai/queue/remove", { project: S.project, chat: S.chat, id: q.id }); showQueue(r.queue); }) }, "Hapus")));
   box.classList.remove("hidden");
 }

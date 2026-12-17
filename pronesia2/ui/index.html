@@ -89,10 +89,13 @@
         <div id="ai-log" class="ai-log"></div>
         <div id="ai-tasks" class="card hidden"></div>
         <div id="ai-queue" class="card hidden"></div>
+        <div id="ai-attached" class="attached hidden"></div>
         <div class="composer">
-          <textarea id="ai-input" rows="3" placeholder="Minta sesuatu untuk place ini… (Enter kirim, Shift+Enter baris baru)"></textarea>
+          <textarea id="ai-input" rows="3" placeholder="Minta sesuatu untuk place ini… (Enter kirim, Shift+Enter baris baru, tempel atau seret gambar untuk melampirkan)"></textarea>
           <div class="col">
             <button id="ai-send" class="primary">Kirim</button>
+            <button id="ai-attach" title="Lampirkan gambar (png, jpg, webp, gif), PDF atau berkas teks/kode. Bisa juga ditempel atau diseret ke sini.">Lampirkan</button>
+            <input type="file" id="ai-file" multiple class="hidden">
             <button id="ai-stop" class="hidden">Stop</button>
           </div>
         </div>
