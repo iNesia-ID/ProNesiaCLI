@@ -265,6 +265,7 @@ async function loadAi() {
   if (!$("ai-model").value && S.defaults.model) $("ai-model").value = S.defaults.model;
   if (S.defaults.mode) $("ai-mode").value = S.defaults.mode;
   if (S.defaults.effort !== undefined) $("ai-effort").value = S.defaults.effort || "";
+  $("ai-autocompact").checked = S.defaults.autoCompact !== false;
   fillModels();
   await loadChats();
 }
@@ -294,6 +295,7 @@ $("key-models").addEventListener("click", guard(async () => {
 }));
 
 async function loadChats() {
+  if ($("chat-search").value.trim().length >= 2) await searchChats(); else {
   const { chats } = await api("/api/ai/chats?" + P());
   const list = $("chat-list"); list.textContent = "";
   if (!S.chat && chats.length) S.chat = chats[0].id;
@@ -305,8 +307,19 @@ async function loadChats() {
       el("button", { class: "small danger", onclick: guard(async (e) => { e.stopPropagation(); if (!confirm("Hapus chat ini?")) return; await api("/api/ai/chat/delete", { project: S.project, id: c.id }); if (S.chat === c.id) S.chat = null; loadChats(); }) }, "Hapus")));
     list.append(item);
   }
+  }
   await loadChat();
 }
+// Cari di judul dan isi semua chat place ini.
+async function searchChats() {
+  const r = await api("/api/ai/search?" + P({ q: $("chat-search").value.trim() }));
+  const list = $("chat-list"); list.textContent = "";
+  if (!r.chats.length) list.append(el("div", { class: "muted small" }, "Tidak ada chat yang cocok."));
+  for (const c of r.chats) list.append(el("div", { class: "item" + (c.id === S.chat ? " active" : ""), onclick: () => { S.chat = c.id; loadChat().catch((e) => toast(e.message, true)); } },
+    el("div", {}, c.title || "Chat"), el("div", { class: "hit" }, c.snippet || ""), el("div", { class: "meta" }, (c.hits || 0) + " temuan · " + fmtTime(c.updatedAt))));
+}
+let searchTimer;
+$("chat-search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => guard(loadChats)(), 300); });
 $("chat-new").addEventListener("click", guard(async () => { const c = await api("/api/ai/chats", { project: S.project }); S.chat = c.id; await loadChats(); $("ai-input").focus(); }));
 
 const TOOL_NAMES = { get_context: "Baca konteks", project_tree: "Lihat struktur", search_scripts: "Cari script", read_script: "Baca script", get_selection: "Lihat seleksi",
@@ -317,14 +330,21 @@ const TOOL_NAMES = { get_context: "Baca konteks", project_tree: "Lihat struktur"
 async function loadChat() {
   const log = $("ai-log"); log.textContent = ""; $("ai-tasks").classList.add("hidden");
   S.run = null; S.runAfter = 0; setRunning(false);
-  if (!S.chat) { log.append(el("div", { class: "empty" }, "Mulai chat baru. AI bisa membaca place, mengusulkan perubahan ke tab Perubahan, dan menjalankan Luau setelah kamu setujui.")); return; }
+  if (!S.chat) { showMeter(null); showQueue([]); log.append(el("div", { class: "empty" }, "Mulai chat baru. AI bisa membaca place, mengusulkan perubahan ke tab Perubahan, dan menjalankan Luau setelah kamu setujui.")); return; }
   const chat = await api("/api/ai/chat?" + P({ id: S.chat }));
   if (chat.provider) $("ai-provider").value = chat.provider, fillModels();
   if (chat.model) $("ai-model").value = chat.model;
   if (chat.mode) $("ai-mode").value = chat.mode;
+  showMeter(chat.meter); showQueue(chat.queue);
+  $("ai-statsbox").classList.add("hidden");
+  if (chat.branchOf) log.append(el("div", { class: "msg notice" }, "Cabang dari chat lain."));
   const results = {};
   for (const m of chat.messages) if (m.role === "tool") results[m.toolCallId] = m;
-  for (const m of chat.messages) {
+  const answerEnds = new Set();
+  chat.messages.forEach((m, i) => { if (m.role === "user" && i > 0) answerEnds.add(i - 1); });
+  if (chat.messages.length) answerEnds.add(chat.messages.length - 1);
+  chat.messages.forEach((m, i) => {
+    if (m.compact) { if (m.role === "user") log.append(compactBlock(m.compact.count, m.display || m.content)); return; }
     if (m.role === "user") log.append(el("div", { class: "msg user" }, m.content));
     if (m.role === "assistant") {
       if (m.content) log.append(el("div", { class: "msg assistant" }, m.content));
@@ -336,7 +356,8 @@ async function loadChat() {
       }
       if (m.undo) log.append(undoRow(m.undo, m.undoSummary, m.undone === true));
     }
-  }
+    if (answerEnds.has(i) && m.role !== "user") log.append(el("div", { class: "branch-row" }, el("button", { title: "Chat baru berisi semua pesan sampai jawaban ini", onclick: guard(() => branchAt(i)) }, "Cabang dari sini")));
+  });
   if (chat.run && chat.run.status === "running") { S.run = chat.run.id; S.runAfter = 0; liveText = null; renderEvents(chat.run.events.filter((e) => !["text"].includes(e.kind) || true), true); setRunning(true); }
   log.scrollTop = log.scrollHeight;
 }
@@ -359,7 +380,7 @@ function renderEvents(events, replay) {
   for (const ev of events) {
     S.runAfter = Math.max(S.runAfter, ev.seq || 0);
     // Sudah tampil dari pesan tersimpan; langkah sub-agen yang masih berjalan belum tersimpan, jadi tetap ditampilkan.
-    if (replay && (ev.kind === "text" || (ev.kind === "tool" && !ev.agent))) continue;
+    if (replay && (ev.kind === "text" || ev.kind === "compacted" || (ev.kind === "tool" && !ev.agent))) continue;
     switch (ev.kind) {
       case "status": break;
       case "text":
@@ -376,7 +397,23 @@ function renderEvents(events, replay) {
       case "notice": liveText = null; log.append(el("div", { class: "msg notice" }, ev.text)); break;
       case "error": liveText = null; log.append(el("div", { class: "msg error" }, ev.text)); break;
       case "undo": liveText = null; log.append(undoRow(ev.id, ev.summary, false)); break;
-      case "done": liveText = null; setRunning(false); S.run = null; break;
+      case "queue": showQueue(ev.items); break;
+      case "compacted": liveText = null; log.append(compactBlock(ev.count, ev.summary, ev.auto)); showMeter(ev.context); break;
+      case "done":
+        liveText = null;
+        if (replay) break;
+        if (ev.returned && ev.returned.length) {
+          const back = ev.returned.map((q) => q.text).join("\n\n"); const box = $("ai-input");
+          box.value = back + (box.value.trim() ? "\n\n" + box.value : "");
+          toast(ev.returned.length + " pesan di antrean dikembalikan ke kotak ketik.");
+        }
+        showQueue(ev.queue || []);
+        if (ev.next) {
+          // Pesan berikutnya di antrean sudah dikirim: ikuti jawaban barunya.
+          if (ev.sent) log.append(el("div", { class: "msg user" }, ev.sent));
+          S.run = ev.next; S.runAfter = 0; setRunning(true); setTimeout(() => guard(pollRun)(), 0);
+        } else { setRunning(false); S.run = null; S.refreshAfterRun = true; }
+        break;
     }
   }
   if (atBottom || !replay) log.scrollTop = log.scrollHeight;
@@ -421,14 +458,22 @@ function showTasks(tasks) {
   for (const t of tasks) box.append(el("div", {}, (t.status === "done" ? "✓ " : t.status === "in_progress" ? "✱ " : "○ ") + (t.title || t.text || t.content || "")));
   box.classList.remove("hidden");
 }
-function setRunning(on) { $("ai-send").classList.toggle("hidden", on); $("ai-stop").classList.toggle("hidden", !on); }
+// Selama AI menjawab, Kirim menaruh pesan di antrean; pesan itu dikirim otomatis setelah jawaban selesai.
+function setRunning(on) {
+  $("ai-send").textContent = on ? "Antrekan" : "Kirim"; $("ai-stop").classList.toggle("hidden", !on);
+  for (const id of ["ai-compact", "ai-branch"]) $(id).disabled = on;
+}
 
 let polling = false;
 async function pollRun() {
   if (!S.run || polling) return;
   polling = true;
-  try { const r = await api("/api/ai/events?" + qs({ run: S.run, after: S.runAfter })); renderEvents(r.events, false); if (r.status !== "running" && S.run) { setRunning(false); S.run = null; loadChats(); } }
-  catch (e) { /* run lama sudah hilang */ } finally { polling = false; }
+  try {
+    const r = await api("/api/ai/events?" + qs({ run: S.run, after: S.runAfter })); renderEvents(r.events, false);
+    // Event done memutuskan apa yang terjadi berikutnya (berhenti, atau ikuti pesan antrean yang baru dikirim).
+  }
+  catch (e) { setRunning(false); S.run = null; /* run lama sudah hilang */ } finally { polling = false; }
+  if (S.refreshAfterRun && !S.run) { S.refreshAfterRun = false; await loadChats(); }
 }
 
 async function sendAi() {
@@ -437,12 +482,73 @@ async function sendAi() {
   if (!S.chat) { const c = await api("/api/ai/chats", { project: S.project }); S.chat = c.id; }
   const r = await api("/api/ai/send", { project: S.project, chat: S.chat, text, provider: $("ai-provider").value, model: $("ai-model").value.trim(), mode: $("ai-mode").value, effort: $("ai-effort").value });
   $("ai-input").value = "";
+  if (r.queued) { toast("Pesan menunggu di antrean (urutan " + r.position + "). Dikirim setelah jawaban ini selesai."); return; }
   $("ai-log").append(el("div", { class: "msg user" }, text));
   S.run = r.run; S.runAfter = 0; liveText = null; setRunning(true); await pollRun();
 }
 $("ai-send").addEventListener("click", guard(sendAi));
 $("ai-input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); guard(sendAi)(); } });
 $("ai-stop").addEventListener("click", guard(async () => { if (S.run) await api("/api/ai/stop", { run: S.run }); }));
+
+// ---------- Konteks, ringkas, antrean, cabang, ekspor, statistik ----------
+const kTok = (n) => n >= 1000000 ? (n / 1000000).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1000 ? Math.round(n / 1000) + "k" : String(n || 0);
+function showMeter(m) {
+  const box = $("ai-meter");
+  if (!m) { box.textContent = ""; box.className = "meter hidden"; return; }
+  box.className = "meter " + (m.level || "ok");
+  box.textContent = "Konteks " + m.percent + "% (" + (m.estimated ? "~" : "") + kTok(m.used) + " / " + kTok(m.window) + ")";
+}
+function compactBlock(count, summary, auto) {
+  const text = String(summary || "").replace(/^Summary of \d+ earlier messages?\n\n/, "");
+  return el("details", { class: "msg compact" }, el("summary", {}, (auto ? "Diringkas otomatis: " : "Ringkasan ") + (count || 0) + " pesan sebelumnya"), el("div", {}, text));
+}
+function showQueue(items) {
+  const box = $("ai-queue"); box.textContent = "";
+  if (!Array.isArray(items) || !items.length) { box.classList.add("hidden"); return; }
+  box.append(el("b", { class: "small" }, "Menunggu dikirim (" + items.length + ")"));
+  for (const q of items) box.append(el("div", { class: "queue-item" }, el("span", { title: q.text }, q.text),
+    el("button", { class: "small", onclick: guard(async () => { const r = await api("/api/ai/queue/remove", { project: S.project, chat: S.chat, id: q.id }); showQueue(r.queue); }) }, "Hapus")));
+  box.classList.remove("hidden");
+}
+$("ai-autocompact").addEventListener("change", guard(async () => { const r = await api("/api/ai/settings", { autoCompact: $("ai-autocompact").checked }); S.defaults.autoCompact = r.autoCompact; }));
+$("ai-meter").addEventListener("click", guard(async () => {
+  const model = $("ai-model").value.trim(); if (!model) return;
+  const size = prompt("Ukuran konteks " + model + " dalam token (kosongkan atau 0 untuk perkiraan otomatis):", "");
+  if (size === null) return;
+  await api("/api/ai/context-window", { provider: $("ai-provider").value, model, size: Number(size.trim() || 0) });
+  await loadChat();
+}));
+$("ai-compact").addEventListener("click", guard(async () => {
+  if (!S.chat || S.run) return;
+  const instructions = prompt("Ringkas pesan lama di chat ini. Ada yang perlu diingat khusus? (boleh kosong)", "");
+  if (instructions === null) return;
+  const r = await api("/api/ai/compact", { project: S.project, chat: S.chat, provider: $("ai-provider").value, model: $("ai-model").value.trim(), instructions });
+  $("ai-log").append(el("div", { class: "msg notice" }, "Meringkas pesan lama…"));
+  S.run = r.run; S.runAfter = 0; liveText = null; setRunning(true); await pollRun();
+}));
+async function branchAt(index) {
+  const r = await api("/api/ai/chat/branch", { project: S.project, chat: S.chat, index });
+  S.chat = r.chatId; $("chat-search").value = ""; await loadChats(); toast("Cabang dibuat: " + r.title);
+}
+$("ai-branch").addEventListener("click", guard(async () => { if (S.chat && !S.run) await branchAt(-1); }));
+$("ai-export").addEventListener("click", guard(async () => {
+  if (!S.chat) return;
+  const name = prompt("Nama dokumen (kosongkan untuk nama otomatis)", ""); if (name === null) return;
+  const r = await api("/api/ai/chat/export", { project: S.project, chat: S.chat, name });
+  toast("Chat disimpan ke dokumen " + r.name + " (tab Dokumen).");
+}));
+$("ai-stats").addEventListener("click", guard(async () => {
+  const box = $("ai-statsbox");
+  if (!S.chat || !box.classList.contains("hidden")) { box.classList.add("hidden"); return; }
+  const st = await api("/api/ai/chat/stats?" + P({ id: S.chat })); const u = st.usage || {};
+  box.textContent = "";
+  box.append(el("b", {}, "Statistik chat"),
+    el("div", { class: "small" }, st.messages + " pesan (" + st.userMessages + " dari kamu), " + st.answers + " langkah jawaban, " + st.toolCalls + " panggilan tool"),
+    el("div", { class: "small" }, "Token: " + kTok(u.input) + " masuk" + (u.cached ? " (" + kTok(u.cached) + " dari cache)" : "") + ", " + kTok(u.output) + " keluar"),
+    el("div", { class: "small" }, st.compactions ? "Diringkas " + st.compactions + " kali, " + st.archived + " pesan lama tersimpan di arsip" : "Belum pernah diringkas"));
+  if (st.context) box.append(el("div", { class: "small" }, "Konteks sekarang: " + st.context.percent + "% dari " + kTok(st.context.window) + (st.context.estimated ? " (perkiraan)" : "")));
+  box.classList.remove("hidden");
+}));
 
 // ---------- Perubahan ----------
 function diffLines(a, b) {

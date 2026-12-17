@@ -90,6 +90,13 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   "Main"), template, node dan panah, swimlane, tata letak otomatis TB/LR, Mermaid (lihat, salin, terapkan), impor
   dan ekspor `.flow.json`/`.flows.json`/`.mmd`. AI menggambar dengan `draw_flow` dan membaca dengan `read_flow`.
   Lebih dari v1: undo/redo di panel, dan simpanan panel tidak menimpa gambar AI yang lebih baru.
+- **Ringkas, antrean, cabang** (tab AI, sama seperti v1, file chat dipakai bersama): meteran konteks per chat (klik
+  untuk mengisi ukuran konteks model sendiri), tombol Ringkas dengan catatan opsional, dan ringkas otomatis saat konteks
+  ~80% penuh (bisa dimatikan). Pesan asli yang diringkas tetap disimpan di `<chat>.archive.jsonl` untuk ekspor dan
+  statistik. Pesan yang dikirim saat AI masih menjawab masuk antrean (maks. 10, bisa dihapus satu-satu); setelah Stop
+  atau galat, pesan di antrean dikembalikan ke kotak ketik. Cabang dari jawaban mana pun, cari di semua chat, ekspor chat
+  ke dokumen, dan statistik token. Lebih dari v1: pesan berikutnya di antrean langsung dikirim oleh aplikasi, jadi tetap
+  jalan walaupun jendela ditutup, dan tiap jawaban tetap punya tombol "Batalkan jawaban ini" sendiri.
 - **Bot Telegram** (Pengaturan > Telegram): perintah dari HP lewat bot sendiri (buat di @BotFather). Tidak membuka
   port; aplikasi yang menghubungi Telegram. Hanya satu chat pribadi yang dipasangkan dengan kode 6 angka dari PC
   (berlaku 10 menit, 5 kali salah) yang bisa memberi perintah. Token dan HP yang sudah dipasangkan di v1 ikut terpakai
@@ -103,8 +110,8 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 ## Belum ada di versi ini
 
 Animator UI (Nesia), hub MCP dan konektor (Figma dll.), hooks, plugin custom/hosted,
-tool `ui_*` (rbxui), pencarian dokumentasi Roblox, lampiran gambar dari pengguna (`upload_image`), ringkas
-chat, cabang dan antrean chat, `pronesia ask` dari terminal, pasang skill dari GitHub, konfigurasi MCP untuk Devin,
+tool `ui_*` (rbxui), pencarian dokumentasi Roblox, lampiran gambar dari pengguna (`upload_image`),
+`pronesia ask` dari terminal, pasang skill dari GitHub, konfigurasi MCP untuk Devin,
 pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.
 
 ## Keamanan

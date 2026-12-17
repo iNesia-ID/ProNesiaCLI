@@ -1,0 +1,1944 @@
+{
+ "messages": [
+  {
+   "role": "user",
+   "content": "Buat jembatan kayu di dekat spawn"
+  },
+  {
+   "role": "assistant",
+   "content": "",
+   "toolCalls": [
+    {
+     "id": "a",
+     "name": "project_tree",
+     "args": {
+      "depth": 2
+     }
+    },
+    {
+     "id": "b",
+     "name": "read_script",
+     "args": {
+      "path": "ServerScriptService/Main"
+     }
+    }
+   ],
+   "usage": {
+    "input": 1200,
+    "output": 80
+   },
+   "run": "r1",
+   "undo": "u1",
+   "thinking": [
+    {
+     "type": "thinking"
+    }
+   ]
+  },
+  {
+   "role": "tool",
+   "toolCallId": "a",
+   "name": "project_tree",
+   "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+   "summary": "Workspace, 12 items"
+  },
+  {
+   "role": "tool",
+   "toolCallId": "b",
+   "name": "read_script",
+   "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+   "summary": "Main (60 lines)"
+  },
+  {
+   "role": "assistant",
+   "content": "Selesai: Model \"Jembatan\" di Workspace, 40 stud.",
+   "toolCalls": [],
+   "usage": {
+    "input": 9000,
+    "cached": 100,
+    "output": 300,
+    "steps": 2
+   },
+   "run": "r1"
+  },
+  {
+   "role": "user",
+   "content": "Tambahkan pagar\n\n  dan   lampu",
+   "display": "Tambahkan pagar dan lampu"
+  },
+  {
+   "role": "assistant",
+   "content": "",
+   "toolCalls": [
+    {
+     "id": "c",
+     "name": "run_luau",
+     "args": {
+      "code": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "reason": "pagar"
+     }
+    }
+   ],
+   "usage": {
+    "input": 15000,
+    "output": 900
+   }
+  },
+  {
+   "role": "tool",
+   "toolCallId": "c",
+   "name": "run_luau",
+   "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+   "summary": "ok",
+   "images": [
+    "shot1"
+   ]
+  },
+  {
+   "role": "tool",
+   "toolCallId": "c2",
+   "name": "studio_output",
+   "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+   "summary": "Output"
+  },
+  {
+   "role": "assistant",
+   "content": "Pagar dan LAMPU sudah dipasang.",
+   "toolCalls": []
+  },
+  {
+   "role": "user",
+   "content": "Cek lagi jembatannya",
+   "images": [
+    "ref.png"
+   ],
+   "docs": [
+    "a.pdf"
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": "Jembatan aman.",
+   "toolCalls": []
+  }
+ ],
+ "chat": {
+  "id": "c1",
+  "title": "Jembatan kayu",
+  "provider": "anthropic",
+  "model": "claude-sonnet-4",
+  "messages": [
+   {
+    "role": "user",
+    "content": "Buat jembatan kayu di dekat spawn"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "toolCalls": [
+     {
+      "id": "a",
+      "name": "project_tree",
+      "args": {
+       "depth": 2
+      }
+     },
+     {
+      "id": "b",
+      "name": "read_script",
+      "args": {
+       "path": "ServerScriptService/Main"
+      }
+     }
+    ],
+    "usage": {
+     "input": 1200,
+     "output": 80
+    },
+    "run": "r1",
+    "undo": "u1",
+    "thinking": [
+     {
+      "type": "thinking"
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "toolCallId": "a",
+    "name": "project_tree",
+    "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+    "summary": "Workspace, 12 items"
+   },
+   {
+    "role": "tool",
+    "toolCallId": "b",
+    "name": "read_script",
+    "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+    "summary": "Main (60 lines)"
+   },
+   {
+    "role": "assistant",
+    "content": "Selesai: Model \"Jembatan\" di Workspace, 40 stud.",
+    "toolCalls": [],
+    "usage": {
+     "input": 9000,
+     "cached": 100,
+     "output": 300,
+     "steps": 2
+    },
+    "run": "r1"
+   },
+   {
+    "role": "user",
+    "content": "Tambahkan pagar\n\n  dan   lampu",
+    "display": "Tambahkan pagar dan lampu"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "toolCalls": [
+     {
+      "id": "c",
+      "name": "run_luau",
+      "args": {
+       "code": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+       "reason": "pagar"
+      }
+     }
+    ],
+    "usage": {
+     "input": 15000,
+     "output": 900
+    }
+   },
+   {
+    "role": "tool",
+    "toolCallId": "c",
+    "name": "run_luau",
+    "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+    "summary": "ok",
+    "images": [
+     "shot1"
+    ]
+   },
+   {
+    "role": "tool",
+    "toolCallId": "c2",
+    "name": "studio_output",
+    "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+    "summary": "Output"
+   },
+   {
+    "role": "assistant",
+    "content": "Pagar dan LAMPU sudah dipasang.",
+    "toolCalls": []
+   },
+   {
+    "role": "user",
+    "content": "Cek lagi jembatannya",
+    "images": [
+     "ref.png"
+    ],
+    "docs": [
+     "a.pdf"
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": "Jembatan aman.",
+    "toolCalls": []
+   }
+  ],
+  "compactions": 1,
+  "compactUsage": {
+   "input": 500,
+   "output": 40
+  }
+ },
+ "windows": [
+  {
+   "provider": "anthropic",
+   "model": "claude-sonnet-4-5",
+   "result": {
+    "window": 200000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "anthropic",
+   "model": "claude-sonnet-4[1m]",
+   "result": {
+    "window": 1000000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "openrouter",
+   "model": "anthropic/claude-opus-4-1m",
+   "result": {
+    "window": 1000000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "openrouter",
+   "model": "x/model-1m-context",
+   "result": {
+    "window": 1000000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-2.5-pro",
+   "result": {
+    "window": 1048576,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "openai",
+   "model": "gpt-4.1-mini",
+   "result": {
+    "window": 1047576,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "openai",
+   "model": "gpt-5-codex",
+   "result": {
+    "window": 400000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "openai",
+   "model": "o3",
+   "result": {
+    "window": 200000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "openai",
+   "model": "o4-mini",
+   "result": {
+    "window": 200000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "openrouter",
+   "model": "openai/o1",
+   "result": {
+    "window": 200000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "openai",
+   "model": "o1x",
+   "result": {
+    "window": 128000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "openai",
+   "model": "gpt-4o-mini",
+   "result": {
+    "window": 128000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "openai",
+   "model": "gpt-4-turbo",
+   "result": {
+    "window": 128000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "openai",
+   "model": "gpt-4",
+   "result": {
+    "window": 8192,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "openai",
+   "model": "gpt-4-0613",
+   "result": {
+    "window": 8192,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "openai",
+   "model": "gpt-4x",
+   "result": {
+    "window": 128000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "openai",
+   "model": "gpt-3.5-turbo",
+   "result": {
+    "window": 16385,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "xai",
+   "model": "grok-4",
+   "result": {
+    "window": 256000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "xai",
+   "model": "grok-3",
+   "result": {
+    "window": 131072,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "deepseek",
+   "model": "deepseek-chat",
+   "result": {
+    "window": 128000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "mistral",
+   "model": "codestral-latest",
+   "result": {
+    "window": 256000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "groq",
+   "model": "llama-3.3-70b",
+   "result": {
+    "window": 128000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "ollama",
+   "model": "Qwen2.5-coder",
+   "result": {
+    "window": 128000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "ollama",
+   "model": "starcoder",
+   "result": {
+    "window": 32768,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "lmstudio",
+   "model": "foo",
+   "result": {
+    "window": 32768,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "custom",
+   "model": "my-model",
+   "result": {
+    "window": 64000,
+    "estimated": false
+   }
+  },
+  {
+   "provider": "custom",
+   "model": "pro-1m",
+   "result": {
+    "window": 1000000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "openai",
+   "model": "GPT-4O",
+   "result": {
+    "window": 128000,
+    "estimated": true
+   }
+  },
+  {
+   "provider": "custom",
+   "model": "bad",
+   "result": {
+    "window": 128000,
+    "estimated": true
+   }
+  }
+ ],
+ "statusCases": [
+  {
+   "chat": {
+    "messages": []
+   },
+   "info": {
+    "window": 200000,
+    "estimated": true
+   },
+   "result": {
+    "used": 0,
+    "window": 200000,
+    "percent": 0,
+    "estimated": true,
+    "level": "ok"
+   }
+  },
+  {
+   "chat": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Buat jembatan kayu di dekat spawn"
+     },
+     {
+      "role": "assistant",
+      "content": "",
+      "toolCalls": [
+       {
+        "id": "a",
+        "name": "project_tree",
+        "args": {
+         "depth": 2
+        }
+       },
+       {
+        "id": "b",
+        "name": "read_script",
+        "args": {
+         "path": "ServerScriptService/Main"
+        }
+       }
+      ],
+      "usage": {
+       "input": 1200,
+       "output": 80
+      },
+      "run": "r1",
+      "undo": "u1",
+      "thinking": [
+       {
+        "type": "thinking"
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "toolCallId": "a",
+      "name": "project_tree",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "Workspace, 12 items"
+     },
+     {
+      "role": "tool",
+      "toolCallId": "b",
+      "name": "read_script",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "Main (60 lines)"
+     },
+     {
+      "role": "assistant",
+      "content": "Selesai: Model \"Jembatan\" di Workspace, 40 stud.",
+      "toolCalls": [],
+      "usage": {
+       "input": 9000,
+       "cached": 100,
+       "output": 300,
+       "steps": 2
+      },
+      "run": "r1"
+     },
+     {
+      "role": "user",
+      "content": "Tambahkan pagar\n\n  dan   lampu",
+      "display": "Tambahkan pagar dan lampu"
+     },
+     {
+      "role": "assistant",
+      "content": "",
+      "toolCalls": [
+       {
+        "id": "c",
+        "name": "run_luau",
+        "args": {
+         "code": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+         "reason": "pagar"
+        }
+       }
+      ],
+      "usage": {
+       "input": 15000,
+       "output": 900
+      }
+     },
+     {
+      "role": "tool",
+      "toolCallId": "c",
+      "name": "run_luau",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "ok",
+      "images": [
+       "shot1"
+      ]
+     },
+     {
+      "role": "tool",
+      "toolCallId": "c2",
+      "name": "studio_output",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "Output"
+     },
+     {
+      "role": "assistant",
+      "content": "Pagar dan LAMPU sudah dipasang.",
+      "toolCalls": []
+     },
+     {
+      "role": "user",
+      "content": "Cek lagi jembatannya",
+      "images": [
+       "ref.png"
+      ],
+      "docs": [
+       "a.pdf"
+      ]
+     },
+     {
+      "role": "assistant",
+      "content": "Jembatan aman.",
+      "toolCalls": []
+     }
+    ]
+   },
+   "info": {
+    "window": 200000,
+    "estimated": true
+   },
+   "result": {
+    "used": 20634,
+    "window": 200000,
+    "percent": 10,
+    "estimated": true,
+    "level": "ok"
+   }
+  },
+  {
+   "chat": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Buat jembatan kayu di dekat spawn"
+     },
+     {
+      "role": "assistant",
+      "content": "",
+      "toolCalls": [
+       {
+        "id": "a",
+        "name": "project_tree",
+        "args": {
+         "depth": 2
+        }
+       },
+       {
+        "id": "b",
+        "name": "read_script",
+        "args": {
+         "path": "ServerScriptService/Main"
+        }
+       }
+      ],
+      "usage": {
+       "input": 1200,
+       "output": 80
+      },
+      "run": "r1",
+      "undo": "u1",
+      "thinking": [
+       {
+        "type": "thinking"
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "toolCallId": "a",
+      "name": "project_tree",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "Workspace, 12 items"
+     },
+     {
+      "role": "tool",
+      "toolCallId": "b",
+      "name": "read_script",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "Main (60 lines)"
+     },
+     {
+      "role": "assistant",
+      "content": "Selesai: Model \"Jembatan\" di Workspace, 40 stud.",
+      "toolCalls": [],
+      "usage": {
+       "input": 9000,
+       "cached": 100,
+       "output": 300,
+       "steps": 2
+      },
+      "run": "r1"
+     },
+     {
+      "role": "user",
+      "content": "Tambahkan pagar\n\n  dan   lampu",
+      "display": "Tambahkan pagar dan lampu"
+     },
+     {
+      "role": "assistant",
+      "content": "",
+      "toolCalls": [
+       {
+        "id": "c",
+        "name": "run_luau",
+        "args": {
+         "code": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+         "reason": "pagar"
+        }
+       }
+      ],
+      "usage": {
+       "input": 15000,
+       "output": 900
+      }
+     },
+     {
+      "role": "tool",
+      "toolCallId": "c",
+      "name": "run_luau",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "ok",
+      "images": [
+       "shot1"
+      ]
+     },
+     {
+      "role": "tool",
+      "toolCallId": "c2",
+      "name": "studio_output",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "Output"
+     },
+     {
+      "role": "assistant",
+      "content": "Pagar dan LAMPU sudah dipasang.",
+      "toolCalls": []
+     },
+     {
+      "role": "user",
+      "content": "Cek lagi jembatannya",
+      "images": [
+       "ref.png"
+      ],
+      "docs": [
+       "a.pdf"
+      ]
+     },
+     {
+      "role": "assistant",
+      "content": "Jembatan aman.",
+      "toolCalls": []
+     }
+    ],
+    "context": {
+     "input": 30000,
+     "messages": 5,
+     "overhead": 28502
+    }
+   },
+   "info": {
+    "window": 200000,
+    "estimated": false
+   },
+   "result": {
+    "used": 37137,
+    "window": 200000,
+    "percent": 19,
+    "estimated": false,
+    "level": "ok"
+   }
+  },
+  {
+   "chat": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Buat jembatan kayu di dekat spawn"
+     },
+     {
+      "role": "assistant",
+      "content": "",
+      "toolCalls": [
+       {
+        "id": "a",
+        "name": "project_tree",
+        "args": {
+         "depth": 2
+        }
+       },
+       {
+        "id": "b",
+        "name": "read_script",
+        "args": {
+         "path": "ServerScriptService/Main"
+        }
+       }
+      ],
+      "usage": {
+       "input": 1200,
+       "output": 80
+      },
+      "run": "r1",
+      "undo": "u1",
+      "thinking": [
+       {
+        "type": "thinking"
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "toolCallId": "a",
+      "name": "project_tree",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "Workspace, 12 items"
+     },
+     {
+      "role": "tool",
+      "toolCallId": "b",
+      "name": "read_script",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "Main (60 lines)"
+     },
+     {
+      "role": "assistant",
+      "content": "Selesai: Model \"Jembatan\" di Workspace, 40 stud.",
+      "toolCalls": [],
+      "usage": {
+       "input": 9000,
+       "cached": 100,
+       "output": 300,
+       "steps": 2
+      },
+      "run": "r1"
+     },
+     {
+      "role": "user",
+      "content": "Tambahkan pagar\n\n  dan   lampu",
+      "display": "Tambahkan pagar dan lampu"
+     },
+     {
+      "role": "assistant",
+      "content": "",
+      "toolCalls": [
+       {
+        "id": "c",
+        "name": "run_luau",
+        "args": {
+         "code": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+         "reason": "pagar"
+        }
+       }
+      ],
+      "usage": {
+       "input": 15000,
+       "output": 900
+      }
+     },
+     {
+      "role": "tool",
+      "toolCallId": "c",
+      "name": "run_luau",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "ok",
+      "images": [
+       "shot1"
+      ]
+     },
+     {
+      "role": "tool",
+      "toolCallId": "c2",
+      "name": "studio_output",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "Output"
+     },
+     {
+      "role": "assistant",
+      "content": "Pagar dan LAMPU sudah dipasang.",
+      "toolCalls": []
+     },
+     {
+      "role": "user",
+      "content": "Cek lagi jembatannya",
+      "images": [
+       "ref.png"
+      ],
+      "docs": [
+       "a.pdf"
+      ]
+     },
+     {
+      "role": "assistant",
+      "content": "Jembatan aman.",
+      "toolCalls": []
+     }
+    ],
+    "context": {
+     "input": 30000,
+     "messages": 5,
+     "overhead": 28502,
+     "stale": true
+    }
+   },
+   "info": {
+    "window": 40000,
+    "estimated": false
+   },
+   "result": {
+    "used": 37136,
+    "window": 40000,
+    "percent": 93,
+    "estimated": true,
+    "level": "full"
+   }
+  },
+  {
+   "chat": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Buat jembatan kayu di dekat spawn"
+     },
+     {
+      "role": "assistant",
+      "content": "",
+      "toolCalls": [
+       {
+        "id": "a",
+        "name": "project_tree",
+        "args": {
+         "depth": 2
+        }
+       },
+       {
+        "id": "b",
+        "name": "read_script",
+        "args": {
+         "path": "ServerScriptService/Main"
+        }
+       }
+      ],
+      "usage": {
+       "input": 1200,
+       "output": 80
+      },
+      "run": "r1",
+      "undo": "u1",
+      "thinking": [
+       {
+        "type": "thinking"
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "toolCallId": "a",
+      "name": "project_tree",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "Workspace, 12 items"
+     },
+     {
+      "role": "tool",
+      "toolCallId": "b",
+      "name": "read_script",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "Main (60 lines)"
+     },
+     {
+      "role": "assistant",
+      "content": "Selesai: Model \"Jembatan\" di Workspace, 40 stud.",
+      "toolCalls": [],
+      "usage": {
+       "input": 9000,
+       "cached": 100,
+       "output": 300,
+       "steps": 2
+      },
+      "run": "r1"
+     },
+     {
+      "role": "user",
+      "content": "Tambahkan pagar\n\n  dan   lampu",
+      "display": "Tambahkan pagar dan lampu"
+     },
+     {
+      "role": "assistant",
+      "content": "",
+      "toolCalls": [
+       {
+        "id": "c",
+        "name": "run_luau",
+        "args": {
+         "code": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+         "reason": "pagar"
+        }
+       }
+      ],
+      "usage": {
+       "input": 15000,
+       "output": 900
+      }
+     },
+     {
+      "role": "tool",
+      "toolCallId": "c",
+      "name": "run_luau",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "ok",
+      "images": [
+       "shot1"
+      ]
+     },
+     {
+      "role": "tool",
+      "toolCallId": "c2",
+      "name": "studio_output",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "Output"
+     },
+     {
+      "role": "assistant",
+      "content": "Pagar dan LAMPU sudah dipasang.",
+      "toolCalls": []
+     },
+     {
+      "role": "user",
+      "content": "Cek lagi jembatannya",
+      "images": [
+       "ref.png"
+      ],
+      "docs": [
+       "a.pdf"
+      ]
+     },
+     {
+      "role": "assistant",
+      "content": "Jembatan aman.",
+      "toolCalls": []
+     }
+    ],
+    "context": {
+     "input": 170000,
+     "messages": 99
+    }
+   },
+   "info": {
+    "window": 200000,
+    "estimated": false
+   },
+   "result": {
+    "used": 170000,
+    "window": 200000,
+    "percent": 85,
+    "estimated": false,
+    "level": "full"
+   }
+  },
+  {
+   "chat": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Buat jembatan kayu di dekat spawn"
+     },
+     {
+      "role": "assistant",
+      "content": "",
+      "toolCalls": [
+       {
+        "id": "a",
+        "name": "project_tree",
+        "args": {
+         "depth": 2
+        }
+       },
+       {
+        "id": "b",
+        "name": "read_script",
+        "args": {
+         "path": "ServerScriptService/Main"
+        }
+       }
+      ],
+      "usage": {
+       "input": 1200,
+       "output": 80
+      },
+      "run": "r1",
+      "undo": "u1",
+      "thinking": [
+       {
+        "type": "thinking"
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "toolCallId": "a",
+      "name": "project_tree",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "Workspace, 12 items"
+     },
+     {
+      "role": "tool",
+      "toolCallId": "b",
+      "name": "read_script",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "Main (60 lines)"
+     },
+     {
+      "role": "assistant",
+      "content": "Selesai: Model \"Jembatan\" di Workspace, 40 stud.",
+      "toolCalls": [],
+      "usage": {
+       "input": 9000,
+       "cached": 100,
+       "output": 300,
+       "steps": 2
+      },
+      "run": "r1"
+     },
+     {
+      "role": "user",
+      "content": "Tambahkan pagar\n\n  dan   lampu",
+      "display": "Tambahkan pagar dan lampu"
+     },
+     {
+      "role": "assistant",
+      "content": "",
+      "toolCalls": [
+       {
+        "id": "c",
+        "name": "run_luau",
+        "args": {
+         "code": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+         "reason": "pagar"
+        }
+       }
+      ],
+      "usage": {
+       "input": 15000,
+       "output": 900
+      }
+     },
+     {
+      "role": "tool",
+      "toolCallId": "c",
+      "name": "run_luau",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "ok",
+      "images": [
+       "shot1"
+      ]
+     },
+     {
+      "role": "tool",
+      "toolCallId": "c2",
+      "name": "studio_output",
+      "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "summary": "Output"
+     },
+     {
+      "role": "assistant",
+      "content": "Pagar dan LAMPU sudah dipasang.",
+      "toolCalls": []
+     },
+     {
+      "role": "user",
+      "content": "Cek lagi jembatannya",
+      "images": [
+       "ref.png"
+      ],
+      "docs": [
+       "a.pdf"
+      ]
+     },
+     {
+      "role": "assistant",
+      "content": "Jembatan aman.",
+      "toolCalls": []
+     }
+    ],
+    "context": {
+     "input": 130000,
+     "messages": 12
+    }
+   },
+   "info": {
+    "window": 200000,
+    "estimated": false
+   },
+   "result": {
+    "used": 130000,
+    "window": 200000,
+    "percent": 65,
+    "estimated": false,
+    "level": "high"
+   }
+  }
+ ],
+ "estimate": 8634,
+ "measure": {
+  "input": 42000,
+  "messages": 12,
+  "overhead": 33366
+ },
+ "measureSmall": {
+  "input": 10,
+  "messages": 12,
+  "overhead": 0
+ },
+ "turnCuts": [
+  10,
+  5,
+  0,
+  0,
+  2
+ ],
+ "transcript": "User: Buat jembatan kayu di dekat spawn\n\nAssistant called project_tree({\"depth\":2})\n\nAssistant called read_script({\"path\":\"ServerScriptService/Main\"})\n\nResult of project_tree: Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x =\n\nResult of read_script: Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x =\n\nAssistant: Selesai: Model \"Jembatan\" di Workspace, 40 stud.\n\nUser: Tambahkan pagar\n\n  dan   lampu\n\nAssistant called run_luau({\"code\":\"Baris kode lokal x = 1 -- ünïcödé 🎮\\nBaris kode lokal x = 1 -- ünïcödé 🎮\\nBaris kode lokal x = 1 -- ünïcödé 🎮\\nBaris kode lokal x = 1 -- ünïcödé 🎮\\nBaris kode lokal x = 1 -- ünïcödé 🎮\\nBaris kode lokal x = 1 -- ünïcödé 🎮\\nBaris kode lokal x = 1 -- ünïcödé 🎮\\nBaris kode lokal x = 1 -- ünïcödé 🎮\\nBaris kode lokal x = 1 -- ünïcödé 🎮\\nBaris kode lokal x = 1 -- ünïcödé 🎮\\n\",\"reason\":\"pagar\"})\n\nResult of run_luau: Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x =\n\nResult of studio_output: Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n\n\nAssistant: Pagar dan LAMPU sudah dipasang.\n\nUser: Cek lagi jembatannya\n\nAssistant: Jembatan aman.",
+ "transcriptShort": "(the oldest part of the conversation is left out)\n… x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x =\n\nResult of studio_output: Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n\n\nAssistant: Pagar dan LAMPU sudah dipasang.\n\nUser: Cek lagi jembatannya\n\nAssistant: Jembatan aman.",
+ "compactRequest": [
+  {
+   "role": "user",
+   "content": "Summarise this conversation for the agent that continues it.\nThe user asks you to keep in particular: keep the bridge names\n\n<conversation>\nUser: Buat jembatan kayu di dekat spawn\n\nAssistant called project_tree({\"depth\":2})\n\nAssistant called read_script({\"path\":\"ServerScriptService/Main\"})\n\nResult of project_tree: Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x =\n\nResult of read_script: Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x =\n\nAssistant: Selesai: Model \"Jembatan\" di Workspace, 40 stud.\n\nUser: Tambahkan pagar\n\n  dan   lampu\n\nAssistant called run_luau({\"code\":\"Baris kode lokal x = 1 -- ünïcödé 🎮\\nBaris kode lokal x = 1 -- ünïcödé 🎮\\nBaris kode lokal x = 1 -- ünïcödé 🎮\\nBaris kode lokal x = 1 -- ünïcödé 🎮\\nBaris kode lokal x = 1 -- ünïcödé 🎮\\nBaris kode lokal x = 1 -- ünïcödé 🎮\\nBaris kode lokal x = 1 -- ünïcödé 🎮\\nBaris kode lokal x = 1 -- ünïcödé 🎮\\nBaris kode lokal x = 1 -- ünïcödé 🎮\\nBaris kode lokal x = 1 -- ünïcödé 🎮\\n\",\"reason\":\"pagar\"})\n\nResult of run_luau: Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x =\n\nResult of studio_output: Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n\n\nAssistant: Pagar dan LAMPU sudah dipasang.\n</conversation>"
+  }
+ ],
+ "compactRequestPlain": [
+  {
+   "role": "user",
+   "content": "Summarise this conversation for the agent that continues it.\n\n<conversation>\nUser: Buat jembatan kayu di dekat spawn\n\nAssistant called project_tree({\"depth\":2})\n\nAssistant called read_script({\"path\":\"ServerScriptService/Main\"})\n\nResult of project_tree: Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x =\n</conversation>"
+  }
+ ],
+ "summarised": [
+  {
+   "role": "user",
+   "compact": {
+    "count": 10,
+    "at": "2026-12-17T00:00:00.000Z"
+   },
+   "content": "<summary_of_earlier_conversation>\n## Goals\nJembatan.\n</summary_of_earlier_conversation>\nContinue from this summary. Older tool results are gone: read scripts or the place again when you need exact contents.",
+   "display": "Summary of 10 earlier messages\n\n## Goals\nJembatan."
+  },
+  {
+   "role": "assistant",
+   "compact": {
+    "count": 10,
+    "at": "2026-12-17T00:00:00.000Z"
+   },
+   "content": "Understood. I will continue from this summary.",
+   "toolCalls": []
+  },
+  {
+   "role": "user",
+   "content": "Cek lagi jembatannya",
+   "images": [
+    "ref.png"
+   ],
+   "docs": [
+    "a.pdf"
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": "Jembatan aman.",
+   "toolCalls": []
+  }
+ ],
+ "applied": {
+  "count": 10,
+  "removed": 10
+ },
+ "shortened": [
+  {
+   "role": "user",
+   "content": "Buat jembatan kayu di dekat spawn"
+  },
+  {
+   "role": "assistant",
+   "content": "",
+   "toolCalls": [
+    {
+     "id": "a",
+     "name": "project_tree",
+     "args": {
+      "depth": 2
+     }
+    },
+    {
+     "id": "b",
+     "name": "read_script",
+     "args": {
+      "path": "ServerScriptService/Main"
+     }
+    }
+   ],
+   "usage": {
+    "input": 1200,
+    "output": 80
+   },
+   "run": "r1",
+   "undo": "u1",
+   "thinking": [
+    {
+     "type": "thinking"
+    }
+   ]
+  },
+  {
+   "role": "tool",
+   "toolCallId": "a",
+   "name": "project_tree",
+   "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris ko\n…(tool output shortened because the context was nearly full — call the tool again if you need it)",
+   "summary": "Workspace, 12 items",
+   "compacted": true
+  },
+  {
+   "role": "tool",
+   "toolCallId": "b",
+   "name": "read_script",
+   "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+   "summary": "Main (60 lines)"
+  },
+  {
+   "role": "assistant",
+   "content": "Selesai: Model \"Jembatan\" di Workspace, 40 stud.",
+   "toolCalls": [],
+   "usage": {
+    "input": 9000,
+    "cached": 100,
+    "output": 300,
+    "steps": 2
+   },
+   "run": "r1"
+  }
+ ],
+ "shortenCount": 1,
+ "frozen": [
+  {
+   "role": "user",
+   "content": "Buat jembatan kayu di dekat spawn"
+  },
+  {
+   "role": "assistant",
+   "content": "",
+   "toolCalls": [
+    {
+     "id": "a",
+     "name": "project_tree",
+     "args": {
+      "depth": 2
+     }
+    },
+    {
+     "id": "b",
+     "name": "read_script",
+     "args": {
+      "path": "ServerScriptService/Main"
+     }
+    }
+   ],
+   "usage": {
+    "input": 1200,
+    "output": 80
+   },
+   "run": "r1",
+   "undo": "u1",
+   "thinking": [
+    {
+     "type": "thinking"
+    }
+   ]
+  },
+  {
+   "role": "tool",
+   "toolCallId": "a",
+   "name": "project_tree",
+   "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris ko\n…(older tool output shortened to save tokens — call the tool again if you need it)",
+   "summary": "Workspace, 12 items",
+   "compacted": true
+  },
+  {
+   "role": "tool",
+   "toolCallId": "b",
+   "name": "read_script",
+   "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris ko\n…(older tool output shortened to save tokens — call the tool again if you need it)",
+   "summary": "Main (60 lines)",
+   "compacted": true
+  },
+  {
+   "role": "assistant",
+   "content": "Selesai: Model \"Jembatan\" di Workspace, 40 stud.",
+   "toolCalls": [],
+   "usage": {
+    "input": 9000,
+    "cached": 100,
+    "output": 300,
+    "steps": 2
+   },
+   "run": "r1"
+  },
+  {
+   "role": "user",
+   "content": "Tambahkan pagar\n\n  dan   lampu",
+   "display": "Tambahkan pagar dan lampu"
+  },
+  {
+   "role": "assistant",
+   "content": "",
+   "toolCalls": [
+    {
+     "id": "c",
+     "name": "run_luau",
+     "args": {
+      "code": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+      "reason": "pagar"
+     }
+    }
+   ],
+   "usage": {
+    "input": 15000,
+    "output": 900
+   }
+  },
+  {
+   "role": "tool",
+   "toolCallId": "c",
+   "name": "run_luau",
+   "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris ko\n…(older tool output shortened to save tokens — call the tool again if you need it)",
+   "summary": "ok",
+   "images": [
+    "shot1"
+   ],
+   "compacted": true
+  },
+  {
+   "role": "tool",
+   "toolCallId": "c2",
+   "name": "studio_output",
+   "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+   "summary": "Output"
+  },
+  {
+   "role": "assistant",
+   "content": "Pagar dan LAMPU sudah dipasang.",
+   "toolCalls": []
+  },
+  {
+   "role": "user",
+   "content": "Cek lagi jembatannya",
+   "images": [
+    "ref.png"
+   ],
+   "docs": [
+    "a.pdf"
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": "Jembatan aman.",
+   "toolCalls": []
+  },
+  {
+   "role": "user",
+   "content": "lagi"
+  },
+  {
+   "role": "assistant",
+   "content": "ok",
+   "toolCalls": []
+  }
+ ],
+ "frozenResult": true,
+ "frozeLow": false,
+ "stats": {
+  "messages": 15,
+  "userMessages": 4,
+  "answers": 4,
+  "toolCalls": 5,
+  "usage": {
+   "input": 26900,
+   "cached": 100,
+   "written": 0,
+   "output": 1400,
+   "steps": 2
+  },
+  "compactions": 1,
+  "compactUsage": {
+   "input": 500,
+   "output": 40
+  },
+  "archived": 3
+ },
+ "statsSummarised": {
+  "messages": 2,
+  "userMessages": 1,
+  "answers": 0,
+  "toolCalls": 0,
+  "usage": {
+   "input": 0,
+   "cached": 0,
+   "written": 0,
+   "output": 0,
+   "steps": 0
+  },
+  "compactions": 1,
+  "compactUsage": null,
+  "archived": 0
+ },
+ "branches": [
+  null,
+  [
+   {
+    "role": "user",
+    "content": "Buat jembatan kayu di dekat spawn"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "toolCalls": [
+     {
+      "id": "a",
+      "name": "project_tree",
+      "args": {
+       "depth": 2
+      }
+     },
+     {
+      "id": "b",
+      "name": "read_script",
+      "args": {
+       "path": "ServerScriptService/Main"
+      }
+     }
+    ],
+    "usage": {
+     "input": 1200,
+     "output": 80
+    }
+   },
+   {
+    "role": "tool",
+    "toolCallId": "a",
+    "name": "project_tree",
+    "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+    "summary": "Workspace, 12 items"
+   },
+   {
+    "role": "tool",
+    "toolCallId": "b",
+    "name": "read_script",
+    "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+    "summary": "Main (60 lines)"
+   },
+   {
+    "role": "assistant",
+    "content": "Selesai: Model \"Jembatan\" di Workspace, 40 stud.",
+    "toolCalls": [],
+    "usage": {
+     "input": 9000,
+     "cached": 100,
+     "output": 300,
+     "steps": 2
+    }
+   }
+  ],
+  [
+   {
+    "role": "user",
+    "content": "Buat jembatan kayu di dekat spawn"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "toolCalls": [
+     {
+      "id": "a",
+      "name": "project_tree",
+      "args": {
+       "depth": 2
+      }
+     },
+     {
+      "id": "b",
+      "name": "read_script",
+      "args": {
+       "path": "ServerScriptService/Main"
+      }
+     }
+    ],
+    "usage": {
+     "input": 1200,
+     "output": 80
+    }
+   },
+   {
+    "role": "tool",
+    "toolCallId": "a",
+    "name": "project_tree",
+    "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+    "summary": "Workspace, 12 items"
+   },
+   {
+    "role": "tool",
+    "toolCallId": "b",
+    "name": "read_script",
+    "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+    "summary": "Main (60 lines)"
+   },
+   {
+    "role": "assistant",
+    "content": "Selesai: Model \"Jembatan\" di Workspace, 40 stud.",
+    "toolCalls": [],
+    "usage": {
+     "input": 9000,
+     "cached": 100,
+     "output": 300,
+     "steps": 2
+    }
+   }
+  ],
+  [
+   {
+    "role": "user",
+    "content": "Buat jembatan kayu di dekat spawn"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "toolCalls": [
+     {
+      "id": "a",
+      "name": "project_tree",
+      "args": {
+       "depth": 2
+      }
+     },
+     {
+      "id": "b",
+      "name": "read_script",
+      "args": {
+       "path": "ServerScriptService/Main"
+      }
+     }
+    ],
+    "usage": {
+     "input": 1200,
+     "output": 80
+    }
+   },
+   {
+    "role": "tool",
+    "toolCallId": "a",
+    "name": "project_tree",
+    "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+    "summary": "Workspace, 12 items"
+   },
+   {
+    "role": "tool",
+    "toolCallId": "b",
+    "name": "read_script",
+    "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+    "summary": "Main (60 lines)"
+   },
+   {
+    "role": "assistant",
+    "content": "Selesai: Model \"Jembatan\" di Workspace, 40 stud.",
+    "toolCalls": [],
+    "usage": {
+     "input": 9000,
+     "cached": 100,
+     "output": 300,
+     "steps": 2
+    }
+   }
+  ],
+  [
+   {
+    "role": "user",
+    "content": "Buat jembatan kayu di dekat spawn"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "toolCalls": [
+     {
+      "id": "a",
+      "name": "project_tree",
+      "args": {
+       "depth": 2
+      }
+     },
+     {
+      "id": "b",
+      "name": "read_script",
+      "args": {
+       "path": "ServerScriptService/Main"
+      }
+     }
+    ],
+    "usage": {
+     "input": 1200,
+     "output": 80
+    }
+   },
+   {
+    "role": "tool",
+    "toolCallId": "a",
+    "name": "project_tree",
+    "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+    "summary": "Workspace, 12 items"
+   },
+   {
+    "role": "tool",
+    "toolCallId": "b",
+    "name": "read_script",
+    "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+    "summary": "Main (60 lines)"
+   },
+   {
+    "role": "assistant",
+    "content": "Selesai: Model \"Jembatan\" di Workspace, 40 stud.",
+    "toolCalls": [],
+    "usage": {
+     "input": 9000,
+     "cached": 100,
+     "output": 300,
+     "steps": 2
+    }
+   },
+   {
+    "role": "user",
+    "content": "Tambahkan pagar\n\n  dan   lampu",
+    "display": "Tambahkan pagar dan lampu"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "toolCalls": [
+     {
+      "id": "c",
+      "name": "run_luau",
+      "args": {
+       "code": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+       "reason": "pagar"
+      }
+     }
+    ],
+    "usage": {
+     "input": 15000,
+     "output": 900
+    }
+   },
+   {
+    "role": "tool",
+    "toolCallId": "c",
+    "name": "run_luau",
+    "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+    "summary": "ok",
+    "images": [
+     "shot1"
+    ]
+   },
+   {
+    "role": "tool",
+    "toolCallId": "c2",
+    "name": "studio_output",
+    "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+    "summary": "Output"
+   },
+   {
+    "role": "assistant",
+    "content": "Pagar dan LAMPU sudah dipasang.",
+    "toolCalls": []
+   }
+  ],
+  [
+   {
+    "role": "user",
+    "content": "Buat jembatan kayu di dekat spawn"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "toolCalls": [
+     {
+      "id": "a",
+      "name": "project_tree",
+      "args": {
+       "depth": 2
+      }
+     },
+     {
+      "id": "b",
+      "name": "read_script",
+      "args": {
+       "path": "ServerScriptService/Main"
+      }
+     }
+    ],
+    "usage": {
+     "input": 1200,
+     "output": 80
+    }
+   },
+   {
+    "role": "tool",
+    "toolCallId": "a",
+    "name": "project_tree",
+    "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+    "summary": "Workspace, 12 items"
+   },
+   {
+    "role": "tool",
+    "toolCallId": "b",
+    "name": "read_script",
+    "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+    "summary": "Main (60 lines)"
+   },
+   {
+    "role": "assistant",
+    "content": "Selesai: Model \"Jembatan\" di Workspace, 40 stud.",
+    "toolCalls": [],
+    "usage": {
+     "input": 9000,
+     "cached": 100,
+     "output": 300,
+     "steps": 2
+    }
+   },
+   {
+    "role": "user",
+    "content": "Tambahkan pagar\n\n  dan   lampu",
+    "display": "Tambahkan pagar dan lampu"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "toolCalls": [
+     {
+      "id": "c",
+      "name": "run_luau",
+      "args": {
+       "code": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+       "reason": "pagar"
+      }
+     }
+    ],
+    "usage": {
+     "input": 15000,
+     "output": 900
+    }
+   },
+   {
+    "role": "tool",
+    "toolCallId": "c",
+    "name": "run_luau",
+    "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+    "summary": "ok",
+    "images": [
+     "shot1"
+    ]
+   },
+   {
+    "role": "tool",
+    "toolCallId": "c2",
+    "name": "studio_output",
+    "content": "Baris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\nBaris kode lokal x = 1 -- ünïcödé 🎮\n",
+    "summary": "Output"
+   },
+   {
+    "role": "assistant",
+    "content": "Pagar dan LAMPU sudah dipasang.",
+    "toolCalls": []
+   },
+   {
+    "role": "user",
+    "content": "Cek lagi jembatannya",
+    "images": [
+     "ref.png"
+    ],
+    "docs": [
+     "a.pdf"
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": "Jembatan aman.",
+    "toolCalls": []
+   }
+  ],
+  null
+ ],
+ "markdown": "# Jembatan kayu\n\n_Exported from the ProNesia AI tab on 2026-12-17 · anthropic / claude-sonnet-4_\n\n## You\n\nBuat jembatan kayu di dekat spawn\n\n## You\n\nBuat jembatan kayu di dekat spawn\n\n- `project_tree` Workspace, 12 items\n- `read_script` Main (60 lines)\n\n## AI\n\nSelesai: Model \"Jembatan\" di Workspace, 40 stud.\n\n## You\n\nTambahkan pagar dan lampu\n\n- `run_luau` ok\n- `studio_output` Output\n\n## AI\n\nPagar dan LAMPU sudah dipasang.\n\n## You\n\nCek lagi jembatannya\n\n## AI\n\nJembatan aman.\n",
+ "markdownSummarised": "# AI chat\n\n_Exported from the ProNesia AI tab on 2026-12-17 · ? / claude-sonnet-4_\n\n## Summary of earlier messages\n\nSummary of 10 earlier messages\n\n## Goals\nJembatan.\n\n## You\n\nCek lagi jembatannya\n\n## AI\n\nJembatan aman.\n",
+ "exportNames": [
+  "Chat - Jembatan kayu.md",
+  "Chat - Bangun - tower- -besar-.md",
+  "Chat - AI chat.md",
+  "Catatan. saya.md",
+  "rahasia.txt",
+  "document.md",
+  "Chat - TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT.md"
+ ],
+ "searches": [
+  {
+   "hits": 5,
+   "snippet": "Buat jembatan kayu di dekat spawn"
+  },
+  {
+   "hits": 2,
+   "snippet": "Tambahkan pagar dan lampu"
+  },
+  {
+   "hits": 2,
+   "snippet": "Tambahkan pagar dan lampu"
+  },
+  null,
+  null,
+  {
+   "hits": 1,
+   "snippet": "Buat jembatan kayu di dekat spawn"
+  },
+  null
+ ]
+}

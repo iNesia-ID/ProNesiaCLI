@@ -2,6 +2,7 @@
 //! Chat disimpan di projects/<id>/chats/<chat>.json dengan format pesan netral yang sama dengan v1.
 use crate::agents;
 use crate::app::App;
+use crate::chatctx;
 use crate::providers::{self, Settings};
 use crate::tools::{self, ToolCtx};
 use crate::util::*;
@@ -14,6 +15,8 @@ use tokio::sync::oneshot;
 
 pub const MAX_STEPS: usize = 60;
 pub const APPROVAL_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+/// Pesan yang boleh menunggu di antrean satu chat selama AI masih menjawab (sama dengan v1).
+pub const MAX_QUEUE: usize = 10;
 
 pub struct Run {
     pub id: String,
@@ -22,6 +25,8 @@ pub struct Run {
     pub events: Mutex<Vec<Value>>,
     pub status: Mutex<String>,
     pub cancel: AtomicBool,
+    /// Ringkasan otomatis gagal sekali di jawaban ini: jangan dicoba lagi, pendekkan hasil tool saja.
+    pub compact_failed: AtomicBool,
 }
 
 impl Run {
@@ -42,8 +47,11 @@ impl Run {
 pub struct Ai {
     runs: Mutex<HashMap<String, Arc<Run>>>,
     approvals: Mutex<HashMap<String, (String, oneshot::Sender<String>)>>,
+    /// Antrean per chat (kunci project\0chat), hanya di memori seperti v1: aplikasi ditutup = antrean kosong.
+    queues: Mutex<HashMap<String, Vec<Value>>>,
 }
 
+#[derive(Clone)]
 pub struct SendOptions {
     pub text: String,
     pub provider: String,
@@ -102,6 +110,8 @@ pub fn delete_chat(app: &App, project: &str, id: &str) -> R<()> {
     let file = chat_file(app, project, id)?;
     check(file.exists(), "Chat not found")?;
     std::fs::remove_file(file)?;
+    let _ = std::fs::remove_file(archive_file(app, project, id)?);
+    app.ai.queues.lock().unwrap().remove(&queue_key(project, id));
     app.hub.wake();
     Ok(())
 }
@@ -200,16 +210,18 @@ impl Ai {
 
 /// Mulai jawaban baru di sebuah chat. Mengembalikan id run.
 pub fn send(app: &Arc<App>, project: &str, chat_id: &str, options: SendOptions) -> R<String> {
-    check(!options.text.trim().is_empty() && options.text.chars().count() <= 100_000, "Write a message (max 100000 characters)")?;
-    check(["direct", "review", "plan"].contains(&options.mode.as_str()), "Mode: direct, review or plan")?;
+    validate(app, &options)?;
     check(app.ai.active_run(chat_id).is_none(), "This chat is still answering. Stop it or wait.")?;
     let config = app.store.ai_config();
-    // Validasi provider/model/kunci sebelum mulai, supaya galat langsung terlihat.
-    Settings::from_config(&config, &options.provider, &options.model, &options.effort)?;
     let mut chat = load_chat(app, project, chat_id)?;
     let messages = chat["messages"].as_array_mut().ok_or_else(|| ApiError::bad("Chat file is damaged"))?;
     let first = messages.is_empty();
+    // Hasil tool lama yang panjang dipendekkan sekaligus (jarang, supaya cache prompt provider tetap terpakai), seperti v1.
+    let frozen = chatctx::freeze_history(messages, 2, chatctx::COMPACT_AT);
     messages.push(json!({ "role": "user", "content": options.text }));
+    if frozen && chat["context"].is_object() {
+        chat["context"]["stale"] = json!(true);
+    }
     if first || chat["title"] == "Chat baru" {
         chat["title"] = json!(clip(options.text.lines().next().unwrap_or("Chat").trim(), 60));
     }
@@ -226,15 +238,7 @@ pub fn send(app: &Arc<App>, project: &str, chat_id: &str, options: SendOptions) 
     config["defaults"]["effort"] = json!(options.effort);
     app.store.save_ai_config(&config)?;
 
-    let run = Arc::new(Run {
-        id: new_id(),
-        chat: chat_id.to_string(),
-        project: project.to_string(),
-        events: Mutex::new(Vec::new()),
-        status: Mutex::new("running".into()),
-        cancel: AtomicBool::new(false),
-    });
-    app.ai.runs.lock().unwrap().insert(run.id.clone(), run.clone());
+    let run = new_run(app, project, chat_id);
     run.push(app, json!({ "kind": "status", "text": "Berpikir…" }));
     let id = run.id.clone();
     let app = app.clone();
@@ -256,10 +260,141 @@ pub fn send(app: &Arc<App>, project: &str, chat_id: &str, options: SendOptions) 
                 "error"
             }
         };
-        *run.status.lock().unwrap() = status.to_string();
-        run.push(&app, json!({ "kind": "done", "status": status }));
+        finish_run(&app, &run, status, json!({}));
     });
     Ok(id)
+}
+
+fn validate(app: &App, options: &SendOptions) -> R<()> {
+    check(!options.text.trim().is_empty() && options.text.chars().count() <= 100_000, "Write a message (max 100000 characters)")?;
+    check(["direct", "review", "plan"].contains(&options.mode.as_str()), "Mode: direct, review or plan")?;
+    // Validasi provider/model/kunci sebelum mulai, supaya galat langsung terlihat.
+    Settings::from_config(&app.store.ai_config(), &options.provider, &options.model, &options.effort)?;
+    Ok(())
+}
+
+fn new_run(app: &App, project: &str, chat_id: &str) -> Arc<Run> {
+    let run = Arc::new(Run {
+        id: new_id(),
+        chat: chat_id.to_string(),
+        project: project.to_string(),
+        events: Mutex::new(Vec::new()),
+        status: Mutex::new("running".into()),
+        cancel: AtomicBool::new(false),
+        compact_failed: AtomicBool::new(false),
+    });
+    let mut runs = app.ai.runs.lock().unwrap();
+    // Simpan paling banyak 50 run selesai, seperti v1.
+    if runs.len() >= 50 {
+        let mut old: Vec<(i64, String)> = runs
+            .iter()
+            .filter(|(_, r)| *r.status.lock().unwrap() != "running")
+            .map(|(k, r)| (r.events.lock().unwrap().first().and_then(|e| e["at"].as_i64()).unwrap_or(0), k.clone()))
+            .collect();
+        old.sort();
+        let extra = runs.len() - 49;
+        for (_, key) in old.into_iter().take(extra) {
+            runs.remove(&key);
+        }
+    }
+    runs.insert(run.id.clone(), run.clone());
+    run
+}
+
+/// Kirim, atau taruh di antrean kalau chat ini masih menjawab. Pesan di antrean dikirim otomatis setelah jawaban selesai.
+pub fn send_or_queue(app: &Arc<App>, project: &str, chat_id: &str, options: SendOptions) -> R<Value> {
+    validate(app, &options)?;
+    load_chat(app, project, chat_id)?;
+    if app.ai.active_run(chat_id).is_none() {
+        return Ok(json!({ "run": send(app, project, chat_id, options)? }));
+    }
+    let key = queue_key(project, chat_id);
+    let mut queues = app.ai.queues.lock().unwrap();
+    let list = queues.entry(key).or_default();
+    check(list.len() < MAX_QUEUE, &format!("Up to {MAX_QUEUE} messages can wait. Send the rest after this answer."))?;
+    let item = json!({ "id": new_id(), "at": now_iso(), "text": options.text, "provider": options.provider, "model": options.model,
+        "mode": options.mode, "effort": options.effort });
+    list.push(item.clone());
+    let position = list.len();
+    drop(queues);
+    announce_queue(app, project, chat_id);
+    Ok(json!({ "queued": true, "queueId": item["id"], "position": position }))
+}
+
+fn queue_key(project: &str, chat: &str) -> String {
+    format!("{project}\u{0}{chat}")
+}
+
+/// Antrean seperti yang ditampilkan panel.
+pub fn queue_view(app: &App, project: &str, chat_id: &str) -> Value {
+    let queues = app.ai.queues.lock().unwrap();
+    let list = queues.get(&queue_key(project, chat_id)).cloned().unwrap_or_default();
+    json!(list.iter().map(|q| json!({ "id": q["id"], "text": clip(q["text"].as_str().unwrap_or(""), 300), "at": q["at"] })).collect::<Vec<_>>())
+}
+
+fn announce_queue(app: &App, project: &str, chat_id: &str) {
+    if let Some(run) = app.ai.latest_run(chat_id) {
+        run.push(app, json!({ "kind": "queue", "items": queue_view(app, project, chat_id) }));
+    }
+    app.hub.wake();
+}
+
+/// Hapus satu pesan dari antrean (atau semuanya kalau id kosong). Mengembalikan teks yang dihapus.
+pub fn unqueue(app: &App, project: &str, chat_id: &str, id: &str) -> Vec<Value> {
+    let key = queue_key(project, chat_id);
+    let mut queues = app.ai.queues.lock().unwrap();
+    let list = queues.remove(&key).unwrap_or_default();
+    let (removed, keep): (Vec<Value>, Vec<Value>) = list.into_iter().partition(|q| id.is_empty() || q["id"] == id);
+    if !keep.is_empty() {
+        queues.insert(key, keep);
+    }
+    drop(queues);
+    if !removed.is_empty() {
+        announce_queue(app, project, chat_id);
+    }
+    removed.iter().map(|q| json!({ "id": q["id"], "text": q["text"] })).collect()
+}
+
+/// Akhir sebuah run. Selesai normal: pesan pertama di antrean langsung dikirim dan event done menyebut run berikutnya.
+/// Dihentikan atau galat: antrean dikembalikan ke panel (returned) supaya teksnya tidak hilang dan tidak ada yang jalan
+/// setelah Stop.
+fn finish_run(app: &Arc<App>, run: &Arc<Run>, status: &str, mut done: Value) {
+    *run.status.lock().unwrap() = status.to_string();
+    done["kind"] = json!("done");
+    done["status"] = json!(status);
+    if status == "done" {
+        let next = {
+            let mut queues = app.ai.queues.lock().unwrap();
+            let key = queue_key(&run.project, &run.chat);
+            let item = queues.get_mut(&key).filter(|l| !l.is_empty()).map(|l| l.remove(0));
+            if queues.get(&key).is_some_and(|l| l.is_empty()) {
+                queues.remove(&key);
+            }
+            item
+        };
+        if let Some(item) = next {
+            let s = |k: &str| item[k].as_str().unwrap_or("").to_string();
+            let options = SendOptions { text: s("text"), provider: s("provider"), model: s("model"), mode: s("mode"), effort: s("effort") };
+            match send(app, &run.project, &run.chat, options) {
+                Ok(next) => {
+                    done["next"] = json!(next);
+                    done["sent"] = json!(item["text"]);
+                }
+                Err(error) => {
+                    run.push(app, json!({ "kind": "error", "text": format!("Pesan di antrean tidak terkirim: {}", error.message) }));
+                    done["returned"] = json!([{ "id": item["id"], "text": item["text"] }]);
+                    done["returned"].as_array_mut().unwrap().extend(unqueue(app, &run.project, &run.chat, ""));
+                }
+            }
+        }
+    } else {
+        let returned = unqueue(app, &run.project, &run.chat, "");
+        if !returned.is_empty() {
+            done["returned"] = json!(returned);
+        }
+    }
+    done["queue"] = queue_view(app, &run.project, &run.chat);
+    run.push(app, done);
 }
 
 async fn ask_approval(app: &Arc<App>, run: &Arc<Run>, name: &str, args: &Value, agent: Option<&str>) -> String {
@@ -324,6 +459,12 @@ async fn run_loop(app: &Arc<App>, run: &Arc<Run>, options: SendOptions) -> R<()>
         }
         let config = app.store.ai_config();
         let settings = Settings::from_config(&config, &options.provider, &options.model, &options.effort)?;
+        if auto_compact(&config) {
+            keep_room(app, run, &config, &options).await?;
+        }
+        if run.cancel.load(Ordering::Relaxed) {
+            return Ok(());
+        }
         let mut chat = load_chat(app, &run.project, &run.chat)?;
         let history = with_turn_images(app, &run.project, sanitize(chat["messages"].as_array().cloned().unwrap_or_default()));
         let system = system_prompt(&ctx);
@@ -338,6 +479,12 @@ async fn run_loop(app: &Arc<App>, run: &Arc<Run>, options: SendOptions) -> R<()>
         }
         chat["messages"].as_array_mut().unwrap().push(assistant);
         chat["updatedAt"] = json!(now_iso());
+        // Yang dihitung provider untuk permintaan ini = konteks yang terpakai (meteran di panel).
+        let input = turn.usage["input"].as_u64().unwrap_or(0);
+        if input > 0 {
+            let used = input + turn.usage["output"].as_u64().unwrap_or(0);
+            chat["context"] = chatctx::measure_context(chat["messages"].as_array().unwrap(), used);
+        }
         save_chat(app, &run.project, &chat)?;
         if turn.tool_calls.is_empty() {
             return Ok(());
@@ -699,6 +846,264 @@ pub async fn undo_answer(app: &Arc<App>, project: &str, chat_id: &str, id: &str,
         app.store.journal(project, json!({ "kind": "undo", "summary": format!("Undid an AI answer ({id})") }))?;
     }
     Ok(result)
+}
+
+// ---------- Konteks: ringkas, meteran, cabang, cari, ekspor, statistik ----------
+
+/// Ringkas otomatis (bawaan nyala): sebelum tiap permintaan model, pesan lama diringkas saat konteks ~80% penuh.
+pub fn auto_compact(config: &Value) -> bool {
+    config["defaults"]["autoCompact"] != json!(false)
+}
+
+pub fn window_info(config: &Value, provider: &str, model: &str) -> Value {
+    chatctx::context_window(provider, model, &config["contextWindows"])
+}
+
+/// Meteran konteks sebuah chat (null kalau chat belum punya provider dan model).
+pub fn meter(app: &App, chat: &Value) -> Value {
+    let (Some(provider), Some(model)) = (chat["provider"].as_str(), chat["model"].as_str()) else { return Value::Null };
+    if provider.is_empty() || model.is_empty() {
+        return Value::Null;
+    }
+    chatctx::context_status(chat, &window_info(&app.store.ai_config(), provider, model))
+}
+
+pub fn set_auto_compact(app: &App, enabled: bool) -> R<Value> {
+    let mut config = app.store.ai_config();
+    config["defaults"]["autoCompact"] = json!(enabled);
+    app.store.save_ai_config(&config)?;
+    Ok(json!({ "autoCompact": enabled }))
+}
+
+/// Ukuran konteks yang diketik pengguna untuk satu model (0 = kembali ke perkiraan).
+pub fn set_context_window(app: &App, provider: &str, model: &str, size: u64) -> R<Value> {
+    let provider = providers::find(provider)?.id;
+    let model = model.trim();
+    check(!model.is_empty() && model.chars().count() <= 300, "Choose a model")?;
+    check(size == 0 || (1000..=10_000_000).contains(&size), "Context size must be 1000 to 10000000 tokens (0 = estimate)")?;
+    let mut config = app.store.ai_config();
+    if !config["contextWindows"].is_object() {
+        config["contextWindows"] = json!({});
+    }
+    let key = format!("{provider}|{model}");
+    if size > 0 {
+        config["contextWindows"][&key] = json!(size);
+    } else {
+        config["contextWindows"].as_object_mut().unwrap().remove(&key);
+    }
+    app.store.save_ai_config(&config)?;
+    Ok(window_info(&config, provider, model))
+}
+
+fn archive_file(app: &App, project: &str, id: &str) -> R<std::path::PathBuf> {
+    Ok(app.store.chats_dir(project)?.join(format!("{}.archive.jsonl", safe_id(id)?)))
+}
+
+/// Pesan yang sudah diringkas, disimpan utuh di <chat>.archive.jsonl (sama dengan v1) untuk ekspor dan statistik.
+pub fn archived(app: &App, project: &str, id: &str) -> Vec<Value> {
+    let Ok(file) = archive_file(app, project, id) else { return Vec::new() };
+    std::fs::read_to_string(file).unwrap_or_default().lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()).filter(|m| m.is_object()).collect()
+}
+
+fn archive(app: &App, project: &str, id: &str, messages: &[Value]) -> R<()> {
+    use std::io::Write;
+    let mut lines = String::new();
+    for m in messages.iter().filter(|m| !chatctx::truthy(&m["compact"])) {
+        let mut copy = m.clone();
+        if let Some(object) = copy.as_object_mut() {
+            for key in ["images", "docs", "thinking"] {
+                object.remove(key);
+            }
+        }
+        lines.push_str(&copy.to_string());
+        lines.push('\n');
+    }
+    if !lines.is_empty() {
+        let mut file = std::fs::OpenOptions::new().create(true).append(true).open(archive_file(app, project, id)?)?;
+        file.write_all(lines.as_bytes())?;
+    }
+    Ok(())
+}
+
+/// Ringkas messages[0..cut) dengan model chat. Mengembalikan jumlah pesan yang diringkas dan ringkasannya.
+async fn summarize(app: &App, project: &str, chat_id: &str, settings: &Settings, cut: usize, instructions: &str) -> R<(usize, String)> {
+    let chat = load_chat(app, project, chat_id)?;
+    let messages = chat["messages"].as_array().cloned().unwrap_or_default();
+    let request = chatctx::compact_request(&messages[..cut.min(messages.len())], instructions);
+    let turn = providers::chat(settings, chatctx::COMPACT_SYSTEM, &request, &[], &mut |_: &str| {}).await?;
+    let summary = turn.content.trim().to_string();
+    check(!summary.is_empty(), "The model returned an empty summary")?;
+    // Muat ulang: chat bisa berubah selama model meringkas (misalnya diganti nama).
+    let mut chat = load_chat(app, project, chat_id)?;
+    let messages = chat["messages"].as_array_mut().ok_or_else(|| ApiError::bad("Chat file is damaged"))?;
+    let (removed, count) = chatctx::apply_summary(messages, cut, &summary, &now_iso());
+    archive(app, project, chat_id, &removed)?;
+    let input = turn.usage["input"].as_f64().unwrap_or(0.0);
+    let output = turn.usage["output"].as_f64().unwrap_or(0.0);
+    let old = &chat["compactUsage"];
+    let add = |key: &str, value: f64| chatctx::number(old[key].as_f64().unwrap_or(0.0) + value);
+    chat["compactUsage"] = json!({ "input": add("input", input), "cached": add("cached", 0.0), "written": add("written", 0.0), "output": add("output", output), "steps": add("steps", 1.0) });
+    chat["compactions"] = json!(chat["compactions"].as_u64().unwrap_or(0) + 1);
+    if !chat["context"].is_object() {
+        chat["context"] = json!({});
+    }
+    chat["context"]["stale"] = json!(true);
+    chat["updatedAt"] = json!(now_iso());
+    save_chat(app, project, &chat)?;
+    Ok((count, summary))
+}
+
+/// Sebelum tiap permintaan model sebuah jawaban: sisakan ruang di jendela konteks.
+async fn keep_room(app: &Arc<App>, run: &Arc<Run>, config: &Value, options: &SendOptions) -> R<()> {
+    let info = window_info(config, &options.provider, &options.model);
+    let window = info["window"].as_f64().unwrap_or(0.0);
+    let used = |chat: &Value| chatctx::context_status(chat, &info)["used"].as_f64().unwrap_or(0.0);
+    let chat = load_chat(app, &run.project, &run.chat)?;
+    if used(&chat) < window * chatctx::AUTO_COMPACT_AT {
+        return Ok(());
+    }
+    let messages = chat["messages"].as_array().cloned().unwrap_or_default();
+    let cut = chatctx::turn_cut(&messages, 1);
+    if !run.compact_failed.load(Ordering::Relaxed) && messages[..cut].iter().any(|m| !chatctx::truthy(&m["compact"])) {
+        let percent = chatctx::context_status(&chat, &info)["percent"].clone();
+        run.push(app, json!({ "kind": "notice", "text": format!("Konteks sudah {percent}% penuh. Pesan lama diringkas dulu supaya jawabannya muat.") }));
+        run.push(app, json!({ "kind": "status", "text": "Meringkas pesan lama…" }));
+        let settings = Settings::from_config(config, &options.provider, &options.model, "")?;
+        match summarize(app, &run.project, &run.chat, &settings, cut, "").await {
+            Ok((count, summary)) => {
+                let chat = load_chat(app, &run.project, &run.chat)?;
+                run.push(app, json!({ "kind": "compacted", "count": count, "summary": summary, "auto": true, "context": meter(app, &chat) }));
+            }
+            Err(error) => {
+                run.compact_failed.store(true, Ordering::Relaxed);
+                run.push(
+                    app,
+                    json!({ "kind": "notice", "text": format!("Pesan lama tidak bisa diringkas ({}). Hasil tool lama dipendekkan saja.", error.message) }),
+                );
+            }
+        }
+    }
+    let mut chat = load_chat(app, &run.project, &run.chat)?;
+    if used(&chat) >= window * chatctx::AUTO_COMPACT_AT {
+        let messages = chat["messages"].as_array_mut().unwrap();
+        let shortened = chatctx::freeze_history(messages, 1, 0) || chatctx::shorten_current(messages, 4) > 0;
+        if shortened {
+            if !chat["context"].is_object() {
+                chat["context"] = json!({});
+            }
+            chat["context"]["stale"] = json!(true);
+            save_chat(app, &run.project, &chat)?;
+        }
+    }
+    Ok(())
+}
+
+/// Tombol Ringkas (/compact v1): ringkas semua pesan sebelum giliran terakhir. Berjalan seperti jawaban, dengan event.
+pub fn compact(app: &Arc<App>, project: &str, chat_id: &str, provider: &str, model: &str, instructions: &str) -> R<String> {
+    let chat = load_chat(app, project, chat_id)?;
+    check(app.ai.active_run(chat_id).is_none(), "Wait for the answer to finish, then compact")?;
+    check(instructions.chars().count() <= 2000, "Instructions: max 2000 characters")?;
+    let provider = if provider.is_empty() { chat["provider"].as_str().unwrap_or("") } else { provider }.to_string();
+    let model = if model.trim().is_empty() { chat["model"].as_str().unwrap_or("") } else { model }.trim().to_string();
+    let settings = Settings::from_config(&app.store.ai_config(), &provider, &model, "")?;
+    let messages = chat["messages"].as_array().cloned().unwrap_or_default();
+    let cut = chatctx::turn_cut(&messages, 1);
+    check(messages[..cut].iter().any(|m| !chatctx::truthy(&m["compact"])), "Nothing to compact yet: the chat has only one turn")?;
+    let run = new_run(app, project, chat_id);
+    run.push(app, json!({ "kind": "status", "text": "Meringkas…" }));
+    let id = run.id.clone();
+    let (app, instructions) = (app.clone(), instructions.to_string());
+    tokio::spawn(async move {
+        match summarize(&app, &run.project, &run.chat, &settings, cut, &instructions).await {
+            Ok((count, summary)) => {
+                let context = load_chat(&app, &run.project, &run.chat).map(|c| meter(&app, &c)).unwrap_or(Value::Null);
+                run.push(&app, json!({ "kind": "compacted", "count": count, "summary": summary, "context": context }));
+                if run.cancel.load(Ordering::Relaxed) {
+                    finish_run(&app, &run, "stopped", json!({ "compacted": true }));
+                } else {
+                    finish_run(&app, &run, "done", json!({ "compacted": true }));
+                }
+            }
+            Err(error) => {
+                run.push(&app, json!({ "kind": "error", "text": format!("Gagal meringkas: {}", error.message) }));
+                finish_run(&app, &run, "error", json!({ "compacted": false }));
+            }
+        }
+    });
+    Ok(id)
+}
+
+/// Cabang: chat baru berisi semua pesan sampai akhir jawaban yang memuat pesan `index` (-1 = semuanya).
+pub fn branch(app: &App, project: &str, chat_id: &str, index: i64) -> R<Value> {
+    let chat = load_chat(app, project, chat_id)?;
+    let messages = chat["messages"].as_array().cloned().unwrap_or_default();
+    let at = if index < 0 { messages.len() as i64 - 1 } else { index };
+    let copy = chatctx::branch_messages(&messages, at).filter(|m| !m.is_empty()).ok_or_else(|| ApiError::bad("Pick a message to branch from"))?;
+    let now = now_iso();
+    let title = format!("{} (cabang)", chat["title"].as_str().filter(|t| !t.is_empty()).unwrap_or("Chat"));
+    let branch = json!({ "id": new_id(), "title": clip(&title, 80), "createdAt": now, "updatedAt": now, "provider": chat["provider"], "model": chat["model"],
+        "mode": chat["mode"], "branchOf": { "chatId": chat["id"], "index": at }, "messages": copy, "permissions": {} });
+    save_chat(app, project, &branch)?;
+    app.hub.wake();
+    Ok(json!({ "chatId": branch["id"], "title": branch["title"], "messages": copy.len() }))
+}
+
+/// Cari teks di semua chat place ini (judul dan pesan).
+pub fn search(app: &App, project: &str, query: &str) -> R<Value> {
+    let query = query.trim();
+    check(query.chars().count() >= 2 && query.chars().count() <= 200, "Type at least 2 characters")?;
+    let mut rows = Vec::new();
+    for entry in std::fs::read_dir(app.store.chats_dir(project)?)?.filter_map(|e| e.ok()) {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let chat = read_json(&path, Value::Null);
+        if !chat.is_object() {
+            continue;
+        }
+        if let Some(found) = chatctx::search_chat(&chat, query) {
+            let mut row =
+                json!({ "id": chat["id"], "title": chat["title"], "updatedAt": chat["updatedAt"], "provider": chat["provider"], "model": chat["model"] });
+            for (key, value) in found.as_object().into_iter().flatten() {
+                row[key] = value.clone();
+            }
+            rows.push(row);
+        }
+    }
+    rows.sort_by(|a, b| b["updatedAt"].as_str().unwrap_or("").cmp(a["updatedAt"].as_str().unwrap_or("")));
+    rows.truncate(50);
+    Ok(json!({ "query": query, "chats": rows }))
+}
+
+/// Ekspor chat (termasuk pesan yang sudah diringkas) ke dokumen Markdown baru di tab Dokumen.
+pub fn export(app: &App, project: &str, chat_id: &str, name: &str) -> R<Value> {
+    let chat = load_chat(app, project, chat_id)?;
+    let wanted = chatctx::export_name(chat["title"].as_str().unwrap_or(""), &clip(name, 80));
+    let taken: Vec<String> = app.store.list_docs(project)?.iter().filter_map(|d| d["name"].as_str().map(|n| n.to_lowercase())).collect();
+    let mut doc = crate::store::doc_name(&wanted)?;
+    let (base, ext) = match doc.rfind('.') {
+        Some(dot) => (doc[..dot].to_string(), doc[dot..].to_string()),
+        None => (doc.clone(), String::new()),
+    };
+    let mut n = 2;
+    while taken.contains(&doc.to_lowercase()) {
+        doc = crate::store::doc_name(&format!("{}-{n}{ext}", base.chars().take(70).collect::<String>()))?;
+        n += 1;
+    }
+    let text = chatctx::chat_markdown(&chat, &archived(app, project, chat_id), &now_iso());
+    let saved = app.store.save_doc(project, &doc, &text.chars().take(500_000).collect::<String>())?;
+    app.hub.wake();
+    Ok(json!({ "name": saved }))
+}
+
+pub fn stats(app: &App, project: &str, chat_id: &str) -> R<Value> {
+    let chat = load_chat(app, project, chat_id)?;
+    let mut out = json!({ "id": chat["id"], "title": chat["title"], "provider": chat["provider"], "model": chat["model"], "context": meter(app, &chat) });
+    for (key, value) in chatctx::chat_stats(&chat, &archived(app, project, chat_id)).as_object().into_iter().flatten() {
+        out[key] = value.clone();
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
