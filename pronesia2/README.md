@@ -6,7 +6,7 @@ penghubung kecil tanpa jendela (**ProNesia Connector**), karena API Studio hanya
 ```
 pronesia2.exe  ── jendela aplikasi sendiri (WebView2)
      │   http://127.0.0.1:38475
-     ├── terminal (PowerShell/cmd) + claude / codex / gemini tersambung ke tool ProNesia (MCP)
+     ├── terminal (PowerShell/cmd) + claude / codex / gemini / devin tersambung ke tool ProNesia (MCP)
      ├── chat AI (12 provider) dengan tool Studio
      └── plugin ProNesia Connector di Roblox Studio (long-poll, token PC ini)
 ```
@@ -50,6 +50,7 @@ menimpa berkas yang sama.
 | `pronesia2 token` | Tampilkan folder data dan lokasi token |
 | `pronesia2 telegram [status\|token\|on\|off\|pair\|unpair\|notif on\|off]` | Atur bot Telegram dari terminal (token dibaca dari pipa, bukan argumen) |
 | `pronesia2 mcp` | Server MCP stdio, dipakai otomatis oleh CLI di terminal ProNesia |
+| `pronesia2 studio-mcp` | Server MCP Roblox Studio untuk CLI di terminal ProNesia (meneruskan ke `mcp.bat` Studio) |
 
 Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port lain; plugin tetap memakai 38475),
 `PRONESIA_PLUGINS_DIR` (folder plugin Studio lain).
@@ -57,7 +58,10 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 ## Fitur di versi ini
 
 - **Terminal**: PowerShell, PowerShell 7 atau cmd di dalam jendela (ConPTY), banyak tab, warna, riwayat gulir.
-  `claude`, `codex` dan `gemini` otomatis memakai tool ProNesia lewat MCP dengan token khusus terminal itu.
+  `claude`, `codex`, `gemini` dan `devin` otomatis memakai tool ProNesia lewat MCP dengan token khusus terminal itu
+  (Devin CLI lewat `.devin/mcp_config.local.json`). Kalau server MCP Roblox Studio sudah diaktifkan, keempatnya juga
+  mendapat `Roblox_Studio`. Skill yang menyala ditulis ke `.claude/skills` dan `.devin/skills` supaya Claude Code dan
+  Devin CLI memakainya langsung.
 - **AI**: chat dengan OpenAI, Anthropic, Gemini, OpenRouter, Groq, DeepSeek, Mistral, xAI, 9router, Ollama, LM Studio
   dan provider custom. Mode Tinjau, Langsung dan Rencana, effort, daftar model, tugas AI, kartu persetujuan untuk
   `run_luau`, `anim_build` dan `anim_nesia` (sekali, untuk chat ini, atau tolak).
@@ -159,7 +163,7 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 
 ## Belum ada di versi ini
 
-Hub MCP dan konektor (Figma dll.), konfigurasi MCP untuk Devin,
+Hub MCP dan konektor (Figma dll.),
 pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.
 
 ## Keamanan
