@@ -25,6 +25,10 @@ pub struct App {
     launch_codes: Mutex<HashMap<String, Instant>>,
     pub port: AtomicU16,
     pub exe: PathBuf,
+    /// Dipicu oleh tombol Keluar atau /quit: aplikasi berhenti.
+    pub shutdown: tokio::sync::Notify,
+    /// Pesan sekali untuk jendela UI, misalnya plugin penghubung baru dipasang.
+    pub notice: Mutex<Option<String>>,
 }
 
 impl App {
@@ -40,6 +44,8 @@ impl App {
             launch_codes: Mutex::new(HashMap::new()),
             port: AtomicU16::new(DEFAULT_PORT),
             exe: std::env::current_exe().unwrap_or_else(|_| PathBuf::from("pronesia2")),
+            shutdown: tokio::sync::Notify::new(),
+            notice: Mutex::new(None),
         })
     }
 
@@ -66,6 +72,14 @@ impl App {
             Some(at) => at.elapsed() < Duration::from_secs(120),
             None => false,
         }
+    }
+
+    pub fn set_notice(&self, text: impl Into<String>) {
+        *self.notice.lock().unwrap() = Some(text.into());
+    }
+
+    pub fn quit(&self) {
+        self.shutdown.notify_one();
     }
 
     pub fn launch_url(&self) -> String {

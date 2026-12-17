@@ -87,6 +87,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/skill/remove", post(skill_remove))
         .route("/api/settings", get(settings_get).post(settings_save))
         .route("/api/plugin/install", post(plugin_install))
+        .route("/api/quit", post(api_quit))
         .route_layer(middleware::from_fn_with_state(app.clone(), ui_guard));
 
     Router::new()
@@ -98,6 +99,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/logs/push", post(logs_push))
         .route("/screens/pixels", post(screens_pixels))
         .route("/launch", post(launch))
+        .route("/quit", post(quit))
         .route("/rpc", post(rpc))
         .route("/open", get(open))
         .route("/", get(index))
@@ -199,6 +201,18 @@ async fn launch(State(app): S, headers: HeaderMap) -> R<AxJson<Value>> {
     Ok(AxJson(json!({ "url": app.launch_url() })))
 }
 
+/// Exe versi lain meminta aplikasi yang sedang jalan berhenti (dengan token PC ini).
+async fn quit(State(app): S, headers: HeaderMap) -> R<AxJson<Value>> {
+    connector_auth(&app, &headers)?;
+    app.quit();
+    Ok(AxJson(json!({ "ok": true })))
+}
+
+async fn api_quit(State(app): S) -> R<AxJson<Value>> {
+    app.quit();
+    Ok(AxJson(json!({ "ok": true })))
+}
+
 // ---------- MCP untuk CLI luar ----------
 
 async fn rpc(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
@@ -244,7 +258,7 @@ async fn open(State(app): S, headers: HeaderMap, query: Q) -> Response {
     security_headers(response)
 }
 
-const NOT_AUTHORIZED: &str = "<!doctype html><meta charset=utf-8><title>ProNesia CLI 2</title><body style=\"font-family:sans-serif;background:#0f1320;color:#dde3f0;padding:40px\"><h2>ProNesia CLI 2</h2><p>Buka jendela ini dari aplikasi: jalankan <b>pronesia2.exe</b> lagi.</p></body>";
+const NOT_AUTHORIZED: &str = "<!doctype html><meta charset=utf-8><title>ProNesia CLI 2</title><body style=\"font-family:sans-serif;background:#0f1320;color:#dde3f0;padding:40px\"><h2>ProNesia CLI 2</h2><p>Halaman ini hanya bisa dibuka dari aplikasi: klik dua kali <b>pronesia2.exe</b> lagi, dan ProNesia CLI 2 akan terbuka di browser.</p></body>";
 
 async fn index(State(app): S, headers: HeaderMap) -> Response {
     if !host_ok(&app, &headers) || !cookie_ok(&app, &headers) {
@@ -292,8 +306,8 @@ async fn api_state(State(app): S, query: Q) -> R<AxJson<Value>> {
         }
     }
     let project = query.get("project").cloned().unwrap_or_default();
-    let mut out =
-        json!({ "version": crate::VERSION, "projects": known, "places": app.hub.places(), "revision": app.hub.revision(), "dataRoot": app.store.root });
+    let mut out = json!({ "version": crate::VERSION, "projects": known, "places": app.hub.places(), "revision": app.hub.revision(), "dataRoot": app.store.root,
+        "notice": app.notice.lock().unwrap().clone() });
     if !project.is_empty() {
         out["status"] = status_json(&app, &safe_id(&project)?)?;
     }
@@ -620,5 +634,6 @@ async fn settings_save(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<V
 
 async fn plugin_install(State(app): S) -> R<AxJson<Value>> {
     let path = crate::install::install(&app.store, None)?;
+    *app.notice.lock().unwrap() = None;
     Ok(AxJson(json!({ "path": path, "message": "Plugin penghubung terpasang. Buka ulang place di Roblox Studio." })))
 }

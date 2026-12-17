@@ -78,3 +78,5 @@ main{flex:1;min-height:0;position:relative}
 .toast{position:fixed;right:16px;bottom:16px;background:var(--panel2);border:1px solid var(--line);padding:10px 14px;border-radius:8px;max-width:420px;box-shadow:0 6px 20px #0008}
 .toast.bad{border-color:var(--bad)}
 h3{margin:8px 0 0}
+.notice{margin:8px 12px 0;padding:8px 12px;border:1px solid var(--ok);border-radius:8px;color:var(--ok);display:flex;gap:10px;align-items:center;justify-content:space-between}
+.notice.err{border-color:var(--warn);color:var(--warn)}

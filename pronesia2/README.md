@@ -4,7 +4,7 @@ ProNesiaCLI sebagai **aplikasi terpisah di luar Roblox Studio**, ditulis dengan 
 penghubung kecil tanpa jendela (**ProNesia Connector**), karena API Studio hanya bisa dipakai dari dalam plugin.
 
 ```
-pronesia2.exe  ── jendela aplikasi (Edge mode aplikasi)
+pronesia2.exe  ── jendela aplikasi (browser bawaan)
      │   http://127.0.0.1:38475
      ├── terminal (PowerShell/cmd) + claude / codex / gemini tersambung ke tool ProNesia (MCP)
      ├── chat AI (12 provider) dengan tool Studio
@@ -13,19 +13,22 @@ pronesia2.exe  ── jendela aplikasi (Edge mode aplikasi)
 
 ## Mencoba di Windows
 
-1. Ambil `pronesia2.exe` (artefak build Windows, atau bangun sendiri: lihat di bawah). Simpan di folder tetap, misalnya
-   `%LOCALAPPDATA%\ProNesiaCLI2\pronesia2.exe`.
-2. Pasang plugin penghubung ke Studio:
-   ```bat
-   pronesia2 install
-   ```
-   Plugin ditulis ke `%LOCALAPPDATA%\Roblox\Plugins\ProNesiaConnector.rbxmx` dengan token PC ini.
-3. Jalankan aplikasinya: klik dua kali `pronesia2.exe` (atau `pronesia2` di terminal). Jendela ProNesia CLI 2 terbuka.
-   Biarkan jendela konsolnya terbuka; menutupnya menutup aplikasi.
-4. Buka place di Roblox Studio. Di Output muncul `[ProNesia 2] Tersambung ke ProNesia CLI 2.` dan di aplikasi
-   lencana berubah menjadi **Studio terhubung**. Tombol toolbar **ProNesia 2** menyambung ulang kalau perlu.
+Klik dua kali `pronesia2.exe`, dari folder mana pun. Itu saja. (Kalau unduhannya bernama `.bin`, ganti dulu akhirannya
+menjadi `.exe`.)
 
-Menjalankan `pronesia2.exe` lagi saat aplikasi sudah jalan hanya membuka jendela baru.
+Saat dibuka, aplikasi:
+
+- memasang atau memperbarui plugin penghubung di `%LOCALAPPDATA%\Roblox\Plugins\ProNesiaConnector.rbxmx` dengan token
+  PC ini, lalu memberi tahu di jendela kalau Studio perlu membuka ulang place-nya;
+- membuka ProNesia CLI 2 di browser bawaan PC;
+- berjalan di latar belakang tanpa jendela konsol, supaya Studio tetap terhubung walau browser ditutup. Klik dua kali
+  `pronesia2.exe` lagi untuk membuka jendelanya lagi, dan tekan **Keluar** di pojok kanan atas untuk menghentikannya.
+
+Buka place di Roblox Studio. Di Output muncul `[ProNesia CLI 2] Tersambung ke ProNesia CLI 2.` dan di aplikasi lencana
+berubah menjadi **Studio terhubung**. Tombol toolbar **ProNesia 2** menyambung ulang kalau perlu.
+
+Kalau ada yang gagal, aplikasi menampilkan kotak pesan dan mencatatnya di `pronesia2.log` di folder data. Membuka exe
+versi baru saat versi lama masih jalan menghentikan versi lama lebih dulu.
 
 **Bersama ProNesiaCLI v1:** v2 memakai folder data yang sama (`%LOCALAPPDATA%\ProNesiaCLI\.pronesia`): token, kunci
 API, chat, dokumen, skill dan riwayat place terbaca di kedua versi. Port-nya beda (v1 38471, v2 38475) dan plugin-nya
@@ -36,7 +39,7 @@ menimpa berkas yang sama.
 
 | Perintah | Fungsi |
 | --- | --- |
-| `pronesia2` | Buka aplikasi (server lokal + jendela) |
+| `pronesia2` | Buka aplikasi (sama dengan klik dua kali) |
 | `pronesia2 serve` | Server saja, mencetak alamat jendela sekali pakai |
 | `pronesia2 install [--plugins-dir DIR]` | Pasang atau perbarui plugin penghubung |
 | `pronesia2 token` | Tampilkan folder data dan lokasi token |

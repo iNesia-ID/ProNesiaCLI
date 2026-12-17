@@ -42,6 +42,20 @@ pub fn install(store: &Store, dir: Option<PathBuf>) -> R<PathBuf> {
     Ok(target)
 }
 
+/// Pasang atau perbarui plugin hanya kalau isinya berbeda. Some(path) = berkas baru ditulis (Studio perlu
+/// membuka ulang place), None = sudah terbaru.
+pub fn ensure(store: &Store, dir: Option<PathBuf>) -> R<Option<PathBuf>> {
+    let dir = dir.or_else(plugins_dir).ok_or_else(|| ApiError::bad("Roblox Studio plugin folder not found"))?;
+    let target = dir.join(PLUGIN_FILE);
+    let xml = plugin_xml(&store.token)?;
+    if std::fs::read_to_string(&target).map(|current| current == xml).unwrap_or(false) {
+        return Ok(None);
+    }
+    std::fs::create_dir_all(&dir)?;
+    atomic_write(&target, xml.as_bytes())?;
+    Ok(Some(target))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -66,6 +80,10 @@ mod tests {
         let store = Store::open(root.join("data")).unwrap();
         let path = install(&store, Some(root.join("Plugins"))).unwrap();
         assert!(std::fs::read_to_string(path).unwrap().contains(&store.token));
+        assert!(ensure(&store, Some(root.join("Plugins"))).unwrap().is_none(), "Sudah terbaru: tidak ditulis ulang");
+        std::fs::write(root.join("Plugins").join(PLUGIN_FILE), "lama").unwrap();
+        assert!(ensure(&store, Some(root.join("Plugins"))).unwrap().is_some(), "Isi lama diperbarui");
+        assert!(ensure(&store, Some(root.join("Fresh"))).unwrap().is_some(), "Folder baru dibuat");
         let _ = std::fs::remove_dir_all(root);
     }
 }

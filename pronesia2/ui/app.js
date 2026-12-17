@@ -51,6 +51,11 @@ function resetProject() {
 async function loadState() {
   const st = await api("/api/state");
   $("version").textContent = "v" + st.version;
+  if (st.notice && localStorage.getItem("pn2.notice") !== st.notice) {
+    $("notice-text").textContent = st.notice;
+    $("notice").classList.toggle("err", /gagal|tidak ditemukan/i.test(st.notice));
+    $("notice").classList.remove("hidden");
+  }
   const connected = new Map(st.places.map((p) => [p.project, p.name]));
   const all = [...new Set([...st.places.map((p) => p.project), ...st.projects])];
   const saved = localStorage.getItem("pn2.project");
@@ -557,6 +562,13 @@ $("set-install").addEventListener("click", guard(async () => { const r = await a
 $("set-save").addEventListener("click", guard(async () => {
   const cliPaths = {}; for (const n of ["claude", "codex", "gemini", "devin"]) cliPaths[n] = $("cli-" + n).value;
   await api("/api/settings", { cliPaths }); $("set-status").textContent = "Disimpan. Berlaku untuk terminal baru.";
+}));
+
+$("notice-close").addEventListener("click", () => { localStorage.setItem("pn2.notice", $("notice-text").textContent); $("notice").classList.add("hidden"); });
+$("quit").addEventListener("click", guard(async () => {
+  if (!confirm("Hentikan ProNesia CLI 2? Terminal yang terbuka ditutup dan Studio terputus sampai pronesia2.exe dibuka lagi.")) return;
+  await api("/api/quit", {});
+  document.body.textContent = "ProNesia CLI 2 sudah berhenti. Jendela ini boleh ditutup.";
 }));
 
 // ---------- mulai ----------
