@@ -65,6 +65,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/ai/chat/delete", post(ai_delete_chat))
         .route("/api/ai/chat/rename", post(ai_rename_chat))
         .route("/api/ai/send", post(ai_send))
+        .route("/api/ai/attach/chunk", post(ai_attach_chunk))
+        .route("/api/ai/attach/commit", post(ai_attach_commit))
+        .route("/api/ai/attachment", get(ai_attachment))
         .route("/api/ai/events", get(ai_events))
         .route("/api/ai/stop", post(ai_stop))
         .route("/api/ai/compact", post(ai_compact))
@@ -525,8 +528,32 @@ async fn ai_send(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>>
         mode: if s("mode").is_empty() { "review".into() } else { s("mode") },
         effort: s("effort"),
         headless: None,
+        attachments: body["attachments"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect(),
     };
     Ok(AxJson(ai::send_or_queue(&app, &project, body["chat"].as_str().unwrap_or(""), options)?))
+}
+
+async fn ai_attach_chunk(AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    Ok(AxJson(crate::attachments::chunk(&project_of(&body)?, &body)?))
+}
+
+async fn ai_attach_commit(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    Ok(AxJson(crate::attachments::commit(&app.store, &project_of(&body)?, &body)?))
+}
+
+/// Buka lampiran dari jendela (gambar, PDF atau teks), tidak pernah dijalankan sebagai halaman.
+async fn ai_attachment(State(app): S, query: Q) -> R<Response> {
+    let project = safe_id(q(&query, "project")?)?;
+    let (bytes, mime, name) = crate::attachments::file(&app.store, &project, q(&query, "id")?)?;
+    let mut response = Response::new(Body::from(bytes));
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_str(&mime).unwrap_or(HeaderValue::from_static("application/octet-stream")));
+    let ascii: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || " ._-()".contains(c) { c } else { '_' }).collect();
+    if let Ok(value) = HeaderValue::from_str(&format!("inline; filename=\"{ascii}\"")) {
+        headers.insert(header::CONTENT_DISPOSITION, value);
+    }
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
+    Ok(security_headers(response))
 }
 
 async fn ai_compact(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
@@ -699,9 +726,10 @@ async fn docs_list(State(app): S, query: Q) -> R<AxJson<Value>> {
 async fn screen_get(State(app): S, query: Q) -> R<Response> {
     let project = safe_id(q(&query, "project")?)?;
     let id = q(&query, "id")?;
-    let bytes = crate::screens::read(&app.store, &project, id)?;
+    let name = crate::screens::file_name(&app.store, &project, id)?;
+    let bytes = crate::screens::read(&app.store, &project, &name)?;
     let mut response = Response::new(Body::from(bytes));
-    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(crate::screens::mime_of(id)));
+    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(crate::screens::mime_of(&name)));
     response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
     Ok(security_headers(response))
 }

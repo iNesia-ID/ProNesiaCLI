@@ -2,6 +2,7 @@
 //! Chat disimpan di projects/<id>/chats/<chat>.json dengan format pesan netral yang sama dengan v1.
 use crate::agents;
 use crate::app::App;
+use crate::attachments;
 use crate::chatctx;
 use crate::providers::{self, Settings};
 use crate::tools::{self, ToolCtx};
@@ -68,6 +69,8 @@ pub struct SendOptions {
     pub mode: String,
     pub effort: String,
     pub headless: Option<Headless>,
+    /// Id lampiran (attachments.rs) untuk pesan ini.
+    pub attachments: Vec<String>,
 }
 
 fn chat_file(app: &App, project: &str, id: &str) -> R<std::path::PathBuf> {
@@ -170,6 +173,7 @@ fn system_prompt(ctx: &ToolCtx) -> String {
          - For a flowchart or diagram (game loop, player journey, UI/screen flow, state machine, client-server sequence, architecture) call draw_flow: it draws on the Flow tab. Read a board with read_flow before changing it with mode \"merge\". Never draw diagrams as text.\n\
          - For jobs with 3+ stages, keep update_tasks current. Load a matching skill with read_skill before specialised work.\n\
          - Keep client and server responsibilities separate; validate everything the client sends to the server.\n\
+         - Reference files: the user can attach images (shown to you), PDFs and text/code files (inside <attached_file> tags; call read_attachment for parts that were cut off). For files, follow what they specify. Never say you cannot see an attached image that was shown to you.\n\
          - After the work, save a short handoff with remember_work.{agents_rule}\n\n\
          Enabled skills (id: when to use):\n{skills}{rules}",
         project = ctx.project
@@ -223,17 +227,42 @@ pub fn send(app: &Arc<App>, project: &str, chat_id: &str, options: SendOptions) 
     validate(app, &options)?;
     check(app.ai.active_run(chat_id).is_none(), "This chat is still answering. Stop it or wait.")?;
     let config = app.store.ai_config();
+    // Lampiran: teks dimasukkan ke pesan, gambar dan PDF dikirim ke model (seperti v1).
+    let composed = if options.attachments.is_empty() { None } else { Some(attachments::compose(&app.store, project, &options.attachments, &options.text)?) };
     let mut chat = load_chat(app, project, chat_id)?;
     let messages = chat["messages"].as_array_mut().ok_or_else(|| ApiError::bad("Chat file is damaged"))?;
     let first = messages.is_empty();
     // Hasil tool lama yang panjang dipendekkan sekaligus (jarang, supaya cache prompt provider tetap terpakai), seperti v1.
     let frozen = chatctx::freeze_history(messages, 2, chatctx::COMPACT_AT);
-    messages.push(json!({ "role": "user", "content": options.text }));
+    // Gambar/PDF lampiran tetap terlihat di 2 pesan terbaru yang berlampiran; yang lebih lama diganti catatan (v1).
+    let with_media: Vec<usize> = (0..messages.len()).filter(|&i| messages[i]["role"] == "user" && has_user_media(&messages[i])).collect();
+    for &i in with_media.iter().take(with_media.len().saturating_sub(1)) {
+        strip_user_media(
+            &mut messages[i],
+            "\n(reference images/PDFs attached earlier are no longer shown — ask the user to attach them again if you need them)",
+        );
+    }
+    let message = match &composed {
+        Some(c) => {
+            let mut m = json!({ "role": "user", "content": c["content"], "display": c["display"], "attachments": c["attachments"] });
+            for key in ["images", "docs"] {
+                if c[key].as_array().is_some_and(|a| !a.is_empty()) {
+                    m[key] = c[key].clone();
+                }
+            }
+            m
+        }
+        None => json!({ "role": "user", "content": options.text }),
+    };
+    messages.push(message);
     if frozen && chat["context"].is_object() {
         chat["context"]["stale"] = json!(true);
     }
     if first || chat["title"] == "Chat baru" {
-        chat["title"] = json!(clip(options.text.lines().next().unwrap_or("Chat").trim(), 60));
+        let names =
+            composed.as_ref().map(|c| c["attachments"].as_array().into_iter().flatten().filter_map(|a| a["name"].as_str()).collect::<Vec<_>>().join(", "));
+        let title = options.text.lines().map(str::trim).find(|l| !l.is_empty()).map(String::from).or(names).unwrap_or_else(|| "Chat".into());
+        chat["title"] = json!(clip(&title, 60));
     }
     chat["provider"] = json!(options.provider);
     chat["model"] = json!(options.model);
@@ -291,7 +320,11 @@ fn headless_refusal(options: &SendOptions, name: &str, definitions: &[Value]) ->
 }
 
 fn validate(app: &App, options: &SendOptions) -> R<()> {
-    check(!options.text.trim().is_empty() && options.text.chars().count() <= 100_000, "Write a message (max 100000 characters)")?;
+    check(
+        (!options.text.trim().is_empty() || !options.attachments.is_empty()) && options.text.chars().count() <= 100_000,
+        "Write a message (max 100000 characters)",
+    )?;
+    check(options.attachments.len() <= attachments::MAX_ATTACHMENTS, &format!("Up to {} attachments per message", attachments::MAX_ATTACHMENTS))?;
     check(["direct", "review", "plan"].contains(&options.mode.as_str()), "Mode: direct, review or plan")?;
     // Validasi provider/model/kunci sebelum mulai, supaya galat langsung terlihat.
     Settings::from_config(&app.store.ai_config(), &options.provider, &options.model, &options.effort)?;
@@ -338,8 +371,11 @@ pub fn send_or_queue(app: &Arc<App>, project: &str, chat_id: &str, options: Send
     let mut queues = app.ai.queues.lock().unwrap();
     let list = queues.entry(key).or_default();
     check(list.len() < MAX_QUEUE, &format!("Up to {MAX_QUEUE} messages can wait. Send the rest after this answer."))?;
+    for key in &options.attachments {
+        attachments::meta(&app.store, project, key)?;
+    }
     let item = json!({ "id": new_id(), "at": now_iso(), "text": options.text, "provider": options.provider, "model": options.model,
-        "mode": options.mode, "effort": options.effort });
+        "mode": options.mode, "effort": options.effort, "attachments": options.attachments });
     list.push(item.clone());
     let position = list.len();
     drop(queues);
@@ -355,7 +391,10 @@ fn queue_key(project: &str, chat: &str) -> String {
 pub fn queue_view(app: &App, project: &str, chat_id: &str) -> Value {
     let queues = app.ai.queues.lock().unwrap();
     let list = queues.get(&queue_key(project, chat_id)).cloned().unwrap_or_default();
-    json!(list.iter().map(|q| json!({ "id": q["id"], "text": clip(q["text"].as_str().unwrap_or(""), 300), "at": q["at"] })).collect::<Vec<_>>())
+    json!(list
+        .iter()
+        .map(|q| json!({ "id": q["id"], "text": clip(q["text"].as_str().unwrap_or(""), 300), "at": q["at"], "attachments": q["attachments"].as_array().map(|a| a.len()).unwrap_or(0) }))
+        .collect::<Vec<_>>())
 }
 
 fn announce_queue(app: &App, project: &str, chat_id: &str) {
@@ -378,7 +417,19 @@ pub fn unqueue(app: &App, project: &str, chat_id: &str, id: &str) -> Vec<Value> 
     if !removed.is_empty() {
         announce_queue(app, project, chat_id);
     }
-    removed.iter().map(|q| json!({ "id": q["id"], "text": q["text"] })).collect()
+    removed.iter().map(|q| returned_item(app, project, q)).collect()
+}
+
+/// Pesan antrean yang dikembalikan ke panel, dengan lampirannya supaya bisa dikirim lagi.
+fn returned_item(app: &App, project: &str, item: &Value) -> Value {
+    let rows: Vec<Value> = item["attachments"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|id| attachments::meta(&app.store, project, id.as_str().unwrap_or("")).ok())
+        .map(|m| json!({ "id": m["id"], "name": m["name"], "kind": m["kind"], "sizeLabel": m["sizeLabel"] }))
+        .collect();
+    json!({ "id": item["id"], "text": item["text"], "attachments": rows })
 }
 
 /// Akhir sebuah run. Selesai normal: pesan pertama di antrean langsung dikirim dan event done menyebut run berikutnya.
@@ -400,7 +451,16 @@ fn finish_run(app: &Arc<App>, run: &Arc<Run>, status: &str, mut done: Value) {
         };
         if let Some(item) = next {
             let s = |k: &str| item[k].as_str().unwrap_or("").to_string();
-            let options = SendOptions { text: s("text"), provider: s("provider"), model: s("model"), mode: s("mode"), effort: s("effort"), headless: None };
+            let ids = item["attachments"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect();
+            let options = SendOptions {
+                text: s("text"),
+                provider: s("provider"),
+                model: s("model"),
+                mode: s("mode"),
+                effort: s("effort"),
+                headless: None,
+                attachments: ids,
+            };
             match send(app, &run.project, &run.chat, options) {
                 Ok(next) => {
                     done["next"] = json!(next);
@@ -408,7 +468,7 @@ fn finish_run(app: &Arc<App>, run: &Arc<Run>, status: &str, mut done: Value) {
                 }
                 Err(error) => {
                     run.push(app, json!({ "kind": "error", "text": format!("Pesan di antrean tidak terkirim: {}", error.message) }));
-                    done["returned"] = json!([{ "id": item["id"], "text": item["text"] }]);
+                    done["returned"] = json!([returned_item(app, &run.project, &item)]);
                     done["returned"].as_array_mut().unwrap().extend(unqueue(app, &run.project, &run.chat, ""));
                 }
             }
@@ -472,8 +532,50 @@ fn summary(name: &str, args: &Value) -> String {
     }
 }
 
+fn media_rejected(message: &str) -> bool {
+    let lower = message.to_lowercase();
+    ["image", "vision", "multimodal", "content type", "unsupported", "pdf", "document", "file"].iter().any(|w| lower.contains(w))
+}
+
+/// Lepas semua gambar/PDF dari chat (lampiran pengguna dan screenshot tool), dengan catatan untuk model.
+/// Mengembalikan true kalau ada lampiran pengguna yang dilepas.
+fn drop_media(app: &App, run: &Run) -> R<bool> {
+    let mut chat = load_chat(app, &run.project, &run.chat)?;
+    let mut user_media = false;
+    for m in chat["messages"].as_array_mut().into_iter().flatten() {
+        if m["role"] == "user" && has_user_media(m) {
+            user_media = true;
+            strip_user_media(
+                m,
+                "\n(The attached images/PDFs could not be shown: this model cannot read them. Tell the user to pick a vision model, e.g. GPT-4o/Claude/Gemini.)",
+            );
+        } else if m["role"] == "tool" && m["images"].as_array().is_some_and(|a| !a.is_empty()) && m["noVision"] != true {
+            // Gambarnya tetap untuk panel; model hanya mendapat catatan.
+            m["noVision"] = json!(true);
+            let content = format!(
+                "{}\n(The screenshot was not shown: this model cannot read images. Use a vision model, e.g. GPT-4o/Claude/Gemini, to check visuals.)",
+                m["content"].as_str().unwrap_or("")
+            );
+            m["content"] = json!(content);
+        }
+    }
+    save_chat(app, &run.project, &chat)?;
+    Ok(user_media)
+}
+
 async fn run_loop(app: &Arc<App>, run: &Arc<Run>, options: SendOptions) -> R<()> {
     let ctx = ToolCtx { app: app.clone(), project: run.project.clone(), mode: options.mode.clone(), chat: Some(run.chat.clone()) };
+    let last_docs = load_chat(app, &run.project, &run.chat)?["messages"]
+        .as_array()
+        .and_then(|m| m.last())
+        .is_some_and(|m| m["docs"].as_array().is_some_and(|d| !d.is_empty()));
+    if last_docs && !attachments::PDF_PROVIDERS.contains(&options.provider.as_str()) {
+        let name = providers::find(&options.provider).map(|p| p.name).unwrap_or("Provider ini");
+        run.push(
+            app,
+            json!({ "kind": "notice", "text": format!("{name} tidak bisa membaca PDF. Pakai Claude, OpenAI atau OpenRouter, atau lampirkan halamannya sebagai gambar / teksnya sebagai .txt.") }),
+        );
+    }
     let mut definitions = main_definitions(app, &options.mode).await;
     for step in 0..MAX_STEPS {
         if step > 0 && step % 10 == 0 {
@@ -497,7 +599,26 @@ async fn run_loop(app: &Arc<App>, run: &Arc<Run>, options: SendOptions) -> R<()>
         let pusher = run.clone();
         let app_for_text = app.clone();
         let mut on_text = move |delta: &str| pusher.push(&app_for_text, json!({ "kind": "text", "text": delta }));
-        let turn = providers::chat(&settings, &system, &history, &definitions, &mut on_text).await?;
+        let turn = match providers::chat(&settings, &system, &history, &definitions, &mut on_text).await {
+            Ok(turn) => turn,
+            // Model tanpa vision menolak gambar/PDF: jawab lagi tanpa itu (seperti v1).
+            Err(error) if history.iter().any(|m| m["imageData"].is_array() || m["docData"].is_array()) && media_rejected(&error.message) => {
+                let user_media = drop_media(app, run)?;
+                run.push(
+                    app,
+                    json!({ "kind": "notice", "text": if user_media {
+                        "Model ini tidak bisa membaca gambar/PDF yang dilampirkan, jadi dilewati. Pilih model vision (GPT-4o, Claude, Gemini) untuk memakainya."
+                    } else {
+                        "Model ini tidak bisa membaca gambar, jadi screenshot dilewati."
+                    } }),
+                );
+                // Muat ulang supaya catatan dari drop_media ikut tersimpan bersama jawaban.
+                chat = load_chat(app, &run.project, &run.chat)?;
+                let history = with_turn_images(app, &run.project, sanitize(chat["messages"].as_array().cloned().unwrap_or_default()));
+                providers::chat(&settings, &system, &history, &definitions, &mut on_text).await?
+            }
+            Err(error) => return Err(error),
+        };
         let mut assistant =
             json!({ "role": "assistant", "content": turn.content, "toolCalls": turn.tool_calls, "usage": turn.usage, "mode": options.mode, "run": run.id });
         if !turn.thinking.is_empty() {
@@ -758,12 +879,50 @@ async fn run_subagent(app: &Arc<App>, run: &Arc<Run>, ctx: &ToolCtx, options: &S
     ))
 }
 
-/// Screenshot dari tool sejak pesan pengguna terakhir dikirim ke model (giliran ini saja, maks 3), supaya riwayat tetap ringan.
+fn has_user_media(message: &Value) -> bool {
+    message["images"].as_array().is_some_and(|a| !a.is_empty()) || message["docs"].as_array().is_some_and(|a| !a.is_empty())
+}
+
+/// Lepas gambar/PDF lampiran dari pesan pengguna dan beri catatan untuk model (daftar lampiran tetap untuk panel).
+fn strip_user_media(message: &mut Value, note: &str) {
+    if let Some(object) = message.as_object_mut() {
+        object.remove("images");
+        object.remove("docs");
+    }
+    let content = format!("{}{note}", message["content"].as_str().unwrap_or(""));
+    message["content"] = json!(content);
+}
+
+/// Gambar dan PDF untuk model. Lampiran pengguna (paling banyak di 2 pesan terbaru, lihat send) selalu dikirim;
+/// screenshot dari tool hanya sejak pesan pengguna terakhir (giliran ini saja, maks 3), supaya riwayat tetap ringan.
 fn with_turn_images(app: &App, project: &str, mut history: Vec<Value>) -> Vec<Value> {
+    for message in history.iter_mut().filter(|m| m["role"] == "user" && has_user_media(m)) {
+        let images: Vec<Value> = message["images"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|i| crate::screens::load_for_model(&app.store, project, i["id"].as_str().unwrap_or("")))
+            .collect();
+        let docs: Vec<Value> = message["docs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|d| {
+                let data = attachments::pdf_data(&app.store, project, d["id"].as_str().unwrap_or("")).ok()?;
+                Some(json!({ "name": d["name"], "data": data }))
+            })
+            .collect();
+        if !images.is_empty() {
+            message["imageData"] = Value::Array(images);
+        }
+        if !docs.is_empty() {
+            message["docData"] = Value::Array(docs);
+        }
+    }
     let start = history.iter().rposition(|m| m["role"] == "user").unwrap_or(0);
     let mut budget = 3;
     for message in history[start..].iter_mut().rev() {
-        if message["role"] != "tool" || budget == 0 {
+        if message["role"] != "tool" || budget == 0 || message["noVision"] == true {
             continue;
         }
         let ids: Vec<String> = message["images"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();

@@ -3,6 +3,7 @@ pub mod agents;
 pub mod ai;
 pub mod app;
 pub mod ask;
+pub mod attachments;
 pub mod changes;
 pub mod chatctx;
 pub mod flow;

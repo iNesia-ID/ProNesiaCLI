@@ -109,3 +109,11 @@ button.active{border-color:var(--accent);color:var(--accent)}
 .branch-row{display:flex;justify-content:flex-end;margin-top:-4px}
 .branch-row button{font-size:11px;padding:1px 6px;opacity:.6}.branch-row button:hover{opacity:1}
 .item .hit{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.attached{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:12px}
+.chip img{height:28px;max-width:48px;object-fit:cover;border-radius:3px}
+.chip button{padding:0 4px;font-size:12px}
+.msg-files{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.msg-files img{max-height:120px;max-width:200px;border-radius:4px;cursor:pointer}
+.msg-files a{color:inherit;font-size:12px}
+.composer.drop{outline:2px dashed var(--line)}

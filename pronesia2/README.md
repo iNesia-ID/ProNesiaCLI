@@ -105,6 +105,13 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   `/ai/ask/poll`, `/ai/ask/cancel`) sama dengan bridge v1, jadi `pronesia ask` v1 juga bisa dipakai ke v2 dengan
   `PRONESIA_BRIDGE_URL=http://127.0.0.1:38475`. Lebih dari v1: memakai perintah dari terminal tidak mengubah
   provider, model dan mode pilihan di jendela.
+- **Lampiran di tab AI** (sama seperti v1, file dipakai bersama): tombol Lampirkan, tempel (Ctrl+V) atau seret berkas
+  ke chat. Gambar (PNG/JPG/WebP/GIF, maks. 5 MB) dilihat model, PDF (maks. 20 MB) dibaca Claude, OpenAI dan OpenRouter,
+  berkas teks/kode (maks. 4 MB) dimasukkan ke pesan dan sisanya dibaca AI dengan `read_attachment`. Maks. 10 lampiran
+  per pesan; gambar hanya dikirim ulang untuk 2 pesan terbaru supaya hemat token. Kalau model tidak bisa membaca
+  gambar/PDF, jawabannya diulang tanpa lampiran itu dengan pemberitahuan. Lebih dari v1: lampiran ikut tersimpan di
+  pesan antrean, provider tanpa dukungan PDF langsung diberi tahu, dan screenshot Studio tetap tampil di chat walaupun
+  model tidak bisa melihatnya.
 - **Bot Telegram** (Pengaturan > Telegram): perintah dari HP lewat bot sendiri (buat di @BotFather). Tidak membuka
   port; aplikasi yang menghubungi Telegram. Hanya satu chat pribadi yang dipasangkan dengan kode 6 angka dari PC
   (berlaku 10 menit, 5 kali salah) yang bisa memberi perintah. Token dan HP yang sudah dipasangkan di v1 ikut terpakai
@@ -118,7 +125,7 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 ## Belum ada di versi ini
 
 Animator UI (Nesia), hub MCP dan konektor (Figma dll.), hooks, plugin custom/hosted,
-tool `ui_*` (rbxui), pencarian dokumentasi Roblox, lampiran gambar dari pengguna (`upload_image`),
+tool `ui_*` (rbxui, termasuk `upload_image` untuk gambar lampiran), pencarian dokumentasi Roblox,
 pasang skill dari GitHub, konfigurasi MCP untuk Devin,
 pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.
 

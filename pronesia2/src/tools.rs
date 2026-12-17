@@ -43,6 +43,7 @@ pub fn definitions() -> Vec<Value> {
         tool("get_selection", "Instances currently selected in Studio.", json!({}), &[]),
         tool("list_docs", "List the project documents (document.md and docs/*.md).", json!({}), &[]),
         tool("read_doc", "Read one project document.", json!({ "name": s("Document name, e.g. document.md") }), &["name"]),
+        tool("read_attachment", "Read lines of a text/code file the user attached (id from the <attached_file> tag or the attachment list). Use it for the parts that were cut off from the message.", json!({ "id": s("Attachment id"), "startLine": { "type": "integer", "minimum": 1 }, "lineCount": { "type": "integer", "minimum": 1, "maximum": 600 } }), &["id"]),
         tool("read_skill", "Load a skill's instructions (SKILL.md) before work that matches its description.", json!({ "id": s("Skill id from get_context skills") }), &["id"]),
         tool("read_skill_file", "Read a reference file of a skill, e.g. references/example.md.", json!({ "id": s("Skill id"), "file": s("Relative file path") }), &["id", "file"]),
         tool("save_skill", "Save a reusable custom skill (playbook) for this place. description = one sentence saying WHEN to use it; instructions = Markdown body. Pass id only to update a custom skill.", json!({ "name": s("Short title"), "description": s("When the AI should load this skill"), "instructions": s("Full Markdown body"), "id": s("Optional id of an existing custom skill") }), &["name", "description", "instructions"]),
@@ -313,6 +314,13 @@ impl ToolCtx {
             "get_selection" => self.studio("get_selection", json!({})).await,
             "list_docs" => Ok(json!({ "docs": store.list_docs(project)? })),
             "read_doc" => Ok(json!({ "name": args["name"], "content": store.read_doc(project, args["name"].as_str().unwrap_or(""))? })),
+            "read_attachment" => Ok(json!(crate::attachments::read(
+                store,
+                project,
+                args["id"].as_str().unwrap_or(""),
+                args["startLine"].as_f64().map(|n| n.max(1.0) as u64),
+                args["lineCount"].as_f64().map(|n| n.max(1.0) as u64)
+            )?)),
             "read_skill" => Ok(json!(skills::read(store, project, args["id"].as_str().unwrap_or(""))?)),
             "read_skill_file" => Ok(json!(skills::read_file(store, project, args["id"].as_str().unwrap_or(""), args["file"].as_str().unwrap_or(""))?)),
             "save_skill" => {
