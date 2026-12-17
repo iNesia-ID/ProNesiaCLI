@@ -4,6 +4,7 @@ use crate::agents;
 use crate::app::App;
 use crate::attachments;
 use crate::chatctx;
+use crate::hooks;
 use crate::providers::{self, Settings};
 use crate::tools::{self, ToolCtx};
 use crate::util::*;
@@ -634,6 +635,7 @@ async fn run_loop(app: &Arc<App>, run: &Arc<Run>, options: SendOptions) -> R<()>
         }
         save_chat(app, &run.project, &chat)?;
         if turn.tool_calls.is_empty() {
+            answer_done(app, run, &turn.content).await;
             return Ok(());
         }
         for call in &turn.tool_calls {
@@ -645,7 +647,21 @@ async fn run_loop(app: &Arc<App>, run: &Arc<Run>, options: SendOptions) -> R<()>
         }
     }
     run.push(app, json!({ "kind": "notice", "text": format!("Berhenti setelah {MAX_STEPS} langkah. Kirim \"lanjut\" untuk meneruskan.") }));
+    let last = load_chat(app, &run.project, &run.chat)?["messages"]
+        .as_array()
+        .and_then(|m| m.iter().rev().find(|m| m["role"] == "assistant").map(|m| m["content"].as_str().unwrap_or("").to_string()))
+        .unwrap_or_default();
+    answer_done(app, run, &last).await;
     Ok(())
+}
+
+/// Hook `answer_done`: keluarannya tampil sebagai catatan di bawah jawaban; tidak pernah mengubah jawaban.
+async fn answer_done(app: &Arc<App>, run: &Run, answer: &str) {
+    let done = hooks::run(app, &run.project, "answer_done", &hooks::Ctx { answer, chat: &run.chat, ..Default::default() }).await;
+    let text = hooks::notes_text(&done.notes);
+    if !text.is_empty() {
+        run.push(app, json!({ "kind": "notice", "text": format!("Hook: {}", clip(&text, 1500)) }));
+    }
 }
 
 /// Tool untuk agen utama tab AI: semua tool, ditambah `delegate` kalau ada sub-agen yang boleh dipakai di mode ini
@@ -684,6 +700,7 @@ async fn execute_call(
     let mut approval = Value::Null;
     let mut steps: Vec<Value> = Vec::new();
     let known = definitions.iter().any(|t| t["name"] == name.as_str());
+    let mut hook_note = String::new();
     let outcome = if run.cancel.load(Ordering::Relaxed) {
         Err(ApiError::bad("Stopped by the user"))
     } else if !known && agent.is_some() {
@@ -700,7 +717,7 @@ async fn execute_call(
         Err(ApiError::bad(refusal))
     } else if options.headless.is_some() {
         // Diizinkan perintahnya (--allow / --allow-writes), atau tool yang hanya membaca: tidak ada yang perlu ditanya.
-        ctx.execute(&name, &args).await
+        hooked(app, run, ctx, definitions, &name, &args, &mut hook_note).await
     } else if tools::needs_approval(&name, definitions) && options.mode != "plan" {
         let allowed = load_chat(app, &run.project, &run.chat)?["permissions"][&name] == "allow";
         let decision = if allowed { "chat".to_string() } else { ask_approval(app, run, &name, &args, agent.map(|a| a.name.as_str())).await };
@@ -716,10 +733,10 @@ async fn execute_call(
         if decision == "deny" {
             Err(ApiError::bad("The user denied this action. Do not retry it; ask or suggest another way."))
         } else {
-            ctx.execute(&name, &args).await
+            hooked(app, run, ctx, definitions, &name, &args, &mut hook_note).await
         }
     } else {
-        ctx.execute(&name, &args).await
+        hooked(app, run, ctx, definitions, &name, &args, &mut hook_note).await
     };
     let mut images: Vec<String> = Vec::new();
     let (ok, content) = match outcome {
@@ -733,6 +750,13 @@ async fn execute_call(
             (true, tools::result_text(&value))
         }
         Err(error) => (false, format!("Error: {}", error.message)),
+    };
+    let content = if hook_note.is_empty() {
+        content
+    } else {
+        let who = agent.map(|a| format!(" ({})", a.name)).unwrap_or_default();
+        run.push(app, json!({ "kind": "notice", "text": format!("Hook{who}: {}", clip(&hook_note, 400)) }));
+        format!("{content}\n\nHooks of this place:\n{hook_note}")
     };
     if name == "update_tasks" && ok && agent.is_none() {
         run.push(app, json!({ "kind": "tasks", "tasks": args["tasks"] }));
@@ -755,6 +779,33 @@ async fn execute_call(
         ),
     );
     Ok(message)
+}
+
+/// Satu tool dengan hook place ini: `before_tool` bisa memblokir, keluaran `after_change` ditambahkan ke hasilnya
+/// (sama dengan v1). Proposal di mode Tinjau belum mengubah place, jadi tidak memicu `after_change`.
+async fn hooked(app: &Arc<App>, run: &Run, ctx: &ToolCtx, definitions: &[Value], name: &str, args: &Value, note: &mut String) -> R<Value> {
+    let changing = changes_place(name, definitions);
+    if ctx.mode == "plan" && (changing || tools::CHANGING.contains(&name)) {
+        // Mode Rencana menolaknya sebelum hook mana pun berjalan.
+        return ctx.execute(name, args).await;
+    }
+    let before = hooks::run(app, &run.project, "before_tool", &hooks::Ctx { tool: name, args: Some(args), changing, ..Default::default() }).await;
+    *note = hooks::notes_text(&before.notes);
+    if before.blocked {
+        return Err(ApiError::bad(format!(
+            "Blocked by a hook of this place: {}. Do not retry the same call; change the approach or tell the user.",
+            before.reason
+        )));
+    }
+    let result = ctx.execute(name, args).await;
+    if result.is_ok() && changing && !(name == "propose_change" && ctx.mode != "direct") {
+        let after = hooks::run(app, &run.project, "after_change", &hooks::Ctx { tool: name, args: Some(args), changing: true, ..Default::default() }).await;
+        let text = hooks::notes_text(&after.notes);
+        if !text.is_empty() {
+            *note = if note.is_empty() { text } else { format!("{note}\n{text}") };
+        }
+    }
+    result
 }
 
 /// `delegate`: menjalankan satu sub-agen dengan pesan sendiri (ia tidak melihat chat ini) dan mengembalikan laporan

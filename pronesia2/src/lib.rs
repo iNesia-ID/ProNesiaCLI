@@ -7,6 +7,7 @@ pub mod attachments;
 pub mod changes;
 pub mod chatctx;
 pub mod flow;
+pub mod hooks;
 pub mod install;
 pub mod mcp;
 pub mod providers;

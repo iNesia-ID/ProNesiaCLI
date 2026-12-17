@@ -112,6 +112,12 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   gambar/PDF, jawabannya diulang tanpa lampiran itu dengan pemberitahuan. Lebih dari v1: lampiran ikut tersimpan di
   pesan antrean, provider tanpa dukungan PDF langsung diberi tahu, dan screenshot Studio tetap tampil di chat walaupun
   model tidak bisa melihatnya.
+- **Hook per place** (tab Skill, file `hooks.json` sama dengan v1): "kalau X terjadi, jalankan Y" sebelum tool AI
+  berjalan, setelah AI mengubah place, atau setelah jawaban selesai. Aksinya Luau di Studio (tanpa langkah Undo) atau
+  satu perintah di PC (data hook sebagai JSON di stdin, variabel `PRONESIA_HOOK_*`, folder kerja = folder Rojo place
+  kalau diatur). Sebelum tool bisa memblokir dengan Luau `return false, "alasan"` atau kode keluar 2; keluaran setelah
+  perubahan dibaca AI (misalnya peringatan Selene). Berlaku juga untuk CLI di terminal dan `pronesia2 ask`. Lebih
+  dari v1: tombol Uji, urutan bisa diubah, dan hasil terakhir tiap hook tampil di daftar.
 - **Bot Telegram** (Pengaturan > Telegram): perintah dari HP lewat bot sendiri (buat di @BotFather). Tidak membuka
   port; aplikasi yang menghubungi Telegram. Hanya satu chat pribadi yang dipasangkan dengan kode 6 angka dari PC
   (berlaku 10 menit, 5 kali salah) yang bisa memberi perintah. Token dan HP yang sudah dipasangkan di v1 ikut terpakai
@@ -124,7 +130,7 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 
 ## Belum ada di versi ini
 
-Animator UI (Nesia), hub MCP dan konektor (Figma dll.), hooks, plugin custom/hosted,
+Animator UI (Nesia), hub MCP dan konektor (Figma dll.), plugin custom/hosted,
 tool `ui_*` (rbxui, termasuk `upload_image` untuk gambar lampiran), pencarian dokumentasi Roblox,
 pasang skill dari GitHub, konfigurasi MCP untuk Devin,
 pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.

@@ -190,6 +190,38 @@
         <div class="row"><button id="agent-save" class="primary">Simpan</button><button id="agent-cancel">Batal</button></div>
       </div>
     </div>
+    <div class="card">
+      <h3>Hook place ini</h3>
+      <p class="muted">"Kalau X terjadi, jalankan Y" untuk place ini saja, berurutan dari atas: sebelum tool AI berjalan (bisa memblokir dengan Luau <code>return false, "alasan"</code> atau perintah PC yang keluar dengan kode 2), setelah AI mengubah place (keluarannya dibaca AI, misalnya peringatan Selene), atau setelah jawaban selesai. Berlaku juga untuk CLI di terminal dan <code>pronesia2 ask</code>. Disimpan di PC ini saja dan dipakai bersama ProNesiaCLI v1.</p>
+      <p id="hook-cwd" class="muted small"></p>
+      <div class="bar"><button id="hook-new">Hook baru</button></div>
+      <div id="hook-list" class="list"></div>
+      <div id="hook-form" class="hidden">
+        <div class="row">
+          <input id="hk-name" placeholder="Nama hook" style="flex:1">
+          <select id="hk-event">
+            <option value="before_tool">Sebelum tool berjalan</option>
+            <option value="after_change">Setelah place diubah</option>
+            <option value="answer_done">Setelah jawaban AI selesai</option>
+          </select>
+          <select id="hk-action">
+            <option value="luau">Luau di Studio</option>
+            <option value="command">Perintah di PC</option>
+          </select>
+        </div>
+        <div class="row" id="hk-tools-row">
+          <input id="hk-tools" placeholder="Tool: kosong = yang mengubah place, * = semua, atau mis. run_luau, roblox_*" style="flex:1">
+        </div>
+        <textarea id="hk-code" class="editor" spellcheck="false" placeholder="-- tabel hook: hook.event, hook.tool, hook.path, hook.args, hook.answer&#10;-- return false, &quot;alasan&quot; untuk memblokir (hanya Sebelum tool)"></textarea>
+        <input id="hk-command" class="hidden" spellcheck="false" placeholder="Satu baris perintah, mis. selene src (data hook sebagai JSON di stdin)" style="width:100%">
+        <div class="row">
+          <label class="row">Batas waktu <input id="hk-timeout" type="number" min="1" max="120" value="30" style="width:5em"> detik</label>
+          <label class="row"><input id="hk-enabled" type="checkbox" checked> Aktif</label>
+        </div>
+        <div class="row"><button id="hk-save" class="primary">Simpan</button><button id="hk-test">Uji</button><button id="hk-cancel">Batal</button></div>
+        <pre id="hk-result" class="code small hidden"></pre>
+      </div>
+    </div>
   </section>
 
   <section id="tab-settings" class="tab">
