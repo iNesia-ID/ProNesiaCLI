@@ -460,7 +460,10 @@ impl ToolCtx {
                 args["lineCount"].as_f64().map(|n| n.max(1.0) as u64)
             )?)),
             "read_skill" => Ok(json!(skills::read(store, project, args["id"].as_str().unwrap_or(""))?)),
-            "read_skill_file" => Ok(json!(skills::read_file(store, project, args["id"].as_str().unwrap_or(""), args["file"].as_str().unwrap_or(""))?)),
+            "read_skill_file" => {
+                let (id, file) = (args["id"].as_str().unwrap_or(""), args["file"].as_str().unwrap_or(""));
+                Ok(json!(self.app.skill_github.read_file(store, project, id, file).await?))
+            }
             "save_skill" => {
                 let mut input = args.clone();
                 input["enabled"] = Value::Null;

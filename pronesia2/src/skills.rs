@@ -140,7 +140,20 @@ pub fn read_file(store: &Store, project: &str, key: &str, relative: &str) -> R<S
     let segments: Vec<&str> = relative.split('/').collect();
     check(
         relative.len() <= 500
-            && segments.iter().all(|s| !s.is_empty() && *s != "." && *s != ".." && s.chars().all(|c| c.is_alphanumeric() || "_.- ".contains(c))),
+            && segments.len() <= 12
+            && segments.iter().all(|s| {
+                let lower = s.to_ascii_lowercase();
+                let stem = lower.split('.').next().unwrap_or("");
+                let reserved = ["con", "prn", "aux", "nul"].contains(&stem)
+                    || ((stem.starts_with("com") || stem.starts_with("lpt")) && stem.len() == 4 && stem[3..].chars().all(|c| ('1'..='9').contains(&c)));
+                !s.is_empty()
+                    && *s != "."
+                    && *s != ".."
+                    && !s.ends_with('.')
+                    && !s.ends_with(' ')
+                    && !reserved
+                    && s.chars().all(|c| c.is_ascii_alphanumeric() || "_.- ".contains(c))
+            }),
         "Use a relative skill file path without traversal",
     )?;
     check(skill["local"] != true, "Custom skills only contain SKILL.md")?;
@@ -149,10 +162,11 @@ pub fn read_file(store: &Store, project: &str, key: &str, relative: &str) -> R<S
         check(refs.iter().any(|r| r == relative), "Unknown file for this skill")?;
         return Ok(BUNDLED.get_file(format!("{key}/{relative}")).and_then(|f| f.contents_utf8()).unwrap_or("").to_string());
     }
-    // Skill dari GitHub: hanya file yang sudah diunduh v1 yang tersedia di v2.
+    // Skill dari GitHub: berkas yang sudah diunduh (oleh v1 atau v2) dibaca dari disk; sisanya diunduh oleh GitHub::read_file.
     let commit = skill["commit"].as_str().unwrap_or("");
+    check(is_commit(commit), "Invalid pinned skill commit")?;
     let target = folder(store, project, key)?.join("resources").join(commit).join(relative);
-    std::fs::read_to_string(target).map_err(|_| ApiError::bad("This skill file has not been downloaded yet. Open it once in ProNesiaCLI v1."))
+    std::fs::read_to_string(target).map_err(|_| ApiError::bad(NOT_DOWNLOADED))
 }
 
 pub fn save_local(store: &Store, project: &str, input: &Value, author: &str) -> R<Value> {
@@ -264,6 +278,216 @@ pub fn index(store: &Store, project: &str) -> R<String> {
     Ok(rows.join("\n"))
 }
 
+// ---------- Skill dari GitHub (sama dengan v1: pratinjau dulu, lalu pasang dalam keadaan mati) ----------
+
+/// Batas satu unduhan (SKILL.md atau berkas pendukung), sama dengan v1.
+const GITHUB_MAX: usize = 300_000;
+/// Pratinjau berlaku 10 menit.
+const PREVIEW_TTL_MS: i64 = 600_000;
+
+/// Sumber skill: https://github.com/owner/repo[/tree|blob/ref/folder…[/SKILL.md]].
+#[derive(Debug, PartialEq)]
+pub struct Source {
+    pub owner: String,
+    pub repo: String,
+    pub reference: String,
+    pub folder: String,
+}
+
+fn bad_segment(segment: &str) -> bool {
+    segment.is_empty() || segment == "." || segment == ".." || segment.contains('\\') || segment.contains('/')
+}
+
+pub fn parse_source(source: &str) -> R<Source> {
+    check(source.len() <= 2000, "Use an https://github.com URL")?;
+    let url = reqwest::Url::parse(source.trim()).map_err(|_| ApiError::bad("Use an https://github.com URL"))?;
+    check(
+        url.scheme() == "https" && url.host_str() == Some("github.com") && url.username().is_empty() && url.password().is_none() && url.port().is_none(),
+        "Use an https://github.com URL",
+    )?;
+    let mut parts: Vec<String> = Vec::new();
+    for raw in url.path().trim_end_matches('/').split('/').skip(1) {
+        let decoded = percent_decode(raw).ok_or_else(|| ApiError::bad("Invalid GitHub URL"))?;
+        parts.push(decoded);
+    }
+    let get = |i: usize| parts.get(i).cloned().unwrap_or_default();
+    let (owner, repo, kind, reference) = (get(0), get(1), get(2), get(3));
+    let repo_ok = |s: &str, dots: bool| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || (dots && c == '.'));
+    check(repo_ok(&owner, false) && repo_ok(&repo, true), "Invalid GitHub repository")?;
+    check(kind.is_empty() || kind == "tree" || kind == "blob", "Use repository, tree, or SKILL.md URL")?;
+    if !kind.is_empty() {
+        check(!reference.is_empty(), "Missing branch or commit")?;
+    }
+    let mut rest: Vec<String> = parts.iter().skip(4).cloned().collect();
+    if kind == "blob" {
+        check(rest.pop().as_deref() == Some("SKILL.md"), "Blob URL must point to SKILL.md")?;
+    }
+    check(!rest.iter().any(|p| bad_segment(p)), "Invalid skill folder")?;
+    Ok(Source {
+        owner,
+        repo: repo.strip_suffix(".git").unwrap_or(&repo).to_string(),
+        reference: if reference.is_empty() { "HEAD".into() } else { reference },
+        folder: rest.join("/"),
+    })
+}
+
+fn percent_decode(raw: &str) -> Option<String> {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = raw.get(i + 1..i + 3)?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// encodeURIComponent untuk satu segmen path.
+fn encode_segment(segment: &str) -> String {
+    let mut out = String::new();
+    for b in segment.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn encode_path(path: &str) -> String {
+    path.split('/').map(encode_segment).collect::<Vec<_>>().join("/")
+}
+
+fn is_commit(value: &str) -> bool {
+    value.len() == 40 && value.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+}
+
+/// Pratinjau dan unduhan skill GitHub. `fake` menggantikan jaringan di tes.
+#[derive(Default)]
+pub struct GitHub {
+    previews: std::sync::Mutex<std::collections::HashMap<String, Value>>,
+    http: std::sync::OnceLock<reqwest::Client>,
+    pub fake: std::sync::Mutex<Option<crate::robloxdocs::FakeFetch>>,
+}
+
+impl GitHub {
+    async fn fetch(&self, url: &str) -> R<String> {
+        let fake = self.fake.lock().unwrap().clone();
+        let (status, body) = match fake {
+            Some(fake) => fake(url).map_err(|e| ApiError::bad(format!("Could not reach GitHub: {e}")))?,
+            None => {
+                let http = self.http.get_or_init(|| {
+                    reqwest::Client::builder()
+                        .timeout(std::time::Duration::from_secs(20))
+                        .redirect(reqwest::redirect::Policy::none())
+                        .build()
+                        .unwrap_or_default()
+                });
+                let mut response = http
+                    .get(url)
+                    .header("User-Agent", "ProNesiaCLI/0.1")
+                    .header("Accept", "application/vnd.github+json")
+                    .send()
+                    .await
+                    .map_err(|e| ApiError::bad(format!("Could not reach GitHub: {}", e.without_url())))?;
+                let status = response.status().as_u16();
+                check(response.content_length().unwrap_or(0) as usize <= GITHUB_MAX, "Skill file exceeds 300 KB")?;
+                let mut bytes = Vec::new();
+                while let Some(chunk) = response.chunk().await.map_err(|e| ApiError::bad(format!("Could not reach GitHub: {}", e.without_url())))? {
+                    bytes.extend_from_slice(&chunk);
+                    check(bytes.len() <= GITHUB_MAX, "Skill download exceeds 300 KB")?;
+                }
+                (status, String::from_utf8_lossy(&bytes).into_owned())
+            }
+        };
+        check((200..300).contains(&status), &format!("GitHub returned {status}; check URL/ref or rate limit"))?;
+        check(body.len() <= GITHUB_MAX, "Skill download exceeds 300 KB")?;
+        Ok(body)
+    }
+
+    /// Ambil commit dan SKILL.md, simpan sebagai pratinjau (belum dipasang).
+    pub async fn preview(&self, store: &Store, project: &str, source: &str, existing: Option<&str>) -> R<Value> {
+        let parsed = parse_source(source)?;
+        if let Some(existing) = existing {
+            check(list(store, project)?.iter().any(|s| s["id"] == existing && s["source"] == source), "Update source does not match installed skill")?;
+        }
+        let base = format!("https://api.github.com/repos/{}/{}", parsed.owner, parsed.repo);
+        let commit: Value = serde_json::from_str(&self.fetch(&format!("{base}/commits/{}", encode_segment(&parsed.reference))).await?)
+            .map_err(|_| ApiError::bad("Unexpected answer from GitHub"))?;
+        let sha = commit["sha"].as_str().unwrap_or("").to_string();
+        check(is_commit(&sha), "Invalid commit")?;
+        let folder = if parsed.folder.is_empty() { String::new() } else { format!("{}/", encode_path(&parsed.folder)) };
+        let content = self.fetch(&format!("https://raw.githubusercontent.com/{}/{}/{sha}/{folder}SKILL.md", parsed.owner, parsed.repo)).await?;
+        check(!content.is_empty() && !content.contains('\0'), "Invalid SKILL.md")?;
+        let (name, description) = metadata(&content);
+        let preview = json!({
+            "id": new_id(), "project": project, "source": source, "existingId": existing, "commit": sha, "content": content,
+            "name": name, "description": description, "expires": now_ms() + PREVIEW_TTL_MS,
+        });
+        let mut previews = self.previews.lock().unwrap();
+        previews.retain(|_, p| p["expires"].as_i64().unwrap_or(0) >= now_ms());
+        previews.insert(preview["id"].as_str().unwrap_or("").to_string(), preview.clone());
+        Ok(preview)
+    }
+
+    /// Pasang pratinjau. Skill baru selalu mati dulu, seperti v1.
+    pub fn install(&self, store: &Store, project: &str, preview_id: &str) -> R<Value> {
+        let preview = self.previews.lock().unwrap().get(preview_id).cloned();
+        let preview = preview
+            .filter(|p| p["project"] == project && p["expires"].as_i64().unwrap_or(0) > now_ms())
+            .ok_or_else(|| ApiError::bad("Preview expired; preview again"))?;
+        let key = match preview["existingId"].as_str() {
+            Some(existing) => existing.to_string(),
+            None => new_id(),
+        };
+        safe_id(&key)?;
+        atomic_write(&folder(store, project, &key)?.join("SKILL.md"), preview["content"].as_str().unwrap_or("").as_bytes())?;
+        let entry = json!({
+            "id": key, "name": preview["name"], "description": preview["description"], "source": preview["source"], "commit": preview["commit"],
+            "enabled": false, "installedAt": now_iso(), "mode": "lazy-text-resources",
+        });
+        let saved = entry.clone();
+        store.update(project, |s| {
+            let list = s["skills"].as_array_mut().unwrap();
+            list.retain(|x| x["id"] != saved["id"]);
+            list.push(saved);
+        })?;
+        let verb = if preview["existingId"].is_string() { "Updated" } else { "Installed" };
+        store.journal(
+            project,
+            json!({ "kind": "skill", "summary": format!("{verb} {}", preview["name"].as_str().unwrap_or("")), "commit": preview["commit"] }),
+        )?;
+        self.previews.lock().unwrap().remove(preview_id);
+        Ok(entry)
+    }
+
+    /// read_skill_file: berkas pendukung skill GitHub diunduh dari commit yang dipatok lalu disimpan, seperti v1.
+    pub async fn read_file(&self, store: &Store, project: &str, key: &str, relative: &str) -> R<String> {
+        match read_file(store, project, key, relative) {
+            Err(e) if e.message == NOT_DOWNLOADED => {}
+            other => return other,
+        }
+        let skill = list(store, project)?.into_iter().find(|s| s["id"] == key).ok_or_else(|| ApiError::bad("Skill missing or disabled"))?;
+        let commit = skill["commit"].as_str().unwrap_or("").to_string();
+        let source = parse_source(skill["source"].as_str().unwrap_or(""))?;
+        let prefix = if source.folder.is_empty() { String::new() } else { format!("{}/", encode_path(&source.folder)) };
+        let content =
+            self.fetch(&format!("https://raw.githubusercontent.com/{}/{}/{commit}/{prefix}{}", source.owner, source.repo, encode_path(relative))).await?;
+        check(!content.contains('\0') && !content.contains('\u{FFFD}'), "Only UTF-8 text resources are supported")?;
+        atomic_write(&folder(store, project, key)?.join("resources").join(&commit).join(relative), content.as_bytes())?;
+        Ok(content)
+    }
+}
+
+const NOT_DOWNLOADED: &str = "This skill file has not been downloaded yet";
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -298,6 +522,76 @@ mod tests {
         remove(&store, "p", "pet-follow").unwrap();
         assert!(content(&store, "p", "pet-follow").is_err());
         assert!(read_file(&store, "p", "roblox-ui", "../x").is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn github_sources_parse_like_v1() {
+        let src = parse_source("https://github.com/acme/skills/tree/main/skills/pet-follow").unwrap();
+        assert_eq!(src, Source { owner: "acme".into(), repo: "skills".into(), reference: "main".into(), folder: "skills/pet-follow".into() });
+        let blob = parse_source("https://github.com/acme/skills.git/blob/v1.2/a%20b/SKILL.md").unwrap();
+        assert_eq!((blob.repo.as_str(), blob.reference.as_str(), blob.folder.as_str()), ("skills", "v1.2", "a b"));
+        assert_eq!(parse_source("https://github.com/acme/skills/").unwrap().reference, "HEAD");
+        // Seperti URL di v1, segmen titik diselesaikan dulu, jadi folder tidak bisa keluar dari repo.
+        assert_eq!(parse_source("https://github.com/a/b/tree/main/x/%2E%2E/y").unwrap().folder, "y");
+        for bad in [
+            "http://github.com/a/b",
+            "https://gitlab.com/a/b",
+            "https://user@github.com/a/b",
+            "https://github.com:8443/a/b",
+            "https://github.com/a",
+            "https://github.com/a/b/issues/1",
+            "https://github.com/a/b/tree",
+            "https://github.com/a/b/blob/main/README.md",
+            "https://github.com/a/b/tree/main/x%5Cy",
+            "not a url",
+        ] {
+            assert!(parse_source(bad).is_err(), "{bad} ditolak");
+        }
+    }
+
+    #[tokio::test]
+    async fn github_skill_preview_install_and_lazy_files() {
+        let dir = std::env::temp_dir().join(format!("pn2-ghskill-{}", new_id()));
+        let store = Store::open(&dir).unwrap();
+        let github = GitHub::default();
+        let sha = "0123456789abcdef0123456789abcdef01234567";
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let log = seen.clone();
+        *github.fake.lock().unwrap() = Some(std::sync::Arc::new(move |url: &str| {
+            log.lock().unwrap().push(url.to_string());
+            match url {
+                "https://api.github.com/repos/acme/skills/commits/main" => Ok((200, format!("{{\"sha\":\"{sha}\"}}"))),
+                u if u == format!("https://raw.githubusercontent.com/acme/skills/{sha}/skills/pet%20follow/SKILL.md") => {
+                    Ok((200, "---\nname: Pet follow\ndescription: Use for pets\n---\n\nSteps".into()))
+                }
+                u if u == format!("https://raw.githubusercontent.com/acme/skills/{sha}/skills/pet%20follow/references/a.md") => Ok((200, "ref".into())),
+                _ => Ok((404, String::new())),
+            }
+        }));
+        let source = "https://github.com/acme/skills/tree/main/skills/pet%20follow";
+        let preview = github.preview(&store, "p", source, None).await.unwrap();
+        assert_eq!((preview["name"].as_str(), preview["commit"].as_str()), (Some("Pet follow"), Some(sha)));
+        assert!(github.install(&store, "q", preview["id"].as_str().unwrap()).is_err(), "pratinjau terikat ke place");
+        let entry = github.install(&store, "p", preview["id"].as_str().unwrap()).unwrap();
+        assert_eq!(entry["enabled"], false, "skill GitHub dipasang mati");
+        assert!(github.install(&store, "p", preview["id"].as_str().unwrap()).is_err(), "pratinjau sekali pakai");
+        let key = entry["id"].as_str().unwrap().to_string();
+        assert!(content(&store, "p", &key).unwrap().contains("Steps"));
+        assert!(read(&store, "p", &key).is_err(), "mati sampai dinyalakan");
+        toggle(&store, "p", &key, true).unwrap();
+        assert_eq!(github.read_file(&store, "p", &key, "references/a.md").await.unwrap(), "ref");
+        let calls = seen.lock().unwrap().len();
+        assert_eq!(github.read_file(&store, "p", &key, "references/a.md").await.unwrap(), "ref");
+        assert_eq!(seen.lock().unwrap().len(), calls, "berkas pendukung disimpan setelah unduhan pertama");
+        assert!(github.read_file(&store, "p", &key, "references/missing.md").await.is_err());
+        assert!(github.read_file(&store, "p", &key, "../x").await.is_err());
+        assert!(github.read_file(&store, "p", &key, "con.md").await.is_err());
+        // Cek pembaruan hanya dari sumber yang sama.
+        assert!(github.preview(&store, "p", "https://github.com/acme/other", Some(&key)).await.is_err());
+        let update = github.preview(&store, "p", source, Some(&key)).await.unwrap();
+        assert_eq!(github.install(&store, "p", update["id"].as_str().unwrap()).unwrap()["id"], key.as_str());
+        assert_eq!(list(&store, "p").unwrap().iter().filter(|s| s["id"] == key.as_str()).count(), 1);
         let _ = std::fs::remove_dir_all(dir);
     }
 }
