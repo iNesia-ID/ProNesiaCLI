@@ -45,6 +45,8 @@ const LIVE_TICK: Duration = Duration::from_millis(500);
 const LIVE_EDIT: Duration = Duration::from_millis(1500);
 const LIVE_NEW_MESSAGE: Duration = Duration::from_secs(15);
 const PROGRESS_EDIT: Duration = Duration::from_millis(1500);
+/// Tanda "sedang mengetik" di Telegram hilang sendiri setelah sekitar 5 detik.
+const TYPING: Duration = Duration::from_secs(4);
 const SHOT_DEFAULT_S: u64 = 5;
 const SHOT_MIN_S: u64 = 3;
 const SHOT_MAX_S: u64 = 60;
@@ -70,9 +72,10 @@ Agen AI
 /perubahan  perubahan yang menunggu, dengan tombol Terapkan/Tolak
 
 Terminal
-/terminal [powershell|pwsh|cmd]  buka terminal; pesan biasa lalu masuk ke terminal
-   output terminal (shell dan CLI AI) dikirim langsung ke sini selama terminal terbuka
-/layar  lihat layar terminal
+/terminal  sambung ke terminal place ini yang sudah terbuka (di PC atau dari sini)
+/terminalbaru [powershell|pwsh|cmd]  buka terminal baru
+   pesan biasa lalu masuk ke terminal, dan balasannya dikirim ke sini sebagai teks chat
+/layar  lihat layar terminal apa adanya
 /ai  kembali mengirim pesan ke agen AI
 /tutup  tutup terminal
 
@@ -108,7 +111,7 @@ fn terminal_keyboard() -> Value {
     json!({ "inline_keyboard": [
         [b("Enter", "tk:enter"), b("Ctrl+C", "tk:ctrlc"), b("Esc", "tk:esc"), b("Tab", "tk:tab")],
         [b("↑", "tk:up"), b("↓", "tk:down"), b("←", "tk:left"), b("→", "tk:right")],
-        [b("y", "tk:y"), b("n", "tk:n"), b("Muat ulang layar", "tk:screen")],
+        [b("y", "tk:y"), b("n", "tk:n"), b("Lihat layar", "tk:screen")],
     ] })
 }
 
@@ -195,6 +198,84 @@ pub fn screen_html(text: &str) -> String {
     format!("<pre>{body}</pre>")
 }
 
+/// Karakter hiasan layar TUI: garis kotak, blok, dan spinner braille.
+fn decoration(c: char) -> bool {
+    matches!(c as u32, 0x2500..=0x259F | 0x2800..=0x28FF | 0xE000..=0xF8FF)
+}
+
+/// Baris petunjuk tombol di kaki CLI AI (esc interrupt, ctrl+p commands, ? for shortcuts, dan sejenisnya).
+fn hint_line(line: &str) -> bool {
+    let lower = line.to_lowercase();
+    const SURE: &[&str] = &[
+        "esc to interrupt",
+        "esc interrupt",
+        "esc to cancel",
+        "ctrl+p commands",
+        "ctrl+c to",
+        "? for shortcuts",
+        "for shortcuts",
+        "shift+tab",
+        "to interrupt",
+        "ctrl+t to",
+        "ctrl+r to",
+        "ctrl+o to",
+        "enter to send",
+        "esc to go back",
+    ];
+    if SURE.iter().any(|p| lower.contains(p)) {
+        return true;
+    }
+    (lower.contains("ctrl+") || lower.contains("esc ") || lower.contains("ctrl-")) && line.contains("   ")
+}
+
+/// Baris layar yang berisi teks: hiasan dan petunjuk tombol dibuang, spasi di ujung dipangkas.
+pub fn clean_lines(text: &str) -> Vec<String> {
+    text.split('\n')
+        .map(|l| l.chars().map(|c| if decoration(c) { ' ' } else { c }).collect::<String>().trim().to_string())
+        .filter(|l| l.chars().any(|c| c.is_alphanumeric()) && !hint_line(l))
+        .collect()
+}
+
+/// Baris yang baru muncul dibanding `before` (urutan layar tetap), tanpa gema perintah yang baru dikirim.
+pub fn new_lines(before: &[String], after: &[String], prompt: &str) -> Vec<String> {
+    let mut seen: HashMap<&str, usize> = HashMap::new();
+    for line in before {
+        *seen.entry(line.as_str()).or_default() += 1;
+    }
+    let prompt = prompt.trim();
+    let mut out = Vec::new();
+    for line in after {
+        if let Some(n) = seen.get_mut(line.as_str()).filter(|n| **n > 0) {
+            *n -= 1;
+            continue;
+        }
+        if !prompt.is_empty() {
+            let bare = line.trim_start_matches(['>', '›', '❯', '$', '#', '*', '•', ' ']).trim();
+            let echo = bare == prompt || line.ends_with(prompt) || (bare.chars().count() >= prompt.chars().count().min(12) && prompt.contains(bare));
+            if echo {
+                continue;
+            }
+        }
+        out.push(line.clone());
+    }
+    out
+}
+
+/// Teks pesan chat dari baris baru: bagian akhir yang muat di satu pesan Telegram.
+pub fn chat_text(lines: &[String]) -> String {
+    let out = lines.join("\n");
+    let chars: Vec<char> = out.chars().collect();
+    let limit = MESSAGE_LIMIT - 100;
+    if chars.len() > limit {
+        let tail: String = chars[chars.len() - limit..].iter().collect();
+        format!("…{}", tail.split_once('\n').map(|(_, rest)| rest).unwrap_or(&tail))
+    } else {
+        out
+    }
+}
+
+const WAITING: &str = "Terkirim ke terminal. Menunggu balasan…";
+
 /// Diff baris sederhana untuk tab Perubahan di HP: bagian awal dan akhir yang sama dilewati.
 pub fn short_diff(old: &str, new: &str, max: usize) -> String {
     if old == new {
@@ -280,7 +361,14 @@ struct Live {
     terminal: String,
     chat: i64,
     message: Option<i64>,
-    html: String,
+    /// Teks chat yang terakhir dikirim atau diedit.
+    text: String,
+    /// Baris layar (sudah dibersihkan) sebelum pesan terakhir dikirim: yang sama tidak diulang di chat.
+    baseline: Vec<String>,
+    /// Baris layar saat teks terakhir dibuat; jadi baseline untuk pesan baru berikutnya.
+    shown: Vec<String>,
+    /// Teks yang baru dikirim ke terminal, supaya gema perintahnya tidak ikut dibalas.
+    prompt: String,
     version: u64,
     changed: Instant,
     edited: Instant,
@@ -314,6 +402,10 @@ struct BotState {
     shot: Option<Shot>,
     /// Permintaan izin dari agen di PC yang sudah dikirim ke HP: id -> (chat, pesan).
     notified: HashMap<String, (i64, i64)>,
+    /// Pesan HP yang sedang diproses (untuk reaksi saat pesan masuk antrean).
+    incoming: Option<i64>,
+    /// Run yang sudah diberi tahu soal antrean, supaya pemberitahuannya hanya sekali per jawaban.
+    queue_notice: Option<String>,
 }
 
 pub struct Telegram {
@@ -621,6 +713,7 @@ async fn handle(app: &Arc<App>, update: &Value) {
     if chat != paired || message["from"]["id"].as_i64() != Some(paired) {
         return;
     }
+    app.telegram.state().incoming = message["message_id"].as_i64();
     if let Err(error) = command(app, paired, &text).await {
         if let Err(e) = send(app, paired, &error).await {
             app.telegram.set_error(e.message);
@@ -712,7 +805,8 @@ async fn command(app: &Arc<App>, chat: i64, text: &str) -> Result<(), String> {
         "/model" => model_command(app, chat, &args).await,
         "/izin" => permission_command(app, chat, &args).await,
         "/perubahan" => changes_command(app, chat).await,
-        "/terminal" => open_terminal(app, chat, &arg).await,
+        "/terminal" => open_terminal(app, chat, &arg, false).await,
+        "/terminalbaru" => open_terminal(app, chat, &arg, true).await,
         "/layar" => send_screen(app, chat, false).await,
         "/ai" => {
             {
@@ -876,10 +970,6 @@ async fn cancel(app: &App, chat: i64) -> Result<(), String> {
 }
 
 async fn ask(app: &Arc<App>, chat: i64, text: &str) -> Result<(), String> {
-    let active = app.telegram.state().active.clone();
-    if active.and_then(|id| app.ai.run(&id).ok()).map(|r| *r.status.lock().unwrap() == "running").unwrap_or(false) {
-        return Err("Masih menjawab perintah sebelumnya. Tunggu, atau kirim /batal.".into());
-    }
     let (project, name) = current_place(app)?;
     let (provider, model, mode, effort) = defaults(app);
     if provider.is_empty() || model.is_empty() {
@@ -890,13 +980,13 @@ async fn ask(app: &Arc<App>, chat: i64, text: &str) -> Result<(), String> {
         Some(id) => (id, false),
         None => (ai::create_chat(app, &project).map_err(|e| e.message)?["id"].as_str().unwrap_or("").to_string(), true),
     };
-    let run = ai::send(
-        app,
-        &project,
-        &chat_id,
-        SendOptions { text: text.to_string(), provider, model: model.clone(), mode: mode.clone(), effort, headless: None, attachments: Vec::new() },
-    )
-    .map_err(|e| e.message)?;
+    let options = SendOptions { text: text.to_string(), provider, model: model.clone(), mode: mode.clone(), effort, headless: None, attachments: Vec::new() };
+    let sent = ai::send_or_queue(app, &project, &chat_id, options).map_err(|e| e.message)?;
+    let Some(run) = sent["run"].as_str().map(String::from) else {
+        // Masih menjawab: pesan menunggu di antrean (sama dengan panel di PC) dan dikirim otomatis setelahnya.
+        app.telegram.state().chat = Some(chat_id.clone());
+        return queued(app, chat, &chat_id).await;
+    };
     if fresh {
         let _ = ai::rename_chat(app, &project, &chat_id, &format!("[HP] {}", clip(text.lines().next().unwrap_or("Chat").trim(), 56)));
     }
@@ -909,6 +999,30 @@ async fn ask(app: &Arc<App>, chat: i64, text: &str) -> Result<(), String> {
     let stop = json!({ "inline_keyboard": [[{ "text": "Hentikan", "callback_data": format!("rs:{run}") }]] });
     let progress = send_with(app, chat, &format!("{header} Mengerjakan…"), stop).await.map_err(|e| e.message)?;
     tokio::spawn(follow(app.clone(), chat, run, project, header, progress));
+    Ok(())
+}
+
+/// Pesan yang masuk antrean: reaksi di pesannya, dan satu pemberitahuan per jawaban (bukan satu per pesan).
+async fn queued(app: &Arc<App>, chat: i64, chat_id: &str) -> Result<(), String> {
+    let running = app.ai.active_run(chat_id).map(|r| r.id.clone()).unwrap_or_default();
+    let (incoming, first) = {
+        let mut state = app.telegram.state();
+        let first = state.queue_notice.as_deref() != Some(running.as_str());
+        state.queue_notice = Some(running);
+        (state.incoming, first)
+    };
+    if let Some(message) = incoming {
+        let _ = api(app, "setMessageReaction", json!({ "chat_id": chat, "message_id": message, "reaction": [{ "type": "emoji", "emoji": "👍" }] })).await;
+    }
+    if first {
+        send(
+            app,
+            chat,
+            "Masih menjawab pesan sebelumnya. Pesan berikutnya aku antrekan dan kirim otomatis setelah jawaban ini selesai. /batal untuk berhenti.",
+        )
+        .await
+        .map_err(|e| e.message)?;
+    }
     Ok(())
 }
 
@@ -940,7 +1054,16 @@ fn progress_text(header: &str, tools: &[ToolRow], status: &str) -> String {
 /// Ikuti jawaban: progres diedit di satu pesan, permintaan izin jadi tombol, screenshot dikirim sebagai foto,
 /// jawaban akhir dikirim sebagai pesan baru supaya HP berbunyi.
 async fn follow(app: Arc<App>, chat: i64, run_id: String, project: String, header: String, progress: Option<i64>) {
-    let Ok(run) = app.ai.run(&run_id) else { return };
+    let mut next = Some((run_id, header, progress));
+    while let Some((run_id, header, progress)) = next {
+        next = follow_one(&app, chat, run_id, &project, header, progress).await;
+    }
+}
+
+/// Satu jawaban. Mengembalikan jawaban berikutnya dari antrean, kalau ada, supaya diikuti juga.
+async fn follow_one(app: &Arc<App>, chat: i64, run_id: String, project: &str, header: String, progress: Option<i64>) -> Option<(String, String, Option<i64>)> {
+    let app = app.clone();
+    let Ok(run) = app.ai.run(&run_id) else { return None };
     let mut after = 0u64;
     let mut answer = String::new();
     let mut last_text = String::new();
@@ -949,7 +1072,12 @@ async fn follow(app: Arc<App>, chat: i64, run_id: String, project: String, heade
     let mut approvals: HashMap<String, (i64, String)> = HashMap::new();
     let mut dirty = false;
     let mut edited = Instant::now() - PROGRESS_EDIT;
+    let mut typing = Instant::now() - TYPING;
     loop {
+        if typing.elapsed() >= TYPING {
+            let _ = api(&app, "sendChatAction", json!({ "chat_id": chat, "action": "typing" })).await;
+            typing = Instant::now();
+        }
         let revision = app.hub.revision();
         let events: Vec<Value> = run.events.lock().unwrap().iter().filter(|e| e["seq"].as_u64().unwrap_or(0) > after).cloned().collect();
         for event in events {
@@ -976,7 +1104,7 @@ async fn follow(app: Arc<App>, chat: i64, run_id: String, project: String, heade
                         }
                         for image in event["images"].as_array().cloned().unwrap_or_default() {
                             let Some(image) = image.as_str() else { continue };
-                            if let Ok(bytes) = crate::screens::read(&app.store, &project, image) {
+                            if let Ok(bytes) = crate::screens::read(&app.store, project, image) {
                                 let caption = format!("{} · {}", event["name"].as_str().unwrap_or("screenshot"), time_now());
                                 let _ = send_photo(&app, chat, &bytes, crate::screens::mime_of(image), &caption, None).await;
                             }
@@ -1024,13 +1152,29 @@ async fn follow(app: Arc<App>, chat: i64, run_id: String, project: String, heade
                     if progress.is_none() && !tools.is_empty() {
                         parts.push(progress_text(&header, &tools, status));
                     }
+                    let returned: Vec<String> =
+                        event["returned"].as_array().into_iter().flatten().filter_map(|q| q["text"].as_str()).map(|t| format!("- {}", clip(t, 80))).collect();
+                    if !returned.is_empty() {
+                        parts.push(format!("Pesan di antrean tidak dikirim:\n{}", returned.join("\n")));
+                    }
                     let body = if parts.is_empty() { "Selesai tanpa jawaban teks.".to_string() } else { parts.join("\n\n") };
                     let _ = send(&app, chat, &body).await;
-                    let mut state = app.telegram.state();
-                    if state.active.as_deref() == Some(run_id.as_str()) {
-                        state.active = None;
+                    let next = event["next"].as_str().map(String::from);
+                    {
+                        let mut state = app.telegram.state();
+                        if state.active.as_deref() == Some(run_id.as_str()) {
+                            state.active = next.clone();
+                        }
                     }
-                    return;
+                    // Pesan berikutnya dari antrean langsung dijawab: ikuti juga, dengan pesan progres sendiri.
+                    if let Some(next) = next {
+                        let sent = clip(event["sent"].as_str().unwrap_or("").lines().next().unwrap_or(""), 60);
+                        let header = format!("{} «{sent}»", header.split(" «").next().unwrap_or(&header));
+                        let stop = json!({ "inline_keyboard": [[{ "text": "Hentikan", "callback_data": format!("rs:{next}") }]] });
+                        let progress = send_with(&app, chat, &format!("{header} Mengerjakan…"), stop).await.ok().flatten();
+                        return Some((next, header, progress));
+                    }
+                    return None;
                 }
                 _ => {}
             }
@@ -1043,7 +1187,7 @@ async fn follow(app: Arc<App>, chat: i64, run_id: String, project: String, heade
             dirty = false;
             edited = Instant::now();
         }
-        let wait = if dirty { PROGRESS_EDIT.saturating_sub(edited.elapsed()).max(Duration::from_millis(100)) } else { Duration::from_secs(20) };
+        let wait = if dirty { PROGRESS_EDIT.saturating_sub(edited.elapsed()).max(Duration::from_millis(100)) } else { TYPING };
         app.hub.wait_change(revision, wait).await;
     }
 }
@@ -1180,34 +1324,78 @@ async fn changes_command(app: &App, chat: i64) -> Result<(), String> {
 // ---------- terminal ----------
 
 fn terminal(app: &App) -> Result<Arc<crate::terminal::Terminal>, String> {
-    let id = app.telegram.state().terminal.clone().ok_or("Terminal belum dibuka. Kirim /terminal dulu.")?;
-    let terminal = app.terminals.get(&id).map_err(|_| "Terminal sudah ditutup. Kirim /terminal untuk membuka yang baru.".to_string())?;
+    let id = app.telegram.state().terminal.clone().ok_or("Terminal belum tersambung. Kirim /terminal dulu.")?;
+    let terminal = app.terminals.get(&id).map_err(|_| "Terminal sudah ditutup. Kirim /terminal untuk menyambung lagi.".to_string())?;
     Ok(terminal)
 }
 
-async fn open_terminal(app: &Arc<App>, chat: i64, shell: &str) -> Result<(), String> {
+/// /terminal menyambung ke terminal place ini yang sudah terbuka (yang tadi dipakai HP, lalu yang terbaru di tab
+/// Terminal PC), seperti v1. /terminalbaru, atau belum ada terminal sama sekali, membuka terminal baru.
+async fn open_terminal(app: &Arc<App>, chat: i64, shell: &str, fresh: bool) -> Result<(), String> {
     let (project, name) = current_place(app)?;
     let shell = shell.trim().to_lowercase();
-    let terminal = crate::terminal::open(app, &project, &shell, 100, 30).map_err(|e| e.message)?;
+    let current = app.telegram.state().terminal.clone();
+    let existing = if fresh { None } else { app.terminals.attach_target(&project, &shell, current.as_deref()) };
+    let (terminal, opened) = match existing {
+        Some(t) => (t, false),
+        None => (crate::terminal::open(app, &project, &shell, 100, 30).map_err(|e| e.message)?, true),
+    };
     {
         let mut state = app.telegram.state();
+        if state.terminal.as_deref() != Some(terminal.id.as_str()) {
+            state.live = None;
+        }
         state.terminal = Some(terminal.id.clone());
         state.to_terminal = true;
     }
     app.hub.wake();
-    let shown = if shell.is_empty() { "bawaan".to_string() } else { shell };
-    send(app, chat, &format!("Terminal {shown} terbuka di {name} (juga tampil di tab Terminal di PC). Pesan biasa sekarang masuk ke terminal. Kirim /ai untuk kembali ke agen AI."))
-        .await
-        .map_err(|e| e.message)?;
-    send_screen(app, chat, true).await
+    let shown = if terminal.shell.is_empty() { "bawaan".to_string() } else { terminal.shell.clone() };
+    let text = if opened {
+        format!("Terminal {shown} baru terbuka di {name} (juga tampil di tab Terminal di PC). Pesan biasa sekarang masuk ke terminal, dan balasannya dikirim ke sini sebagai teks. /ai untuk kembali ke agen AI.")
+    } else {
+        format!("Tersambung ke terminal {shown} yang sudah terbuka di {name}. Pesan biasa sekarang masuk ke terminal itu, dan balasannya dikirim ke sini sebagai teks. /terminalbaru untuk membuka terminal lain, /ai untuk kembali ke agen AI.")
+    };
+    send(app, chat, &text).await.map_err(|e| e.message)?;
+    if opened {
+        settle(&terminal).await;
+    }
+    // Isi terminal sekarang sebagai teks (tanpa garis kotak dan petunjuk tombol). /layar untuk layar apa adanya.
+    let version = terminal.version.load(Ordering::Relaxed);
+    let lines = clean_lines(&terminal.text());
+    let recent = &lines[lines.len().saturating_sub(20)..];
+    let body = if recent.is_empty() { "Terminal siap. Tulis perintahnya.".to_string() } else { chat_text(recent) };
+    api(app, "sendMessage", json!({ "chat_id": chat, "text": body, "reply_markup": terminal_keyboard() })).await.map_err(|e| e.message)?;
+    let live = LiveStart { message: None, text: String::new(), baseline: lines.clone(), shown: lines, prompt: String::new(), version };
+    watch_terminal(app, &terminal.id, chat, live);
+    Ok(())
 }
 
 async fn terminal_submit(app: &Arc<App>, chat: i64, text: &str) -> Result<(), String> {
     let terminal = terminal(app)?;
+    let baseline = clean_lines(&terminal.text());
     terminal.write(text).map_err(|e| e.message)?;
     tokio::time::sleep(Duration::from_millis(30)).await;
     terminal.write("\r").map_err(|e| e.message)?;
-    send_screen(app, chat, true).await
+    exchange(app, chat, &terminal, baseline, text).await
+}
+
+/// Setelah masukan dari HP: tunggu layar tenang, lalu kirim yang baru muncul sebagai satu pesan chat. Pesan itu
+/// diedit selama balasan masih bertambah (lihat live_loop).
+async fn exchange(app: &Arc<App>, chat: i64, terminal: &Arc<crate::terminal::Terminal>, baseline: Vec<String>, prompt: &str) -> Result<(), String> {
+    let _ = api(app, "sendChatAction", json!({ "chat_id": chat, "action": "typing" })).await;
+    settle(terminal).await;
+    let version = terminal.version.load(Ordering::Relaxed);
+    let after = clean_lines(&terminal.text());
+    let text = chat_text(&new_lines(&baseline, &after, prompt));
+    let body = if text.is_empty() { WAITING.to_string() } else { text.clone() };
+    let previous = app.telegram.state().live.as_ref().and_then(|l| l.message);
+    let sent = api(app, "sendMessage", json!({ "chat_id": chat, "text": body, "reply_markup": terminal_keyboard() })).await.map_err(|e| e.message)?;
+    if let Some(old) = previous {
+        let _ = api(app, "editMessageReplyMarkup", json!({ "chat_id": chat, "message_id": old, "reply_markup": no_keyboard() })).await;
+    }
+    let live = LiveStart { message: sent["message_id"].as_i64(), text: body, baseline, shown: after, prompt: prompt.to_string(), version };
+    watch_terminal(app, &terminal.id, chat, live);
+    Ok(())
 }
 
 /// Tunggu layar tenang (tidak berubah 700 ms, paling lama 4 detik) supaya hasil perintah ikut terkirim.
@@ -1227,23 +1415,38 @@ async fn settle(terminal: &crate::terminal::Terminal) {
     }
 }
 
+/// /layar: layar terminal apa adanya. Keluaran berikutnya tetap dikirim sebagai teks chat.
 async fn send_screen(app: &Arc<App>, chat: i64, wait: bool) -> Result<(), String> {
     let terminal = terminal(app)?;
     if wait {
         settle(&terminal).await;
     }
     let version = terminal.version.load(Ordering::Relaxed);
-    let html = screen_html(&terminal.text());
-    let sent = api(app, "sendMessage", json!({ "chat_id": chat, "text": html, "parse_mode": "HTML", "reply_markup": terminal_keyboard() }))
+    let screen = terminal.text();
+    api(app, "sendMessage", json!({ "chat_id": chat, "text": screen_html(&screen), "parse_mode": "HTML", "reply_markup": terminal_keyboard() }))
         .await
         .map_err(|e| e.message)?;
-    watch_terminal(app, &terminal.id, chat, sent["message_id"].as_i64(), html, version);
+    let watching = app.telegram.state().live.as_ref().is_some_and(|l| l.terminal == terminal.id);
+    if !watching {
+        let lines = clean_lines(&screen);
+        let live = LiveStart { message: None, text: String::new(), baseline: lines.clone(), shown: lines, prompt: String::new(), version };
+        watch_terminal(app, &terminal.id, chat, live);
+    }
     Ok(())
 }
 
-/// Layar langsung: selama terminal terbuka, output yang datang (dari HP maupun dari PC) diteruskan ke chat.
-/// Output beruntun mengedit pesan layar yang sama; output baru setelah layar lama diam dikirim sebagai pesan baru.
-fn watch_terminal(app: &Arc<App>, terminal: &str, chat: i64, message: Option<i64>, html: String, version: u64) {
+struct LiveStart {
+    message: Option<i64>,
+    text: String,
+    baseline: Vec<String>,
+    shown: Vec<String>,
+    prompt: String,
+    version: u64,
+}
+
+/// Layar langsung: selama terminal tersambung, keluaran yang datang (dari HP maupun dari PC) diteruskan ke chat
+/// sebagai teks. Keluaran beruntun mengedit pesan yang sama; keluaran baru setelah lama diam jadi pesan baru.
+fn watch_terminal(app: &Arc<App>, terminal: &str, chat: i64, start: LiveStart) {
     let start_task = {
         let mut state = app.telegram.state();
         let paused = state.live.as_ref().filter(|l| l.terminal == terminal).map(|l| l.paused_until).unwrap_or_else(Instant::now);
@@ -1252,9 +1455,12 @@ fn watch_terminal(app: &Arc<App>, terminal: &str, chat: i64, message: Option<i64
         state.live = Some(Live {
             terminal: terminal.to_string(),
             chat,
-            message,
-            html,
-            version,
+            message: start.message,
+            text: start.text,
+            baseline: start.baseline,
+            shown: start.shown,
+            prompt: start.prompt,
+            version: start.version,
             changed: now,
             edited: now,
             paused_until: paused,
@@ -1287,10 +1493,9 @@ async fn live_loop(app: Arc<App>, generation: u64) {
                 last
             };
             if let (Some(live), Ok(t)) = (last, app.terminals.get(&terminal_id)) {
-                if let Some(message) = live.message {
-                    let _ =
-                        api(&app, "editMessageText", json!({ "chat_id": chat, "message_id": message, "text": screen_html(&t.text()), "parse_mode": "HTML" }))
-                            .await;
+                let text = chat_text(&new_lines(&live.baseline, &clean_lines(&t.text()), &live.prompt));
+                if let (Some(message), false) = (live.message, text.is_empty() || text == live.text) {
+                    let _ = api(&app, "editMessageText", json!({ "chat_id": chat, "message_id": message, "text": text })).await;
                 }
             }
             let _ = send(&app, chat, "Terminal ditutup. Pesan biasa kembali ke agen AI.").await;
@@ -1305,7 +1510,7 @@ async fn live_loop(app: Arc<App>, generation: u64) {
                 None
             } else {
                 if version != live.version {
-                    // Layar diam lama lalu berubah lagi (jawaban CLI AI, perintah lama selesai): pesan baru supaya ada notifikasi.
+                    // Diam lama lalu berubah lagi (jawaban CLI AI, perintah lama selesai): pesan baru supaya ada notifikasi.
                     if now.duration_since(live.changed) >= LIVE_NEW_MESSAGE {
                         live.fresh = true;
                     }
@@ -1315,37 +1520,46 @@ async fn live_loop(app: Arc<App>, generation: u64) {
                 }
                 if live.pending && now.duration_since(live.edited) >= LIVE_EDIT {
                     live.pending = false;
-                    Some((live.message, live.html.clone(), live.fresh))
+                    let fresh = live.fresh || live.message.is_none();
+                    let (baseline, prompt) = if fresh { (live.shown.clone(), String::new()) } else { (live.baseline.clone(), live.prompt.clone()) };
+                    Some((live.message, live.text.clone(), fresh, baseline, prompt))
                 } else {
                     None
                 }
             }
         };
-        let Some((message, old_html, fresh)) = job else { continue };
-        let html = screen_html(&terminal.text());
-        if html == old_html {
+        let Some((message, old_text, fresh, baseline, prompt)) = job else { continue };
+        let after = clean_lines(&terminal.text());
+        let text = chat_text(&new_lines(&baseline, &after, &prompt));
+        if text.is_empty() || (!fresh && text == old_text) {
+            if fresh {
+                // Hanya hiasan atau baris yang sudah terkirim yang berubah: tidak ada pesan baru.
+                if let Some(live) = app.telegram.state().live.as_mut().filter(|l| l.terminal == terminal_id) {
+                    live.fresh = false;
+                }
+            }
             continue;
         }
-        let mut fresh = fresh || message.is_none();
         let mut new_message = message;
         let mut outcome: Result<(), TgError> = Ok(());
+        let mut send_new = fresh;
         if !fresh {
-            let edit = api(
-                &app,
-                "editMessageText",
-                json!({ "chat_id": chat, "message_id": message, "text": html, "parse_mode": "HTML", "reply_markup": terminal_keyboard() }),
-            )
-            .await;
+            let edit = api(&app, "editMessageText", json!({ "chat_id": chat, "message_id": message, "text": text, "reply_markup": terminal_keyboard() })).await;
             match edit {
                 Ok(_) => {}
                 Err(e) if e.message.contains("not modified") => {}
                 Err(e) if e.code == 429 => outcome = Err(e),
-                Err(_) => fresh = true, // pesan dihapus di HP atau terlalu lama: kirim layar baru
+                Err(_) => send_new = true, // pesan dihapus di HP atau terlalu lama: kirim pesan baru
             }
         }
-        if fresh && outcome.is_ok() {
-            match api(&app, "sendMessage", json!({ "chat_id": chat, "text": html, "parse_mode": "HTML", "reply_markup": terminal_keyboard() })).await {
-                Ok(sent) => new_message = sent["message_id"].as_i64(),
+        if send_new && outcome.is_ok() {
+            match api(&app, "sendMessage", json!({ "chat_id": chat, "text": text, "reply_markup": terminal_keyboard() })).await {
+                Ok(sent) => {
+                    new_message = sent["message_id"].as_i64();
+                    if let Some(old) = message {
+                        let _ = api(&app, "editMessageReplyMarkup", json!({ "chat_id": chat, "message_id": old, "reply_markup": no_keyboard() })).await;
+                    }
+                }
                 Err(e) => outcome = Err(e),
             }
         }
@@ -1354,7 +1568,12 @@ async fn live_loop(app: Arc<App>, generation: u64) {
         match outcome {
             Ok(()) => {
                 live.message = new_message;
-                live.html = html;
+                live.text = text;
+                if send_new {
+                    live.baseline = baseline;
+                    live.prompt = prompt;
+                }
+                live.shown = after;
                 live.edited = Instant::now();
                 live.fresh = false;
             }
@@ -1384,8 +1603,10 @@ async fn terminal_key(app: &Arc<App>, chat: i64, key: &str) -> Result<(), String
         return send_screen(app, chat, false).await;
     }
     let data = TERMINAL_KEYS.iter().find(|(k, _)| *k == key).map(|(_, v)| *v).ok_or("Tombol tidak dikenal")?;
-    terminal(app)?.write(data).map_err(|e| e.message)?;
-    send_screen(app, chat, true).await
+    let terminal = terminal(app)?;
+    let baseline = clean_lines(&terminal.text());
+    terminal.write(data).map_err(|e| e.message)?;
+    exchange(app, chat, &terminal, baseline, "").await
 }
 
 // ---------- Studio: gambar, Output, Play ----------
@@ -2125,5 +2346,23 @@ mod tests {
         let diff = short_diff("a\nb\nc", "a\nB\nc", 500);
         assert_eq!(diff, "@@ baris 2\n- b\n+ B");
         assert_eq!(short_diff("x", "x", 100), "(isi sama)");
+    }
+
+    #[test]
+    fn terminal_replies_read_like_chat() {
+        // Layar CLI AI seperti di HP Nesia: kotak masukan, petunjuk tombol, dan jalur folder di kaki.
+        let before = "┃ Build · RobloxGG 9router\n▀▀▀▀▀▀▀▀▀▀▀▀\n⠋⠋⠋ esc interrupt\n31.6K (16%)   ctrl+p commands    …/place_9/terminal";
+        let after = "> buat part merah\n● Part merah sudah dibuat di Workspace.\n  Ukurannya 4x1x2.\n┃ Build · RobloxGG 9router\n▀▀▀▀▀▀▀▀▀▀▀▀\n\
+                     32.0K (16%)   ctrl+p commands    …/place_9/terminal";
+        let lines = new_lines(&clean_lines(before), &clean_lines(after), "buat part merah");
+        assert_eq!(chat_text(&lines), "● Part merah sudah dibuat di Workspace.\nUkurannya 4x1x2.");
+        // Shell biasa: baris perintah yang digemakan dibuang, keluarannya tetap.
+        let lines = new_lines(&clean_lines("PS C:\\p> "), &clean_lines("PS C:\\p> echo hai\nhai\nPS C:\\p> "), "echo hai");
+        assert_eq!(lines, vec!["hai".to_string()]);
+        // Kalimat jawaban yang menyebut ctrl+c tetap ada.
+        assert_eq!(clean_lines("Tekan ctrl+c untuk berhenti."), vec!["Tekan ctrl+c untuk berhenti.".to_string()]);
+        let long: Vec<String> = (0..2000).map(|i| format!("baris {i}")).collect();
+        let text = chat_text(&long);
+        assert!(text.starts_with('…') && text.ends_with("baris 1999") && text.chars().count() <= MESSAGE_LIMIT);
     }
 }
