@@ -54,6 +54,8 @@ function New-ProNesiaPluginXml {
     return ,$document
 }
 
+# Returns $true when the file changed and $false when it already held the same plugin. An unchanged file is left alone,
+# so Studio keeps the plugin that is running and a bridge-only update needs no Studio restart.
 function Write-ProNesiaPluginXml {
     param(
         [Parameter(Mandatory = $true)][System.Xml.XmlDocument]$Document,
@@ -68,8 +70,13 @@ function Write-ProNesiaPluginXml {
     try {
         $writer = [System.Xml.XmlWriter]::Create($temporary, $settings)
         try { $Document.Save($writer) } finally { $writer.Dispose() }
-        if ([System.IO.File]::Exists($fullPath)) { [System.IO.File]::Replace($temporary, $fullPath, [NullString]::Value) }
+        if ([System.IO.File]::Exists($fullPath)) {
+            $old = [System.IO.File]::ReadAllBytes($fullPath); $new = [System.IO.File]::ReadAllBytes($temporary)
+            if ($old.Length -eq $new.Length -and [Convert]::ToBase64String($old) -ceq [Convert]::ToBase64String($new)) { return $false }
+            [System.IO.File]::Replace($temporary, $fullPath, [NullString]::Value)
+        }
         else { [System.IO.File]::Move($temporary, $fullPath) }
+        return $true
     } finally {
         if ([System.IO.File]::Exists($temporary)) { [System.IO.File]::Delete($temporary) }
     }

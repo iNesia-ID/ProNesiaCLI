@@ -224,9 +224,9 @@ try {
     $configured = New-ProNesiaPluginXml -Model $model -Token $token
     $pluginsPath = Join-Path $env:LOCALAPPDATA 'Roblox\Plugins'
     New-Item -ItemType Directory -Path $pluginsPath -Force | Out-Null
-    Write-ProNesiaPluginXml -Document $configured -Path (Join-Path $pluginsPath 'ProNesiaCLI.rbxmx')
+    $pluginChanged = [bool](Write-ProNesiaPluginXml -Document $configured -Path (Join-Path $pluginsPath 'ProNesiaCLI.rbxmx'))
 } catch { Fail ('Plugin tidak bisa dipasang: ' + $_.Exception.Message) }
-Ok ("Plugin: " + (Join-Path $pluginsPath 'ProNesiaCLI.rbxmx'))
+Ok ("Plugin: " + (Join-Path $pluginsPath 'ProNesiaCLI.rbxmx') + $(if ($pluginChanged) { '' } else { ' (tidak berubah)' }))
 
 # 6. Background bridge + autostart
 Step 6 'Menyalakan bridge di background'
@@ -297,10 +297,26 @@ if ($installRoot -ne $source -or $isPackage) {
 Write-Progress -Activity 'Memasang ProNesiaCLI' -Completed
 $studioMcp = Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Roblox\mcp.bat')
 $studioRunning = @(Get-Process -Name 'RobloxStudioBeta' -ErrorAction SilentlyContinue).Count -gt 0
+# Studio's own setting "Reload plugin on file changes" reloads a local plugin when its file changes. Only read here, never changed.
+$studioReloads = $false
+try {
+    $globalSettings = Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Roblox') -Filter 'GlobalSettings_*.xml' -ErrorAction Stop | Select-Object -First 1
+    if ($globalSettings) { $studioReloads = (Get-Content -LiteralPath $globalSettings.FullName -Raw) -match 'name="ReloadLocalPluginsOnChange">true<' }
+} catch { $studioReloads = $false }
 Write-Host ''
 Write-Host '  SELESAI! Langkah berikutnya:' -ForegroundColor Green
 $n = 1
-if ($studioRunning) { Write-Host ("   $n. Tutup lalu buka lagi Roblox Studio (supaya plugin termuat).") -ForegroundColor White; $n++ }
+if ($studioRunning -and -not $pluginChanged) {
+    # Bridge-only update: the running plugin reconnects to the new bridge by itself.
+    Write-Host ("   $n. Studio tidak perlu dibuka ulang: plugin tidak berubah dan tersambung lagi sendiri ke bridge baru.") -ForegroundColor White; $n++
+}
+elseif ($studioRunning -and $studioReloads) {
+    Write-Host ("   $n. Studio memuat ulang plugin baru sendiri (setelan 'Reload plugin on file changes' aktif). Tidak perlu tutup Studio.") -ForegroundColor White; $n++
+}
+elseif ($studioRunning) {
+    Write-Host ("   $n. Plugin berubah. Tutup lalu buka lagi Roblox Studio sekali supaya plugin baru termuat.") -ForegroundColor White; $n++
+    Write-Host ("      Supaya update berikutnya tanpa buka ulang: File > Studio Settings, cari 'reload', nyalakan 'Reload plugin on file changes'.") -ForegroundColor Gray
+}
 else { Write-Host ("   $n. Buka Roblox Studio dan buka place/map kamu.") -ForegroundColor White; $n++ }
 Write-Host ("   $n. Klik tab Plugins > ProNesiaCLI. Kalau Studio minta izin koneksi ke 127.0.0.1, klik Allow.") -ForegroundColor White; $n++
 if (-not $studioMcp) {
