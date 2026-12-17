@@ -68,15 +68,14 @@ mod win {
     }
 
     /// Tanya sebelum menutup jendela saat masih ada terminal (claude, codex, dll.) yang berjalan.
-    pub fn confirm_close(window: &tao::window::Window, terminals: usize) -> bool {
-        use tao::platform::windows::WindowExtWindows;
+    pub fn confirm_close(terminals: usize) -> bool {
         let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
         let text = wide(&format!(
             "Masih ada {terminals} terminal yang berjalan. Menutup jendela menghentikan ProNesia CLI 2, menutup terminal itu, dan memutus Studio.\n\nTutup sekarang?"
         ));
         let caption = wide("ProNesia CLI 2");
-        // MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2; IDYES = 6.
-        unsafe { MessageBoxW(window.hwnd() as *mut c_void, text.as_ptr(), caption.as_ptr(), 0x4 | 0x30 | 0x100) == 6 }
+        // MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND | MB_TOPMOST; IDYES = 6.
+        unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), caption.as_ptr(), 0x4 | 0x30 | 0x100 | 0x10000 | 0x40000) == 6 }
     }
 
     /// Perintah teks (help, install, token) menulis ke konsol yang menjalankannya.
@@ -273,10 +272,10 @@ fn show_window(url: &str, port: u16, owner: Option<(std::sync::Arc<App>, &tokio:
         });
         app
     });
-    native.run(|window| {
+    native.run(|| {
         let Some(app) = &app else { return true };
         let open = app.terminals.alive_count();
-        open == 0 || win::confirm_close(window, open)
+        open == 0 || win::confirm_close(open)
     });
     if let Some(app) = app {
         *app.window_focus.lock().unwrap() = None;

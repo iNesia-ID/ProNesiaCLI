@@ -1,0 +1,20 @@
+# Jendela aplikasi ProNesia CLI 2 (WebView2 bawaan Windows). Dibangun oleh build.rs pronesia2 dan disimpan di
+# dalam pronesia2.exe, supaya pronesia2.exe tetap satu berkas dan tetap jalan di PC tanpa WebView2.
+[package]
+name = "pronesia2-window"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[target.'cfg(windows)'.dependencies]
+tao = "0.38"
+wry = { version = "0.58", default-features = false, features = ["os-webview"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1

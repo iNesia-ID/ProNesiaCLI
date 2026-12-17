@@ -1,6 +1,12 @@
 //! Jendela aplikasi. Di Windows: jendela sendiri dengan WebView2 bawaan Windows (tanpa tab, alamat, atau ekstensi
 //! browser). Kalau WebView2 tidak ada atau gagal dibuat, ProNesia CLI 2 terbuka di browser bawaan seperti sebelumnya.
 //!
+//! Jendelanya dijalankan oleh pronesia2-window.exe (viewer/), yang disimpan di dalam pronesia2.exe dan dikeluarkan ke
+//! folder data saat pertama dibuka, bersama WebView2Loader.dll. Alasannya: wry memuat WebView2Loader.dll langsung
+//! saat exe dimulai. Kalau wry ada di pronesia2.exe, exe itu langsung gagal ("WebView2Loader.dll was not found")
+//! di PC mana pun yang tidak punya DLL itu di samping exe, dan tidak ada yang bisa dilakukan untuk jatuh ke browser.
+//! Sekarang pronesia2.exe selalu jalan, dan kalau jendela gagal, browser dipakai.
+//!
 //! Supaya jendela pasti tampil:
 //! - event loop dan jendela dibuat di thread utama (thread lain bisa membuat jendela yang tidak pernah muncul);
 //! - data WebView2 disimpan di folder data ProNesia, bukan di samping exe (folder exe bisa tidak boleh ditulisi,
@@ -31,175 +37,134 @@ pub fn open(url: &str) {
     let _ = std::process::Command::new(program).arg(url).spawn();
 }
 
-/// Alamat yang boleh dibuka di dalam jendela: hanya server ProNesia CLI 2 sendiri. Selain itu dibuka di browser.
-pub fn is_app_url(url: &str, port: u16) -> bool {
-    [format!("http://127.0.0.1:{port}/"), format!("http://localhost:{port}/"), format!("http://[::1]:{port}/")]
-        .iter()
-        .any(|base| url.starts_with(base.as_str()))
-}
-
-/// Ukuran awal jendela (piksel fisik): 1280 x 860 dikali skala layar, tapi tidak lebih dari 90% layar.
-pub fn initial_size(screen: (u32, u32), scale: f64) -> (u32, u32) {
-    let want = ((1280.0 * scale) as u32, (860.0 * scale) as u32);
-    let limit = ((screen.0 as f64 * 0.9) as u32, (screen.1 as f64 * 0.9) as u32);
-    (want.0.min(limit.0).max(640.min(screen.0)), want.1.min(limit.1).max(480.min(screen.1)))
-}
-
-/// Posisi kiri atas supaya jendela di tengah layar (koordinat fisik, layar bisa mulai dari angka negatif).
-pub fn centered(screen_pos: (i32, i32), screen: (u32, u32), window: (u32, u32)) -> (i32, i32) {
-    let x = screen_pos.0 + (screen.0 as i32 - window.0 as i32).max(0) / 2;
-    let y = screen_pos.1 + (screen.1 as i32 - window.1 as i32).max(0) / 2;
-    (x, y)
-}
+pub use crate::window_rules::{centered, initial_size, is_app_url};
 
 #[cfg(windows)]
 pub use native::{Control, Native};
 
+/// pronesia2-window.exe dan WebView2Loader.dll, dimasukkan build.rs (kosong kalau dibangun tanpa jendela).
 #[cfg(windows)]
 mod native {
+    use std::io::{BufRead, BufReader, Write};
     use std::path::Path;
-    use tao::dpi::{PhysicalPosition, PhysicalSize};
-    use tao::event::{Event, WindowEvent};
-    use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy};
-    use tao::platform::run_return::EventLoopExtRunReturn;
-    use tao::window::{Window, WindowBuilder};
-    use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder};
+    use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+    use std::sync::mpsc;
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
 
-    #[derive(Debug, Clone, Copy)]
-    enum Command {
-        Focus,
-        Close,
-    }
+    const VIEWER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pronesia2-window.exe"));
+    const LOADER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/WebView2Loader.dll"));
+    /// Waktu maksimal sampai WebView2 siap (pertama kali di PC lambat bisa beberapa detik).
+    const READY_TIMEOUT: Duration = Duration::from_secs(45);
 
     /// Kendali jendela dari thread lain (server, tombol Keluar, klik dua kali lagi).
     #[derive(Clone)]
-    pub struct Control(EventLoopProxy<Command>);
+    pub struct Control(Arc<Mutex<ChildStdin>>);
 
     impl Control {
+        fn send(&self, line: &str) {
+            let mut stdin = self.0.lock().unwrap();
+            let _ = writeln!(stdin, "{line}");
+            let _ = stdin.flush();
+        }
         pub fn focus(&self) {
-            let _ = self.0.send_event(Command::Focus);
+            self.send("focus");
         }
         pub fn close(&self) {
-            let _ = self.0.send_event(Command::Close);
+            self.send("close");
         }
     }
 
     pub struct Native {
-        event_loop: EventLoop<Command>,
-        window: Window,
-        // WebView dan WebContext harus hidup selama jendela ada.
-        _webview: WebView,
-        _context: WebContext,
+        child: Child,
+        lines: mpsc::Receiver<String>,
+        control: Control,
+    }
+
+    /// Keluarkan berkas ke folder data kalau belum ada atau ukurannya beda (versi lain).
+    fn unpack(dir: &Path, name: &str, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
+        let path = dir.join(name);
+        if std::fs::metadata(&path).map(|m| m.len() == bytes.len() as u64).unwrap_or(false) {
+            return Ok(path);
+        }
+        std::fs::create_dir_all(dir).map_err(|e| format!("folder {} tidak bisa dibuat ({e})", dir.display()))?;
+        let temp = dir.join(format!("{name}.tmp"));
+        std::fs::write(&temp, bytes).map_err(|e| format!("{} tidak bisa ditulis ({e})", temp.display()))?;
+        std::fs::rename(&temp, &path).map_err(|e| format!("{} tidak bisa ditulis ({e})", path.display()))?;
+        Ok(path)
+    }
+
+    fn read_lines(stdout: ChildStdout) -> mpsc::Receiver<String> {
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let Ok(line) = line else { break };
+                if tx.send(line.trim().to_string()).is_err() {
+                    break;
+                }
+            }
+        });
+        rx
     }
 
     impl Native {
         /// Buat jendela yang memuat `url`. Gagal (dengan alasan) kalau WebView2 tidak ada atau tidak bisa dibuat;
-        /// pemanggil lalu memakai browser. Harus dipanggil di thread utama.
+        /// pemanggil lalu memakai browser, dan alamat sekali pakai belum terpakai.
         pub fn create(url: &str, port: u16, data_dir: &Path) -> Result<Self, String> {
-            let version = wry::webview_version().map_err(|e| format!("WebView2 Runtime tidak ditemukan ({e})"))?;
-            let event_loop = EventLoopBuilder::<Command>::with_user_event().build();
-            let mut builder = WindowBuilder::new().with_title("ProNesia CLI 2").with_visible(true).with_focused(true);
-            let monitor = event_loop.primary_monitor().or_else(|| event_loop.available_monitors().next());
-            let mut position = None;
-            if let Some(monitor) = &monitor {
-                let screen = monitor.size();
-                let size = super::initial_size((screen.width, screen.height), monitor.scale_factor());
-                let pos = monitor.position();
-                let (x, y) = super::centered((pos.x, pos.y), (screen.width, screen.height), size);
-                builder = builder.with_inner_size(PhysicalSize::new(size.0, size.1));
-                position = Some(PhysicalPosition::new(x, y));
-            } else {
-                builder = builder.with_inner_size(tao::dpi::LogicalSize::new(1280.0, 860.0));
+            if VIEWER.is_empty() {
+                return Err("exe ini dibangun tanpa jendela sendiri".into());
             }
-            if let Some(position) = position {
-                builder = builder.with_position(position);
+            if std::env::var_os("PRONESIA2_BROWSER").is_some() {
+                return Err("PRONESIA2_BROWSER diisi".into());
             }
-            let window = builder.build(&event_loop).map_err(|e| format!("jendela tidak bisa dibuat ({e})"))?;
-
-            let _ = std::fs::create_dir_all(data_dir);
-            let mut context = WebContext::new(Some(data_dir.to_path_buf()));
-            let webview = WebViewBuilder::new_with_web_context(&mut context)
-                .with_url(url)
-                .with_background_color((15, 19, 32, 255))
-                .with_focused(true)
-                .with_navigation_handler(move |target| {
-                    if super::is_app_url(&target, port) {
-                        return true;
+            let dir = crate::store::default_root().join("window").join(crate::VERSION);
+            let viewer = unpack(&dir, "pronesia2-window.exe", VIEWER)?;
+            unpack(&dir, "WebView2Loader.dll", LOADER)?;
+            let mut child = Command::new(&viewer)
+                .arg(url)
+                .arg(port.to_string())
+                .arg(data_dir)
+                .current_dir(&dir)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|e| format!("{} tidak bisa dijalankan ({e})", viewer.display()))?;
+            let stdin = child.stdin.take().ok_or("jendela tanpa stdin")?;
+            let lines = read_lines(child.stdout.take().ok_or("jendela tanpa stdout")?);
+            let mut stderr = child.stderr.take();
+            let control = Control(Arc::new(Mutex::new(stdin)));
+            match lines.recv_timeout(READY_TIMEOUT) {
+                Ok(line) if line == "ready" => Ok(Native { child, lines, control }),
+                other => {
+                    let _ = child.kill();
+                    let status = child.wait().map(|s| s.to_string()).unwrap_or_default();
+                    let mut detail = String::new();
+                    if let Some(stderr) = stderr.as_mut() {
+                        let _ = std::io::Read::read_to_string(stderr, &mut detail);
                     }
-                    // Tautan luar (misalnya halaman kunci API) dibuka di browser, bukan di jendela ini.
-                    if target.starts_with("http://") || target.starts_with("https://") {
-                        super::open(&target);
-                    }
-                    false
-                })
-                .with_new_window_req_handler(|target, _features| {
-                    if target.starts_with("http://") || target.starts_with("https://") {
-                        super::open(&target);
-                    }
-                    NewWindowResponse::Deny
-                })
-                .build(&window)
-                .map_err(|e| format!("WebView2 {version} gagal dibuat ({e})"))?;
-
-            window.set_visible(true);
-            window.set_focus();
-            Ok(Self { event_loop, window, _webview: webview, _context: context })
+                    let detail = detail.trim();
+                    Err(match other {
+                        Err(mpsc::RecvTimeoutError::Timeout) => "WebView2 tidak siap dalam 45 detik".to_string(),
+                        _ if !detail.is_empty() => detail.to_string(),
+                        _ => format!("jendela berhenti sebelum tampil ({status})"),
+                    })
+                }
+            }
         }
 
         pub fn control(&self) -> Control {
-            Control(self.event_loop.create_proxy())
+            self.control.clone()
         }
 
         /// Jalankan jendela sampai ditutup. `may_close` ditanya saat pengguna menekan X; false = jendela tetap.
-        pub fn run(mut self, may_close: impl Fn(&Window) -> bool) {
-            let window = self.window;
-            self.event_loop.run_return(|event, _, control_flow| {
-                *control_flow = ControlFlow::Wait;
-                match event {
-                    Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
-                        if may_close(&window) {
-                            window.set_visible(false);
-                            *control_flow = ControlFlow::Exit;
-                        }
-                    }
-                    Event::UserEvent(Command::Close) => {
-                        window.set_visible(false);
-                        *control_flow = ControlFlow::Exit;
-                    }
-                    Event::UserEvent(Command::Focus) => {
-                        window.set_visible(true);
-                        window.set_minimized(false);
-                        window.set_focus();
-                    }
-                    _ => {}
+        pub fn run(mut self, may_close: impl Fn() -> bool) {
+            while let Ok(line) = self.lines.recv() {
+                if line == "close-requested" {
+                    self.control.send(if may_close() { "close" } else { "keep" });
                 }
-            });
+            }
+            let _ = self.child.wait();
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_own_server_stays_in_window() {
-        assert!(is_app_url("http://127.0.0.1:38475/open?code=ab", 38475));
-        assert!(is_app_url("http://localhost:38475/", 38475));
-        assert!(!is_app_url("http://127.0.0.1:38471/", 38475));
-        assert!(!is_app_url("http://127.0.0.1:38475.evil.test/", 38475));
-        assert!(!is_app_url("https://platform.openai.com/api-keys", 38475));
-    }
-
-    #[test]
-    fn window_fits_the_screen() {
-        assert_eq!(initial_size((1920, 1080), 1.0), (1280, 860));
-        // Laptop 1366x768: dibatasi 90% layar.
-        assert_eq!(initial_size((1366, 768), 1.0), (1229, 691));
-        // Skala 150% di layar 1920x1080 fisik.
-        assert_eq!(initial_size((1920, 1080), 1.5), (1728, 972));
-        let size = initial_size((1366, 768), 1.0);
-        assert_eq!(centered((0, 0), (1366, 768), size), (68, 38));
-        assert_eq!(centered((-1920, 0), (1920, 1080), (1280, 860)), (-1600, 110));
     }
 }

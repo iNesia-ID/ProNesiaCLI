@@ -27,6 +27,9 @@ Saat dibuka, aplikasi:
   kalau masih ada terminal yang berjalan, aplikasi bertanya dulu. Klik dua kali `pronesia2.exe` saat aplikasi sudah
   jalan memunculkan jendela yang ada, tidak membuka jendela kedua. Data WebView2 disimpan di folder data
   (`webview2\`), bukan di samping exe. Tautan luar (misalnya halaman kunci API) dibuka di browser bawaan.
+  Jendelanya dijalankan `pronesia2-window.exe` kecil yang ada di dalam pronesia2.exe dan dikeluarkan ke
+  `window\<versi>\` di folder data bersama `WebView2Loader.dll`, jadi pronesia2.exe tetap satu berkas. Isi
+  `PRONESIA2_BROWSER=1` untuk selalu memakai browser.
 
 Buka place di Roblox Studio. Di Output muncul `[ProNesia CLI 2] Tersambung ke ProNesia CLI 2.` dan di aplikasi lencana
 berubah menjadi **Studio terhubung**. Plugin menunggu sekitar 5 detik setelah Studio terbuka, lalu menyambung dan

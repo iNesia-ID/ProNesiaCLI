@@ -15,6 +15,7 @@ pub mod terminal;
 pub mod tools;
 pub mod util;
 pub mod window;
+pub mod window_rules;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 

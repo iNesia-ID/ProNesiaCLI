@@ -22,11 +22,39 @@ jobs:
       - name: Plugin penghubung terbaru
         run: python connector/build.py --check
       - name: Format
-        run: cargo fmt --check
+        run: |
+          cargo fmt --check
+          cargo fmt --check --manifest-path viewer/Cargo.toml
       - name: Tes
         run: cargo test
       - name: Build rilis
         run: cargo build --release
+      - name: Uji jendela aplikasi (WebView2)
+        shell: pwsh
+        run: |
+          # Exe dijalankan langsung (tanpa PATH dari cargo), seperti klik dua kali di PC pengguna.
+          $env:PRONESIA_DATA = "$env:RUNNER_TEMP\pn2data"
+          $env:PRONESIA2_PORT = "38499"
+          $app = Start-Process -FilePath target\release\pronesia2.exe -PassThru
+          $null = $app.Handle
+          $log = "$env:PRONESIA_DATA\pronesia2.log"
+          $opened = $false
+          for ($i = 0; $i -lt 150 -and -not $opened; $i++) {
+            Start-Sleep -Milliseconds 200
+            if ($app.HasExited) { Get-Content $log -ErrorAction SilentlyContinue; throw "pronesia2.exe berhenti (kode $($app.ExitCode))" }
+            $opened = (Get-Content $log -ErrorAction SilentlyContinue) -match 'dibuka \(WebView2\)'
+          }
+          Get-Content $log
+          if (-not $opened) { throw "Jendela WebView2 tidak terbuka" }
+          if (-not (Get-Process pronesia2-window -ErrorAction SilentlyContinue)) { throw "pronesia2-window.exe tidak berjalan" }
+          Start-Sleep -Seconds 5
+          $token = (Get-Content "$env:PRONESIA_DATA\connection-token.txt" -Raw).Trim()
+          Invoke-RestMethod -Method Post -Uri http://127.0.0.1:38499/quit -Headers @{ Authorization = "Bearer $token" } | Out-Null
+          if (-not $app.WaitForExit(20000)) { throw "pronesia2.exe tidak berhenti setelah Keluar" }
+          Start-Sleep -Seconds 2
+          if (Get-Process pronesia2-window -ErrorAction SilentlyContinue) { throw "Jendela tidak tertutup setelah Keluar" }
+          Get-Content $log
+          Write-Host "pronesia2.exe jalan berdiri sendiri, jendela WebView2 terbuka, dan tertutup saat Keluar."
       - uses: actions/upload-artifact@v4
         with:
           name: pronesia2-windows
