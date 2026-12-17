@@ -124,6 +124,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/hooks/save", post(hooks_save))
         .route("/api/hooks/test", post(hooks_test))
         .route("/api/settings", get(settings_get).post(settings_save))
+        .route("/api/rules", get(rules_get).post(rules_save))
         .route("/api/plugin/install", post(plugin_install))
         .route("/api/plugin/animator", post(animator_install))
         .route("/api/plugins/custom", get(custom_list))
@@ -788,7 +789,9 @@ async fn doc_delete(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Valu
 }
 
 async fn doc_pin(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
-    app.store.pin_doc(&project_of(&body)?, body["name"].as_str().unwrap_or(""), body["pinned"].as_bool().unwrap_or(true))?;
+    let project = project_of(&body)?;
+    app.store.pin_doc(&project, body["name"].as_str().unwrap_or(""), body["pinned"].as_bool().unwrap_or(true))?;
+    crate::terminal::refresh_context(&app, &project, false);
     Ok(AxJson(json!({ "ok": true })))
 }
 
@@ -903,8 +906,10 @@ async fn skill_source(State(app): S, query: Q) -> R<AxJson<Value>> {
 }
 
 async fn skill_save(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
-    let entry = skills::save_local(&app.store, &project_of(&body)?, &body, "user")?;
+    let project = project_of(&body)?;
+    let entry = skills::save_local(&app.store, &project, &body, "user")?;
     app.hub.wake();
+    crate::terminal::refresh_context(&app, &project, false);
     Ok(AxJson(entry))
 }
 
@@ -918,6 +923,7 @@ async fn skill_toggle(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Va
     } else {
         skills::toggle(&app.store, &project, body["id"].as_str().unwrap_or(""), enabled)?;
     }
+    crate::terminal::refresh_context(&app, &project, false);
     Ok(AxJson(json!({ "ok": true })))
 }
 
@@ -932,13 +938,17 @@ async fn skill_preview(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<V
 }
 
 async fn skill_install(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
-    let entry = app.skill_github.install(&app.store, &project_of(&body)?, body["previewId"].as_str().unwrap_or(""))?;
+    let project = project_of(&body)?;
+    let entry = app.skill_github.install(&app.store, &project, body["previewId"].as_str().unwrap_or(""))?;
     app.hub.wake();
+    crate::terminal::refresh_context(&app, &project, false);
     Ok(AxJson(entry))
 }
 
 async fn skill_remove(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
-    skills::remove(&app.store, &project_of(&body)?, body["id"].as_str().unwrap_or(""))?;
+    let project = project_of(&body)?;
+    skills::remove(&app.store, &project, body["id"].as_str().unwrap_or(""))?;
+    crate::terminal::refresh_context(&app, &project, false);
     Ok(AxJson(json!({ "ok": true })))
 }
 
@@ -994,6 +1004,25 @@ async fn settings_get(State(app): S) -> R<AxJson<Value>> {
         "animatorInstalled": crate::install::animator_installed(None),
         "exe": app.exe,
     })))
+}
+
+async fn rules_get(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    Ok(AxJson(crate::memory::view(&app.store, &project)?))
+}
+
+/// Simpan aturan global (semua place) dan/atau folder Rojo place ini; terminal yang terbuka mendapatkannya di berkas konteksnya.
+async fn rules_save(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    let global = body.get("global").and_then(|v| v.as_str());
+    if let Some(global) = global {
+        crate::memory::save_global_rules(&app.store, global)?;
+    }
+    if let Some(folder) = body.get("rojoFolder").and_then(|v| v.as_str()) {
+        crate::memory::set_rojo_folder(&app.store, &project, folder)?;
+    }
+    crate::terminal::refresh_context(&app, &project, global.is_some());
+    Ok(AxJson(crate::memory::view(&app.store, &project)?))
 }
 
 async fn settings_save(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {

@@ -10,6 +10,7 @@ pub mod flow;
 pub mod hooks;
 pub mod install;
 pub mod mcp;
+pub mod memory;
 pub mod plugins;
 pub mod providers;
 pub mod rbxui;

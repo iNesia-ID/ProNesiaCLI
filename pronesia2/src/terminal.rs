@@ -331,16 +331,81 @@ pub fn open(app: &crate::app::App, project: &str, shell: &str, cols: u16, rows: 
     let url = app.base_url();
     let studio = crate::studio_mcp::command_spec().is_some();
     prepare_shell(&cwd, &app.exe, &url, &run_token, &app.store.config()["cliPaths"], studio)?;
-    // Claude Code dan Devin CLI memakai skill yang menyala langsung dari folder skill-nya sendiri, seperti v1.
-    if let Err(error) = write_native_skills(&app.store, project, &cwd) {
-        eprintln!("Skill untuk CLI tidak bisa ditulis: {}", error.message);
-    }
+    write_context(&app.store, project, &cwd, studio)?;
     let env = vec![
         ("PRONESIA_RUN_TOKEN".to_string(), run_token.clone()),
         ("PRONESIA_BRIDGE_URL".to_string(), url),
         ("PRONESIA_PROJECT".to_string(), project.to_string()),
     ];
     app.terminals.start(app.hub.clone(), Spawn { project, shell, cwd, cols, rows, env, run_token })
+}
+
+/// Berkas yang dibaca setiap CLI AI saat mulai (AGENTS.md, CLAUDE.md, GEMINI.md), sama dengan contextText v1:
+/// cara kerja dengan tool ProNesia, aturan global, AGENTS.md dari folder Rojo, dokumen yang disematkan dan skill.
+pub fn context_text(store: &crate::store::Store, project: &str, studio: bool) -> String {
+    let mut lines = vec![
+        "# Roblox Studio session (ProNesia CLI 2)".to_string(),
+        format!("You are working inside the user's open Roblox Studio place \"{project}\" through the pronesia MCP tools."),
+        String::new(),
+        "## How to work".to_string(),
+        format!("- {}", crate::mcp::INSTRUCTIONS),
+        "- For each new project task, refresh memory with get_context (section \"work\"); do not rely on the copy below. Save verified progress with remember_work.".to_string(),
+        "- Reply style (default): work silently, then report only the result in 1-3 short lines: what was made or changed and where. Explain or show code only when the user asks.".to_string(),
+    ];
+    if studio {
+        lines.push("- Roblox_Studio tools (execute_luau, insert_asset, generate_procedural_model…) are also connected. For builds use pronesia run_luau (it has the Build kit); use insert_asset only for marketplace items.".into());
+    } else {
+        lines.push(
+            "- Tip for the user: enabling Roblox Studio as MCP server (Assistant > ... > Manage MCP Servers) adds asset, mesh and playtest tools here.".into(),
+        );
+    }
+    let docs: Vec<String> = store.list_docs(project).unwrap_or_default().iter().filter_map(|d| d["name"].as_str().map(String::from)).collect();
+    if !docs.is_empty() {
+        lines.push(String::new());
+        lines.push("## Project documents (Docs tab; read_doc when a task touches their topic)".into());
+        lines.extend(docs.iter().map(|d| format!("- {d}")));
+    }
+    for rule in crate::memory::rules(store, project) {
+        let (head, body) = rule.split_once('\n').unwrap_or((&rule, ""));
+        lines.push(String::new());
+        lines.push(format!("## {}", head.trim_end_matches(':')));
+        lines.push(body.to_string());
+    }
+    let skills = crate::skills::index(store, project).unwrap_or_default();
+    if !skills.trim().is_empty() {
+        lines.push(String::new());
+        lines.push("## Skills (use automatically; the user does not need to ask)".into());
+        lines.push("Claude Code and Devin CLI: use the matching project skill before working. Other CLIs: call the pronesia tool read_skill(id) first and follow it; read_skill_file(id, path) for its reference notes.".into());
+        lines.push(skills);
+    }
+    lines.join("\n") + "\n"
+}
+
+/// Tulis berkas konteks dan skill untuk CLI di folder terminal place ini.
+pub fn write_context(store: &crate::store::Store, project: &str, cwd: &Path, studio: bool) -> R<()> {
+    let text = context_text(store, project, studio);
+    for file in ["AGENTS.md", "CLAUDE.md", "GEMINI.md"] {
+        atomic_write(&cwd.join(file), text.as_bytes())?;
+    }
+    // Claude Code dan Devin CLI memakai skill yang menyala langsung dari folder skill-nya sendiri, seperti v1.
+    write_native_skills(store, project, cwd)
+}
+
+/// Setelah aturan atau skill berubah: perbarui berkas konteks terminal yang sudah pernah dibuka (seperti refreshContext v1).
+/// `all`: aturan global berubah, jadi folder terminal semua place diperbarui.
+pub fn refresh_context(app: &crate::app::App, project: &str, all: bool) {
+    let studio = crate::studio_mcp::command_spec().is_some();
+    let mut projects = if all { app.store.projects() } else { Vec::new() };
+    projects.retain(|p| p != project);
+    projects.insert(0, project.to_string());
+    for name in projects {
+        let Ok(dir) = safe_id(&name).map(|id| app.store.root.join("projects").join(id).join("terminal")) else { continue };
+        if dir.is_dir() {
+            if let Err(error) = write_context(&app.store, &name, &dir, studio) {
+                eprintln!("Berkas konteks terminal {name} tidak bisa ditulis: {}", error.message);
+            }
+        }
+    }
 }
 
 /// Skill yang menyala ditulis ke .claude/skills dan .devin/skills (sama dengan writeNativeSkills v1). Skill yang mati
@@ -526,6 +591,25 @@ mod tests {
         crate::skills::toggle(&store, "p", "pet-follow", false).unwrap();
         write_native_skills(&store, "p", &cwd).unwrap();
         assert!(!cwd.join(".devin").join("skills").join("pet-follow").exists(), "skill yang dimatikan hilang dari folder CLI");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn context_files_carry_rules_and_skills() {
+        let dir = std::env::temp_dir().join(format!("pn2-ctx-{}", new_id()));
+        let store = crate::store::Store::open(dir.join("data")).unwrap();
+        crate::memory::save_global_rules(&store, "Selalu pakai --!strict.").unwrap();
+        let cwd = dir.join("terminal");
+        write_context(&store, "p", &cwd, false).unwrap();
+        for file in ["AGENTS.md", "CLAUDE.md", "GEMINI.md"] {
+            let text = std::fs::read_to_string(cwd.join(file)).unwrap();
+            assert!(text.contains("Selalu pakai --!strict."), "{file} berisi aturan global");
+            assert!(text.contains("roblox-luau:"), "{file} berisi daftar skill");
+            assert!(text.contains("get_context"));
+        }
+        assert!(cwd.join(".claude").join("skills").join("roblox-luau").join("SKILL.md").is_file());
+        assert!(!std::fs::read_to_string(cwd.join("AGENTS.md")).unwrap().contains("Roblox_Studio tools"));
+        assert!(context_text(&store, "p", true).contains("Roblox_Studio tools"));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -480,3 +480,23 @@ async fn github_skills_from_the_window() {
     let again = env.post("/api/skill/install", json!({ "project": project, "previewId": preview["id"] })).await;
     assert_eq!(again.status().as_u16(), 400, "pratinjau sekali pakai");
 }
+
+#[tokio::test]
+async fn ai_rules_from_the_window() {
+    let env = start().await;
+    let project = "place-rules";
+    let rojo = env.root.join("rojo-game");
+    std::fs::create_dir_all(&rojo).unwrap();
+    std::fs::write(rojo.join("AGENTS.md"), "Kode di src/server.").unwrap();
+    let saved = env.post_ok("/api/rules", json!({ "project": project, "global": "Jawab singkat.", "rojoFolder": rojo.to_string_lossy() })).await;
+    assert_eq!(saved["global"], "Jawab singkat.");
+    assert_eq!(saved["agents"]["file"], "AGENTS.md");
+    let view = env.get(&format!("/api/rules?project={project}")).await;
+    assert_eq!(view["rojoFolder"], rojo.to_string_lossy().as_ref());
+    let bad = env.post("/api/rules", json!({ "project": project, "rojoFolder": "bukan/path/penuh" })).await;
+    assert_eq!(bad.status().as_u16(), 400);
+    let lines = pronesia2::memory::rules(&env.app.store, project);
+    assert!(lines.iter().any(|l| l.contains("Jawab singkat.")) && lines.iter().any(|l| l.contains("Kode di src/server.")));
+    let cleared = env.post_ok("/api/rules", json!({ "project": project, "global": "", "rojoFolder": "" })).await;
+    assert!(cleared["agents"].is_null() && cleared["global"] == "");
+}
