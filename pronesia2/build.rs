@@ -36,6 +36,7 @@ fn main() {
         .env_remove("RUSTFLAGS")
         .env_remove("RUSTC_WORKSPACE_WRAPPER")
         .env_remove("CARGO_BUILD_TARGET")
+        .env("CARGO_BUILD_BUILD_DIR", &target_dir)
         .status()
         .expect("cargo untuk membangun jendela aplikasi tidak bisa dijalankan");
     assert!(status.success(), "jendela aplikasi (viewer/) gagal dibangun");
@@ -46,12 +47,22 @@ fn main() {
         Ok("aarch64") => "arm64",
         _ => "x64",
     };
-    let found = std::fs::read_dir(release.join("build"))
-        .unwrap()
-        .flatten()
-        .filter(|entry| entry.file_name().to_string_lossy().starts_with("webview2-com-sys-"))
-        .map(|entry| entry.path().join("out").join(arch).join("WebView2Loader.dll"))
-        .find(|path| path.exists())
-        .expect("WebView2Loader.dll tidak ditemukan di hasil build webview2-com-sys");
+    // Salinan dari build script webview2-com-sys (<...>/out/<arch>/WebView2Loader.dll). Letak folder build berbeda
+    // antar versi cargo, jadi dicari di seluruh folder target jendela.
+    let found = find_loader(&target_dir, arch).expect("WebView2Loader.dll tidak ditemukan di hasil build webview2-com-sys");
     std::fs::copy(found, &loader).unwrap();
+}
+
+fn find_loader(dir: &Path, arch: &str) -> Option<PathBuf> {
+    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if let Some(found) = find_loader(&path, arch) {
+                return Some(found);
+            }
+        } else if entry.file_name() == "WebView2Loader.dll" && path.parent().and_then(|p| p.file_name()).is_some_and(|name| name == arch) {
+            return Some(path);
+        }
+    }
+    None
 }
