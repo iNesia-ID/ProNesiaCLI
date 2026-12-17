@@ -43,6 +43,23 @@ local function dispatch(name, args)
 	if not tools then
 		local StudioTools = require(script.StudioTools)
 		StudioTools.bridge = bridge
+		-- Editor animasi ada di plugin terpisah (ProNesia Animator), dipanggil lewat BindableFunction di CoreGui.
+		local function animatorHost()
+			local host = game:GetService("CoreGui"):FindFirstChild("ProNesiaAnimatorHost")
+			if host and host:IsA("BindableFunction") then return host end
+			return nil
+		end
+		StudioTools.onAnimation = function(rig, sequence)
+			local host = animatorHost()
+			if not host then return end
+			local ok, err = pcall(function() return host:Invoke("import", rig, sequence) end)
+			if not ok then warn("[ProNesia CLI 2] Animasi tersimpan, tetapi gagal dibuka di editor animasi: " .. tostring(err)) end
+		end
+		StudioTools.onNesiaCommand = function(args)
+			local host = animatorHost()
+			assert(host, "ProNesia Animator is not installed or not loaded. Install it from ProNesia CLI 2 (Settings &gt; Animator), then reopen the place.")
+			return host:Invoke(args.operation, args.action, args.data)
+		end
 		tools = { studio = StudioTools, extras = require(script.Extras) }
 	end
 	local extra = tools.extras[name]

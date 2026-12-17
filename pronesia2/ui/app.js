@@ -324,7 +324,7 @@ $("chat-new").addEventListener("click", guard(async () => { const c = await api(
 
 const TOOL_NAMES = { get_context: "Baca konteks", project_tree: "Lihat struktur", search_scripts: "Cari script", read_script: "Baca script", get_selection: "Lihat seleksi",
   list_docs: "Daftar dokumen", read_doc: "Baca dokumen", read_skill: "Baca skill", read_skill_file: "Baca berkas skill", save_skill: "Simpan skill", propose_change: "Usulkan perubahan",
-  change_status: "Cek status perubahan", update_tasks: "Perbarui tugas", run_luau: "Jalankan Luau", anim_rig: "Baca rig", anim_build: "Bangun animasi", studio_output: "Baca Output",
+  change_status: "Cek status perubahan", update_tasks: "Perbarui tugas", run_luau: "Jalankan Luau", anim_rig: "Baca rig", anim_build: "Bangun animasi", anim_nesia: "Editor animasi", studio_output: "Baca Output",
   save_checkpoint: "Simpan checkpoint", remember_work: "Catat pekerjaan", playtest: "Playtest", studio_screenshot: "Screenshot Studio", delegate: "Sub-agen",
   ui_install: "Pasang GUI", ui_check: "Cek GUI", ui_pull: "Baca GUI", ui_list: "Daftar GUI", ui_examples: "Contoh GUI", read_attachment: "Baca lampiran",
   search_roblox_docs: "Cari dokumentasi Roblox", read_roblox_doc: "Baca dokumentasi Roblox" };
@@ -892,8 +892,38 @@ async function loadSettings() {
   const s = await api("/api/settings");
   $("set-plugin").textContent = s.pluginsDir ? (s.pluginInstalled ? "Terpasang di " : "Belum terpasang. Folder plugin: ") + s.pluginsDir : "Folder plugin Roblox Studio tidak ditemukan di PC ini.";
   for (const n of ["claude", "codex", "gemini", "devin"]) $("cli-" + n).value = (s.cliPaths && s.cliPaths[n]) || "";
+  $("anim-plugin").textContent = !s.pluginsDir ? "" : s.animatorInstalled ? "Terpasang di " + s.pluginsDir : "Belum terpasang.";
+  $("anim-remove").disabled = !s.animatorInstalled;
   $("set-about").textContent = `Versi: ${s.version}\nPort: ${s.port}\nFolder data: ${s.dataRoot}\nAplikasi: ${s.exe}`;
 }
+function animatorSay(text) { const out = $("anim-result"); out.classList.remove("hidden"); out.textContent = text; }
+$("anim-install").addEventListener("click", guard(async () => { animatorSay("Memasang…"); const r = await api("/api/plugin/animator", {}); animatorSay(r.message); loadSettings(); }));
+$("anim-remove").addEventListener("click", guard(async () => {
+  if (!confirm("Lepas plugin ProNesia Animator dari Roblox Studio?")) return;
+  const r = await api("/api/plugin/animator/remove", {}); animatorSay(r.message); loadSettings();
+}));
+function animatorText(r) {
+  if (!r || typeof r !== "object") return String(r);
+  const lines = [r.loaded ? "Editor dimuat" + (r.version ? " (versi " + r.version + ")" : "") : r.loading ? "Editor sedang dimuat" : "Editor belum dimuat"];
+  if (r.failure) lines.push("Gagal: " + r.failure);
+  if (r.project) lines.push("Proyek: " + r.project + (r.fps ? ", " + r.fps + " fps" : "") + (r.frames ? ", " + r.frames + " frame" : ""));
+  if (r.modal) lines.push("Dialog terbuka: " + r.modal);
+  const open = Object.entries(r.windows || {}).filter(([, v]) => v).map(([k]) => k);
+  if (open.length) lines.push("Jendela terbuka: " + open.join(", "));
+  if (Array.isArray(r.actions)) lines.push(r.actions.filter((a) => a.enabled).length + " dari " + r.actions.length + " aksi editor bisa dipakai sekarang");
+  return lines.join("\n");
+}
+const animatorCommand = (operation, window) => guard(async () => {
+  animatorSay(operation === "open" ? "Membuka di Studio…" : "Membaca status…");
+  try {
+    const r = await api("/api/studio/command", { project: S.project, name: "anim_nesia", args: { operation, data: window ? { window } : undefined } });
+    animatorSay(animatorText(r));
+  } catch (e) { animatorSay("Gagal: " + e.message); throw e; }
+});
+$("anim-open").addEventListener("click", animatorCommand("open", "NesiaAnimator"));
+$("anim-character").addEventListener("click", animatorCommand("open", "CharacterInserter"));
+$("anim-weld").addEventListener("click", animatorCommand("open", "Welder"));
+$("anim-status").addEventListener("click", animatorCommand("status"));
 $("set-install").addEventListener("click", guard(async () => { const r = await api("/api/plugin/install", {}); $("set-install-status").textContent = r.message; loadSettings(); }));
 $("set-save").addEventListener("click", guard(async () => {
   const cliPaths = {}; for (const n of ["claude", "codex", "gemini", "devin"]) cliPaths[n] = $("cli-" + n).value;

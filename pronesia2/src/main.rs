@@ -13,6 +13,7 @@ Pakai:
   pronesia2 serve           Jalankan server saja, cetak alamat jendela
   pronesia2 install         Pasang plugin penghubung ke Roblox Studio
         [--plugins-dir DIR] folder Plugins lain
+        [--animator]        juga pasang editor animasi ProNesia Animator (sekitar 11 MB)
   pronesia2 token           Tampilkan folder data dan berkas token
   pronesia2 ask \"<tugas>\"   Agen AI dari terminal (pronesia2 ask --help untuk opsinya)
   pronesia2 places          Daftar place yang tersambung
@@ -150,7 +151,15 @@ fn run(command: &str, args: &[String], gui: bool) -> anyhow::Result<()> {
         "install" => {
             let store = store::Store::open(store::default_root())?;
             let path = install::install(&store, arg_value(args, "--plugins-dir").map(PathBuf::from)).map_err(|e| anyhow::anyhow!(e.message))?;
-            println!("Plugin penghubung terpasang: {}\nBuka ulang place di Roblox Studio.", path.display());
+            println!("Plugin penghubung terpasang: {}", path.display());
+            if args.iter().any(|a| a == "--animator") {
+                let dir = path.parent().map(PathBuf::from);
+                match install::install_animator(dir).map_err(|e| anyhow::anyhow!(e.message))? {
+                    Some(animator) => println!("ProNesia Animator terpasang: {}", animator.display()),
+                    None => println!("ProNesia Animator sudah terbaru."),
+                }
+            }
+            println!("Buka ulang place di Roblox Studio.");
             Ok(())
         }
         "token" => {
@@ -360,6 +369,11 @@ async fn start(open_window: bool, gui: bool) -> anyhow::Result<Started> {
                 }
                 Ok(None) => {}
                 Err(error) => log(&format!("Plugin penghubung gagal diperbarui: {}", error.message)),
+            }
+            match install::refresh_animator(None) {
+                Ok(Some(path)) => log(&format!("ProNesia Animator diperbarui: {}", path.display())),
+                Ok(None) => {}
+                Err(error) => log(&format!("ProNesia Animator gagal diperbarui: {}", error.message)),
             }
         } else {
             app.set_notice("Plugin penghubung Roblox Studio belum terpasang. Pasang dari Pengaturan kalau ingin menyambung ke Studio.");

@@ -7,6 +7,9 @@ use std::path::{Path, PathBuf};
 pub const PLUGIN_FILE: &str = "ProNesiaConnector.rbxmx";
 const TEMPLATE: &str = include_str!("../connector/ProNesiaConnector.rbxmx");
 const MARKER: &str = "<!--PRONESIA_CONFIG-->";
+/// Editor animasi Nesia dari v1 sebagai plugin terpisah. Dipasang hanya kalau diminta (Pengaturan), karena besar.
+pub const ANIMATOR_FILE: &str = "ProNesiaAnimator.rbxmx";
+pub const ANIMATOR: &str = include_str!("../connector/ProNesiaAnimator.rbxmx");
 
 /// Folder plugin lokal Studio: %LOCALAPPDATA%\Roblox\Plugins (Windows) atau ~/Documents/Roblox/Plugins (macOS).
 pub fn plugins_dir() -> Option<PathBuf> {
@@ -56,6 +59,47 @@ pub fn ensure(store: &Store, dir: Option<PathBuf>) -> R<Option<PathBuf>> {
     Ok(Some(target))
 }
 
+fn plugins_or_bad(dir: Option<PathBuf>) -> R<PathBuf> {
+    dir.or_else(plugins_dir).ok_or_else(|| ApiError::bad("Roblox Studio plugin folder not found"))
+}
+
+/// Apakah plugin ProNesia Animator ada di folder plugin.
+pub fn animator_installed(dir: Option<PathBuf>) -> bool {
+    plugins_or_bad(dir).map(|d| d.join(ANIMATOR_FILE).exists()).unwrap_or(false)
+}
+
+/// Pasang atau perbarui ProNesia Animator. Some(path) = berkas baru ditulis, None = sudah terbaru.
+pub fn install_animator(dir: Option<PathBuf>) -> R<Option<PathBuf>> {
+    let dir = plugins_or_bad(dir)?;
+    let target = dir.join(ANIMATOR_FILE);
+    if std::fs::metadata(&target).map(|m| m.len() == ANIMATOR.len() as u64).unwrap_or(false)
+        && std::fs::read_to_string(&target).map(|current| current == ANIMATOR).unwrap_or(false)
+    {
+        return Ok(None);
+    }
+    std::fs::create_dir_all(&dir)?;
+    atomic_write(&target, ANIMATOR.as_bytes())?;
+    Ok(Some(target))
+}
+
+/// Perbarui ProNesia Animator hanya kalau sudah pernah dipasang.
+pub fn refresh_animator(dir: Option<PathBuf>) -> R<Option<PathBuf>> {
+    if !animator_installed(dir.clone()) {
+        return Ok(None);
+    }
+    install_animator(dir)
+}
+
+/// Lepas ProNesia Animator. true = berkas dihapus.
+pub fn remove_animator(dir: Option<PathBuf>) -> R<bool> {
+    let target = plugins_or_bad(dir)?.join(ANIMATOR_FILE);
+    if !target.exists() {
+        return Ok(false);
+    }
+    std::fs::remove_file(target)?;
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,6 +128,37 @@ mod tests {
         std::fs::write(root.join("Plugins").join(PLUGIN_FILE), "lama").unwrap();
         assert!(ensure(&store, Some(root.join("Plugins"))).unwrap().is_some(), "Isi lama diperbarui");
         assert!(ensure(&store, Some(root.join("Fresh"))).unwrap().is_some(), "Folder baru dibuat");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn animator_plugin_is_complete_and_installs_on_request() {
+        // Mesin editor v1, peluncur dan jembatan ke plugin penghubung ada di satu plugin terpisah.
+        for needle in [
+            "<string name=\"Name\">ProNesiaAnimator</string>",
+            "<string name=\"Name\">AnimatorEngine</string>",
+            "<string name=\"Name\">AnimatorNative</string>",
+            "<string name=\"Name\">AnimatorWorkspace</string>",
+            "ProNesiaAnimatorHost",
+            "OpenFromProNesia",
+            "<SharedStrings>",
+        ] {
+            assert!(ANIMATOR.contains(needle), "{needle} ada di ProNesiaAnimator.rbxmx");
+        }
+        assert!(TEMPLATE.contains("ProNesiaAnimatorHost"), "Plugin penghubung meneruskan anim_nesia ke editor animasi");
+        assert!(!TEMPLATE.contains("AnimatorEngine"), "Plugin penghubung tetap ringan");
+        let root = std::env::temp_dir().join(format!("pn2-animator-{}", new_id()));
+        let dir = Some(root.join("Plugins"));
+        assert!(!animator_installed(dir.clone()));
+        assert!(refresh_animator(dir.clone()).unwrap().is_none(), "Belum dipasang: tidak dipasang sendiri");
+        assert!(install_animator(dir.clone()).unwrap().is_some());
+        assert!(animator_installed(dir.clone()));
+        assert!(install_animator(dir.clone()).unwrap().is_none(), "Sudah terbaru");
+        std::fs::write(root.join("Plugins").join(ANIMATOR_FILE), "lama").unwrap();
+        assert!(refresh_animator(dir.clone()).unwrap().is_some(), "Isi lama diperbarui");
+        assert!(remove_animator(dir.clone()).unwrap());
+        assert!(!remove_animator(dir.clone()).unwrap());
+        assert!(!animator_installed(dir));
         let _ = std::fs::remove_dir_all(root);
     }
 }

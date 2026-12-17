@@ -171,6 +171,7 @@ fn system_prompt(ctx: &ToolCtx) -> String {
          - Read a script with read_script before changing it, and pass its full original source as expectedSource.\n\
          - Use propose_change for script/instance/document edits; use run_luau only for builds or inspections the user asked for.\n\
          - GUI work (ScreenGui, HUD, shop, inventory, menu, popup, loading screen, buttons, any interface): use the RbxUI pipeline, never hand-written Instance.new UI code. read_skill(\"roblox-ui-studio\") once per chat; write the whole screen as one rbxui document; ui_check it; ui_install it (needs the user's approval). Existing GUI: ui_pull first, edit that JSON, install again. ui_examples has complete templates: start from the full JSON and adapt names, texts, colours and content instead of writing a thinner version. A finished screen looks like a hit game, never a bare box: styled header, real content (cards with icon, name, price and a button), the player's currency, depth (UICorner, UIStroke, UIGradient) in one palette and one FontFace. Then screenshot the viewport (StarterGui shows in edit mode), compare with the request and the checklist, fix and install again (2-4 rounds is normal). Images: rbxassetid://… or attachment:<id> of an image the user attached (uploaded to Roblox for them); text stays in TextLabels.\n\
+         - Animation (walk, run, idle, attack, dance, emote, door/rig motions): read_skill(\"roblox-animation\") once, anim_rig to get the joint names, then anim_build with real keyframes (needs the user's approval). It saves like the Animation Editor and, when the ProNesia Animator plugin is installed, opens in its editor where the user can play, tweak and publish; anim_nesia drives that editor (status first).\n\
          - {docs_rule}\n\
          - You CAN test and look: playtest (start, stop, or test = play a few seconds, read the Output, stop), studio_output for prints/warnings/errors, studio_screenshot to see the viewport. After changing scripts, verify with playtest action \"test\" and fix errors your change caused (at most 2 rounds). Take a screenshot when the user asks you to look or after visual builds.\n\
          - For a flowchart or diagram (game loop, player journey, UI/screen flow, state machine, client-server sequence, architecture) call draw_flow: it draws on the Flow tab. Read a board with read_flow before changing it with mode \"merge\". Never draw diagrams as text.\n\
@@ -539,6 +540,12 @@ fn summary(name: &str, args: &Value) -> String {
         "read_doc" => args["name"].as_str().unwrap_or("").to_string(),
         "read_skill" | "read_skill_file" => args["id"].as_str().unwrap_or("").to_string(),
         "playtest" => args["action"].as_str().unwrap_or("").to_string(),
+        "anim_nesia" => [args["operation"].as_str().unwrap_or(""), args["action"].as_str().unwrap_or("")]
+            .iter()
+            .filter(|w| !w.is_empty())
+            .copied()
+            .collect::<Vec<_>>()
+            .join(" "),
         "draw_flow" | "read_flow" => args["board"].as_str().unwrap_or("").to_string(),
         "delegate" => format!(
             "{}: {}",

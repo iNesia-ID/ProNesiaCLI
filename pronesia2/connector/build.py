@@ -5,6 +5,9 @@ Modul Studio diambil dari plugin v1 (dist/ProNesiaCLI.rbxmx) supaya perilaku too
 diarahkan ke port 38475. Token tidak ditulis di sini: pronesia2 install menyisipkan modul Config di tempat
 <!--PRONESIA_CONFIG--> saat memasang plugin.
 
+Juga membangun ProNesiaAnimator.rbxmx: editor animasi Nesia dari v1 (AnimatorEngine, AnimatorNative,
+AnimatorWorkspace) sebagai plugin terpisah yang boleh dipasang, supaya plugin penghubung tetap ringan.
+
 Pakai: python3 pronesia2/connector/build.py   (dari akar repo)   |   --check: hanya cek file terbaru
 """
 import os
@@ -16,6 +19,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 SOURCE = os.path.join(REPO, "dist", "ProNesiaCLI.rbxmx")
 OUT = os.path.join(HERE, "ProNesiaConnector.rbxmx")
+ANIMATOR_OUT = os.path.join(HERE, "ProNesiaAnimator.rbxmx")
+ANIMATOR_MODULES = ["AnimatorNative", "AnimatorWorkspace"]
 FROM_V1 = ["Bridge", "StudioTools", "Attach", "Animation", "AnimationEase", "LogForwarder", "Version", "ScriptIndex", "Snapshot", "AnswerUndo"]
 PATCHES = {
     "Bridge": [
@@ -31,8 +36,11 @@ PATCHES = {
 }
 
 
-def v1_modules():
-    root = ET.parse(SOURCE).getroot()
+def v1_root():
+    return ET.parse(SOURCE).getroot()
+
+
+def v1_modules(root):
     main = root.find("Item")
     found = {}
     for item in main.findall("Item"):
@@ -61,8 +69,8 @@ def item(cls, ref, name, source, children=""):
             f'<ProtectedString name="Source">{escape(source)}</ProtectedString></Properties>{children}</Item>')
 
 
-def build():
-    modules = v1_modules()
+def build(root):
+    modules = v1_modules(root)
     with open(os.path.join(HERE, "src", "Extras.luau"), encoding="utf-8") as f:
         modules["Extras"] = f.read()
     with open(os.path.join(HERE, "src", "init.server.luau"), encoding="utf-8") as f:
@@ -72,15 +80,55 @@ def build():
     return "<roblox version=\"4\">" + body + "</roblox>\n"
 
 
-if __name__ == "__main__":
-    text = build()
-    ET.fromstring(text.replace("<!--PRONESIA_CONFIG-->", ""))  # XML valid
+def build_animator(root):
+    """Plugin editor animasi: mesin Nesia v1 apa adanya, ditambah peluncur dan jembatan ke plugin penghubung."""
+    main = root.find("Item")
+    parts = {}
+    for child in main.findall("Item"):
+        name = next((p.text for p in child.find("Properties") if p.get("name") == "Name"), "")
+        if name == "AnimatorEngine" or name in ANIMATOR_MODULES:
+            parts[name] = child
+    missing = [n for n in ["AnimatorEngine"] + ANIMATOR_MODULES if n not in parts]
+    assert not missing, f"Missing in v1 plugin: {missing}"
+    engine = parts["AnimatorEngine"]
+    assert engine.get("class") == "Folder" and engine.find("Item[@class='ModuleScript']") is not None, "AnimatorEngine looks wrong"
+    referents = {item.get("referent") for item in engine.iter("Item")}
+    for ref in engine.iter("Ref"):
+        assert ref.text in (None, "", "null") or ref.text in referents, "AnimatorEngine points outside itself; update build.py"
+    for name in ANIMATOR_MODULES:
+        assert parts[name].get("class") == "ModuleScript" and not parts[name].findall("Item"), f"{name} changed shape; update build.py"
+    with open(os.path.join(HERE, "src", "animator.server.luau"), encoding="utf-8") as f:
+        launcher = f.read()
+    children = "".join(ET.tostring(parts[n], encoding="unicode") for n in ["AnimatorEngine"] + ANIMATOR_MODULES)
+    shared = root.find("SharedStrings")
+    used = {p.text for p in engine.iter("SharedString")}
+    if used:
+        assert shared is not None, "SharedStrings missing in v1 plugin"
+        known = {s.get("md5") for s in shared}
+        assert used <= known, "SharedString missing in v1 plugin"
+    body = item("Script", "PNA2_Main", "ProNesiaAnimator", launcher, children)
+    tail = ET.tostring(shared, encoding="unicode") if used else ""
+    return "<roblox version=\"4\">" + body + tail + "</roblox>\n"
+
+
+def write_or_check(path, text):
+    name = os.path.basename(path)
     if "--check" in sys.argv:
-        current = open(OUT, encoding="utf-8").read() if os.path.exists(OUT) else ""
+        current = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
         if current != text:
-            sys.exit("ProNesiaConnector.rbxmx is out of date: run python3 pronesia2/connector/build.py")
-        print("ProNesiaConnector.rbxmx is up to date")
+            sys.exit(f"{name} is out of date: run python3 pronesia2/connector/build.py")
+        print(f"{name} is up to date")
     else:
-        with open(OUT, "w", encoding="utf-8", newline="\n") as f:
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
-        print(f"Wrote {OUT} ({len(text)} bytes)")
+        print(f"Wrote {path} ({len(text)} bytes)")
+
+
+if __name__ == "__main__":
+    source = v1_root()
+    text = build(source)
+    ET.fromstring(text.replace("<!--PRONESIA_CONFIG-->", ""))  # XML valid
+    animator = build_animator(source)
+    ET.fromstring(animator)  # XML valid
+    write_or_check(OUT, text)
+    write_or_check(ANIMATOR_OUT, animator)
