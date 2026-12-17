@@ -10,8 +10,8 @@ publish = false
 [workspace]
 
 [target.'cfg(windows)'.dependencies]
-wry = "0.53"
-tao = "0.34"
+tao = "0.38"
+wry = { version = "0.58", default-features = false, features = ["os-webview"] }
 
 [profile.release]
 opt-level = "s"

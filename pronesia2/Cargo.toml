@@ -1,6 +1,6 @@
 [package]
 name = "pronesia2"
-version = "2.0.0-alpha.4"
+version = "2.0.0-alpha.5"
 edition = "2021"
 description = "ProNesia CLI 2: aplikasi terpisah di luar Roblox Studio (terminal, AI, Changes, Docs, Explorer, Logs, Skills)"
 license = "MIT"

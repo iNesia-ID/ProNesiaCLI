@@ -51,6 +51,7 @@ function resetProject() {
 async function loadState() {
   const st = await api("/api/state");
   $("version").textContent = "v" + st.version;
+  if (st.nativeWindow) $("about-note").textContent = "ProNesia CLI 2 berjalan di jendela sendiri. Menutup jendela ini menghentikan aplikasi dan memutus Studio; buka lagi dengan klik dua kali pronesia2.exe.";
   if (st.notice && localStorage.getItem("pn2.notice") !== st.notice) {
     $("notice-text").textContent = st.notice;
     $("notice").classList.toggle("err", /gagal|tidak ditemukan/i.test(st.notice));

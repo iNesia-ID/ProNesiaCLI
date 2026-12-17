@@ -32,27 +32,29 @@ jobs:
       - name: Uji jendela aplikasi (WebView2)
         shell: pwsh
         run: |
+          # Exe dijalankan langsung (tanpa PATH dari cargo), seperti klik dua kali di PC pengguna.
           $env:PRONESIA_DATA = "$env:RUNNER_TEMP\pn2data"
           $env:PRONESIA2_PORT = "38499"
-          $out = "$env:RUNNER_TEMP\serve.txt"
-          $server = Start-Process -FilePath target\release\pronesia2.exe -ArgumentList serve -RedirectStandardOutput $out -PassThru -NoNewWindow
-          $url = $null
-          for ($i = 0; $i -lt 100 -and -not $url; $i++) {
+          $app = Start-Process -FilePath target\release\pronesia2.exe -PassThru
+          $null = $app.Handle
+          $log = "$env:PRONESIA_DATA\pronesia2.log"
+          $opened = $false
+          for ($i = 0; $i -lt 150 -and -not $opened; $i++) {
             Start-Sleep -Milliseconds 200
-            $m = Select-String -Path $out -Pattern 'Buka jendela: (\S+)' -ErrorAction SilentlyContinue
-            if ($m) { $url = $m.Matches[0].Groups[1].Value }
+            if ($app.HasExited) { Get-Content $log -ErrorAction SilentlyContinue; throw "pronesia2.exe berhenti (kode $($app.ExitCode))" }
+            $opened = (Get-Content $log -ErrorAction SilentlyContinue) -match 'dibuka \(WebView2\)'
           }
-          if (-not $url) { throw "Server tidak mencetak alamat jendela" }
-          $exe = Get-ChildItem target\release\build -Recurse -Filter pronesia2-window.exe | Where-Object { $_.FullName -like '*\out\pronesia2-window.exe' } | Select-Object -First 1
-          $viewer = Start-Process -FilePath $exe.FullName -ArgumentList $url, "$env:RUNNER_TEMP\webview2" -WorkingDirectory $exe.DirectoryName -PassThru
-          $null = $viewer.Handle
-          Start-Sleep -Seconds 15
-          if ($viewer.HasExited) { throw "Jendela keluar dengan kode $($viewer.ExitCode)" }
-          $again = Invoke-WebRequest -Uri $url -SkipHttpErrorCheck -MaximumRedirection 0
-          if ($again.StatusCode -ne 403) { throw "Jendela belum membuka halaman (status $($again.StatusCode))" }
-          Stop-Process -Id $server.Id
-          if (-not $viewer.WaitForExit(15000)) { throw "Jendela tidak menutup sendiri setelah server berhenti" }
-          Write-Host "Jendela WebView2 tampil, membuka halaman, dan menutup sendiri saat server berhenti."
+          Get-Content $log
+          if (-not $opened) { throw "Jendela WebView2 tidak terbuka" }
+          if (-not (Get-Process pronesia2-window -ErrorAction SilentlyContinue)) { throw "pronesia2-window.exe tidak berjalan" }
+          Start-Sleep -Seconds 5
+          $token = (Get-Content "$env:PRONESIA_DATA\connection-token.txt" -Raw).Trim()
+          Invoke-RestMethod -Method Post -Uri http://127.0.0.1:38499/quit -Headers @{ Authorization = "Bearer $token" } | Out-Null
+          if (-not $app.WaitForExit(20000)) { throw "pronesia2.exe tidak berhenti setelah Keluar" }
+          Start-Sleep -Seconds 2
+          if (Get-Process pronesia2-window -ErrorAction SilentlyContinue) { throw "Jendela tidak tertutup setelah Keluar" }
+          Get-Content $log
+          Write-Host "pronesia2.exe jalan berdiri sendiri, jendela WebView2 terbuka, dan tertutup saat Keluar."
       - uses: actions/upload-artifact@v4
         with:
           name: pronesia2-windows

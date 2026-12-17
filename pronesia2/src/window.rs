@@ -1,41 +1,21 @@
-//! Jendela aplikasi. Di Windows: jendela sendiri yang ringan (pronesia2-window.exe, memakai WebView2 bawaan
-//! Windows), tanpa membuka Chrome atau Edge. Browser bawaan PC hanya cadangan kalau WebView2 tidak bisa dipakai,
-//! atau kalau PRONESIA2_BROWSER diisi.
+//! Jendela aplikasi. Di Windows: jendela sendiri dengan WebView2 bawaan Windows (tanpa tab, alamat, atau ekstensi
+//! browser). Kalau WebView2 tidak ada atau gagal dibuat, ProNesia CLI 2 terbuka di browser bawaan seperti sebelumnya.
 //!
-//! Dulu jendela dibuka dengan mode aplikasi Edge (`msedge --app`). Perintah itu diserahkan ke proses Edge yang
-//! sudah berjalan di latar (startup boost), dan di sebagian PC jendelanya tidak pernah muncul tanpa galat apa pun.
-//! Sekarang jendela dibuat oleh exe kita sendiri, jadi berhasil atau gagalnya terlihat dan dicatat di pronesia2.log.
-use std::sync::OnceLock;
+//! Jendelanya dijalankan oleh pronesia2-window.exe (viewer/), yang disimpan di dalam pronesia2.exe dan dikeluarkan ke
+//! folder data saat pertama dibuka, bersama WebView2Loader.dll. Alasannya: wry memuat WebView2Loader.dll langsung
+//! saat exe dimulai. Kalau wry ada di pronesia2.exe, exe itu langsung gagal ("WebView2Loader.dll was not found")
+//! di PC mana pun yang tidak punya DLL itu di samping exe, dan tidak ada yang bisa dilakukan untuk jatuh ke browser.
+//! Sekarang pronesia2.exe selalu jalan, dan kalau jendela gagal, browser dipakai.
+//!
+//! Supaya jendela pasti tampil:
+//! - event loop dan jendela dibuat di thread utama (thread lain bisa membuat jendela yang tidak pernah muncul);
+//! - data WebView2 disimpan di folder data ProNesia, bukan di samping exe (folder exe bisa tidak boleh ditulisi,
+//!   dan WebView2 lalu gagal tanpa jendela);
+//! - jendela dibuat terlihat, ukurannya dibatasi layar, posisinya di tengah layar utama, lalu diberi fokus.
 
-static LOGGER: OnceLock<fn(&str)> = OnceLock::new();
-
-/// Tempat mencatat (pronesia2.log), diisi main.rs.
-pub fn set_logger(log: fn(&str)) {
-    let _ = LOGGER.set(log);
-}
-
-#[cfg_attr(not(windows), allow(dead_code))]
-fn log(line: &str) {
-    if let Some(log) = LOGGER.get() {
-        log(line);
-    }
-}
-
-/// Buka jendela aplikasi ke alamat sekali pakai ini.
-pub fn open(url: &str) {
-    #[cfg(windows)]
-    if std::env::var_os("PRONESIA2_BROWSER").is_none() {
-        match native::open(url) {
-            Ok(()) => return,
-            Err(reason) => log(&format!("Jendela aplikasi tidak bisa dibuka, memakai browser sebagai cadangan: {reason}")),
-        }
-    }
-    open_in_browser(url);
-}
-
-/// Browser bawaan PC. Di Windows lewat ShellExecuteW (cara yang sama dengan Explorer membuka tautan).
+/// Buka URL di browser bawaan PC. Di Windows lewat ShellExecuteW (cara yang sama dengan Explorer membuka tautan).
 #[cfg(windows)]
-pub fn open_in_browser(url: &str) {
+pub fn open(url: &str) {
     use std::ffi::c_void;
     #[link(name = "shell32")]
     extern "system" {
@@ -52,78 +32,139 @@ pub fn open_in_browser(url: &str) {
 }
 
 #[cfg(not(windows))]
-pub fn open_in_browser(url: &str) {
+pub fn open(url: &str) {
     let program = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
     let _ = std::process::Command::new(program).arg(url).spawn();
 }
 
+pub use crate::window_rules::{centered, initial_size, is_app_url};
+
+#[cfg(windows)]
+pub use native::{Control, Native};
+
+/// pronesia2-window.exe dan WebView2Loader.dll, dimasukkan build.rs (kosong kalau dibangun tanpa jendela).
 #[cfg(windows)]
 mod native {
-    use std::path::{Path, PathBuf};
-    use std::time::{Duration, Instant};
+    use std::io::{BufRead, BufReader, Write};
+    use std::path::Path;
+    use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+    use std::sync::mpsc;
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
 
     const VIEWER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pronesia2-window.exe"));
     const LOADER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/WebView2Loader.dll"));
-    /// pronesia2-window.exe: WebView2 tidak bisa dibuat (alamat sekali pakai belum terpakai).
-    const NO_WEBVIEW: i32 = 3;
-    /// Windows menolak menjalankan exe: DLL tidak ada (0xC0000135) atau gagal dimulai (0xC0000142).
-    const DLL_NOT_FOUND: i32 = 0xC000_0135_u32 as i32;
-    const DLL_INIT_FAILED: i32 = 0xC000_0142_u32 as i32;
+    /// Waktu maksimal sampai WebView2 siap (pertama kali di PC lambat bisa beberapa detik).
+    const READY_TIMEOUT: Duration = Duration::from_secs(45);
 
-    /// Keluarkan jendela dan WebView2Loader.dll ke folder data (sekali per versi), lalu jalankan.
-    pub fn open(url: &str) -> Result<(), String> {
-        if VIEWER.is_empty() {
-            return Err("exe ini dibangun tanpa jendela aplikasi".into());
+    /// Kendali jendela dari thread lain (server, tombol Keluar, klik dua kali lagi).
+    #[derive(Clone)]
+    pub struct Control(Arc<Mutex<ChildStdin>>);
+
+    impl Control {
+        fn send(&self, line: &str) {
+            let mut stdin = self.0.lock().unwrap();
+            let _ = writeln!(stdin, "{line}");
+            let _ = stdin.flush();
         }
-        let root = crate::store::default_root();
-        let dir = root.join("window").join(crate::VERSION);
-        let viewer = dir.join("pronesia2-window.exe");
-        unpack(&dir, &viewer, VIEWER)?;
-        unpack(&dir, &dir.join("WebView2Loader.dll"), LOADER)?;
-        let mut child = std::process::Command::new(&viewer)
-            .arg(url)
-            .arg(root.join("webview2"))
-            .current_dir(&dir)
-            .spawn()
-            .map_err(|e| format!("{} tidak bisa dijalankan: {e}", viewer.display()))?;
-        // Tunggu sebentar: kalau WebView2 tidak ada di PC ini, jendela keluar cepat dan browser dipakai.
-        let started = Instant::now();
-        while started.elapsed() < Duration::from_secs(20) {
-            match child.try_wait() {
-                Ok(Some(status)) => {
-                    return match status.code() {
-                        Some(NO_WEBVIEW) => Err("WebView2 tidak tersedia atau tidak bisa dimulai di PC ini".into()),
-                        Some(DLL_NOT_FOUND | DLL_INIT_FAILED) => Err(format!("jendela gagal dimulai (kode {:#x})", status.code().unwrap_or(0))),
-                        _ => {
-                            super::log(&format!("Jendela aplikasi tertutup ({status})."));
-                            Ok(())
-                        }
-                    };
-                }
-                Ok(None) => std::thread::sleep(Duration::from_millis(100)),
-                Err(_) => break,
-            }
-            // Begitu jendela bertahan beberapa detik, WebView2 sudah jalan.
-            if started.elapsed() > Duration::from_secs(4) {
-                break;
-            }
+        pub fn focus(&self) {
+            self.send("focus");
         }
-        super::log("Jendela aplikasi dibuka (WebView2).");
-        std::thread::spawn(move || {
-            if let Ok(status) = child.wait() {
-                super::log(&format!("Jendela aplikasi ditutup ({status})."));
-            }
-        });
-        Ok(())
+        pub fn close(&self) {
+            self.send("close");
+        }
     }
 
-    fn unpack(dir: &Path, path: &PathBuf, bytes: &[u8]) -> Result<(), String> {
-        if std::fs::metadata(path).map(|m| m.len() == bytes.len() as u64).unwrap_or(false) {
-            return Ok(());
+    pub struct Native {
+        child: Child,
+        lines: mpsc::Receiver<String>,
+        control: Control,
+    }
+
+    /// Keluarkan berkas ke folder data kalau belum ada atau ukurannya beda (versi lain).
+    fn unpack(dir: &Path, name: &str, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
+        let path = dir.join(name);
+        if std::fs::metadata(&path).map(|m| m.len() == bytes.len() as u64).unwrap_or(false) {
+            return Ok(path);
         }
-        std::fs::create_dir_all(dir).map_err(|e| format!("folder {} tidak bisa dibuat: {e}", dir.display()))?;
-        let temp = path.with_extension("tmp");
-        std::fs::write(&temp, bytes).map_err(|e| format!("{} tidak bisa ditulis: {e}", temp.display()))?;
-        std::fs::rename(&temp, path).map_err(|e| format!("{} tidak bisa ditulis: {e}", path.display()))
+        std::fs::create_dir_all(dir).map_err(|e| format!("folder {} tidak bisa dibuat ({e})", dir.display()))?;
+        let temp = dir.join(format!("{name}.tmp"));
+        std::fs::write(&temp, bytes).map_err(|e| format!("{} tidak bisa ditulis ({e})", temp.display()))?;
+        std::fs::rename(&temp, &path).map_err(|e| format!("{} tidak bisa ditulis ({e})", path.display()))?;
+        Ok(path)
+    }
+
+    fn read_lines(stdout: ChildStdout) -> mpsc::Receiver<String> {
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let Ok(line) = line else { break };
+                if tx.send(line.trim().to_string()).is_err() {
+                    break;
+                }
+            }
+        });
+        rx
+    }
+
+    impl Native {
+        /// Buat jendela yang memuat `url`. Gagal (dengan alasan) kalau WebView2 tidak ada atau tidak bisa dibuat;
+        /// pemanggil lalu memakai browser, dan alamat sekali pakai belum terpakai.
+        pub fn create(url: &str, port: u16, data_dir: &Path) -> Result<Self, String> {
+            if VIEWER.is_empty() {
+                return Err("exe ini dibangun tanpa jendela sendiri".into());
+            }
+            if std::env::var_os("PRONESIA2_BROWSER").is_some() {
+                return Err("PRONESIA2_BROWSER diisi".into());
+            }
+            let dir = crate::store::default_root().join("window").join(crate::VERSION);
+            let viewer = unpack(&dir, "pronesia2-window.exe", VIEWER)?;
+            unpack(&dir, "WebView2Loader.dll", LOADER)?;
+            let mut child = Command::new(&viewer)
+                .arg(url)
+                .arg(port.to_string())
+                .arg(data_dir)
+                .current_dir(&dir)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|e| format!("{} tidak bisa dijalankan ({e})", viewer.display()))?;
+            let stdin = child.stdin.take().ok_or("jendela tanpa stdin")?;
+            let lines = read_lines(child.stdout.take().ok_or("jendela tanpa stdout")?);
+            let mut stderr = child.stderr.take();
+            let control = Control(Arc::new(Mutex::new(stdin)));
+            match lines.recv_timeout(READY_TIMEOUT) {
+                Ok(line) if line == "ready" => Ok(Native { child, lines, control }),
+                other => {
+                    let _ = child.kill();
+                    let status = child.wait().map(|s| s.to_string()).unwrap_or_default();
+                    let mut detail = String::new();
+                    if let Some(stderr) = stderr.as_mut() {
+                        let _ = std::io::Read::read_to_string(stderr, &mut detail);
+                    }
+                    let detail = detail.trim();
+                    Err(match other {
+                        Err(mpsc::RecvTimeoutError::Timeout) => "WebView2 tidak siap dalam 45 detik".to_string(),
+                        _ if !detail.is_empty() => detail.to_string(),
+                        _ => format!("jendela berhenti sebelum tampil ({status})"),
+                    })
+                }
+            }
+        }
+
+        pub fn control(&self) -> Control {
+            self.control.clone()
+        }
+
+        /// Jalankan jendela sampai ditutup. `may_close` ditanya saat pengguna menekan X; false = jendela tetap.
+        pub fn run(mut self, may_close: impl Fn() -> bool) {
+            while let Ok(line) = self.lines.recv() {
+                if line == "close-requested" {
+                    self.control.send(if may_close() { "close" } else { "keep" });
+                }
+            }
+            let _ = self.child.wait();
+        }
     }
 }
