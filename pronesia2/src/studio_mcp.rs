@@ -67,6 +67,58 @@ pub fn command_spec() -> Option<(String, Vec<String>)> {
     Some((cmd.to_string_lossy().into_owned(), vec!["/c".into(), bat.to_string_lossy().into_owned()]))
 }
 
+/// Sama dengan normalizeStudioToolArgs v1: script_read dengan nomor baris harus membaca sebagian, bukan seluruh berkas.
+pub fn normalize_args(name: &str, args: &Value) -> Option<Value> {
+    let ranged = !args["start_line_one_indexed"].is_null() || !args["end_line_one_indexed_inclusive"].is_null();
+    if (name == "script_read" || name == "roblox_script_read") && args["should_read_entire_file"] != json!(false) && ranged {
+        let mut fixed = args.clone();
+        fixed["should_read_entire_file"] = json!(false);
+        return Some(fixed);
+    }
+    None
+}
+
+/// Satu baris JSON-RPC dari CLI AI ke server MCP Studio, dengan argumen script_read yang dirapikan.
+pub fn proxy_line(line: &str) -> String {
+    if let Ok(mut message) = serde_json::from_str::<Value>(line) {
+        if message["method"] == "tools/call" {
+            let name = message["params"]["name"].as_str().unwrap_or("").to_string();
+            if let Some(fixed) = normalize_args(&name, &message["params"]["arguments"]) {
+                message["params"]["arguments"] = fixed;
+                return message.to_string();
+            }
+        }
+    }
+    line.to_string()
+}
+
+/// `pronesia2 studio-mcp`: server MCP Studio untuk CLI AI di terminal (Claude Code, Codex, Gemini, Devin), sama dengan
+/// robloxmcp-stdio.mjs v1. Keluaran Studio diteruskan langsung; masukan dirapikan per baris.
+pub fn run_stdio_proxy() -> anyhow::Result<()> {
+    use std::io::{BufRead, Write};
+    let (command, args) = command_spec().ok_or_else(|| anyhow::anyhow!(NOT_SET_UP))?;
+    let mut cmd = std::process::Command::new(&command);
+    cmd.args(&args).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::inherit()).stderr(std::process::Stdio::inherit());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let mut child = cmd.spawn().map_err(|e| anyhow::anyhow!("{NOT_SET_UP} ({e})"))?;
+    let mut input = child.stdin.take().ok_or_else(|| anyhow::anyhow!("Studio MCP has no input"))?;
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines() {
+            let Ok(line) = line else { break };
+            if writeln!(input, "{}", proxy_line(&line)).and_then(|_| input.flush()).is_err() {
+                break;
+            }
+        }
+        // stdin ditutup: tutup juga masukan Studio supaya ia selesai.
+    });
+    let status = child.wait()?;
+    std::process::exit(status.code().unwrap_or(0));
+}
+
 impl StudioMcp {
     pub fn available(&self) -> bool {
         command_spec().is_some()
@@ -334,5 +386,18 @@ mod tests {
         assert!(t.get("readOnly").is_none());
         assert!(as_pronesia_tool(&json!({ "name": "screen_capture" })).is_none());
         assert_eq!(as_pronesia_tool(&json!({ "name": "script_read" })).unwrap()["readOnly"], true);
+    }
+
+    #[test]
+    fn script_read_ranges_read_part_of_the_file() {
+        let call =
+            |args: Value| json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "script_read", "arguments": args } }).to_string();
+        let fixed: Value = serde_json::from_str(&proxy_line(&call(json!({ "target_file": "a", "start_line_one_indexed": 5 })))).unwrap();
+        assert_eq!(fixed["params"]["arguments"]["should_read_entire_file"], false);
+        assert_eq!(fixed["id"], 3);
+        let whole = call(json!({ "target_file": "a" }));
+        assert_eq!(proxy_line(&whole), whole, "tanpa nomor baris tidak diubah");
+        assert_eq!(proxy_line("not json"), "not json");
+        assert!(normalize_args("other_tool", &json!({ "start_line_one_indexed": 1 })).is_none());
     }
 }

@@ -19,6 +19,7 @@ Pakai:
   pronesia2 places          Daftar place yang tersambung
   pronesia2 telegram        Bot Telegram: status, token, on, off, pair, unpair, notif on|off
   pronesia2 mcp             Server MCP stdio (dipakai CLI AI di terminal ProNesia)
+  pronesia2 studio-mcp      Server MCP Roblox Studio untuk CLI AI di terminal ProNesia
   pronesia2 --version
 
 Data dipakai bersama ProNesiaCLI v1: %LOCALAPPDATA%\\ProNesiaCLI\\.pronesia (atau PRONESIA_DATA).
@@ -114,7 +115,7 @@ fn main() {
     let command = args.first().cloned().unwrap_or_default();
     // Mode aplikasi (klik dua kali) tidak punya konsol: galat harus terlihat sebagai kotak pesan.
     let gui = matches!(command.as_str(), "" | "start");
-    if command != "mcp" && !gui {
+    if command != "mcp" && command != "studio-mcp" && !gui {
         win::attach_console();
     }
     std::panic::set_hook(Box::new(move |info| {
@@ -148,6 +149,7 @@ fn run(command: &str, args: &[String], gui: bool) -> anyhow::Result<()> {
             Ok(())
         }
         "mcp" => pronesia2::mcp::run(),
+        "studio-mcp" => pronesia2::studio_mcp::run_stdio_proxy(),
         "install" => {
             let store = store::Store::open(store::default_root())?;
             let path = install::install(&store, arg_value(args, "--plugins-dir").map(PathBuf::from)).map_err(|e| anyhow::anyhow!(e.message))?;

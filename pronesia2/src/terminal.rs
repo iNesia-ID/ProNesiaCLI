@@ -329,7 +329,12 @@ pub fn open(app: &crate::app::App, project: &str, shell: &str, cols: u16, rows: 
     let cwd = app.store.project_dir(project)?.join("terminal");
     let run_token = random_hex(24);
     let url = app.base_url();
-    prepare_shell(&cwd, &app.exe, &url, &run_token, &app.store.config()["cliPaths"])?;
+    let studio = crate::studio_mcp::command_spec().is_some();
+    prepare_shell(&cwd, &app.exe, &url, &run_token, &app.store.config()["cliPaths"], studio)?;
+    // Claude Code dan Devin CLI memakai skill yang menyala langsung dari folder skill-nya sendiri, seperti v1.
+    if let Err(error) = write_native_skills(&app.store, project, &cwd) {
+        eprintln!("Skill untuk CLI tidak bisa ditulis: {}", error.message);
+    }
     let env = vec![
         ("PRONESIA_RUN_TOKEN".to_string(), run_token.clone()),
         ("PRONESIA_BRIDGE_URL".to_string(), url),
@@ -338,39 +343,88 @@ pub fn open(app: &crate::app::App, project: &str, shell: &str, cols: u16, rows: 
     app.terminals.start(app.hub.clone(), Spawn { project, shell, cwd, cols, rows, env, run_token })
 }
 
-pub fn prepare_shell(cwd: &Path, exe: &Path, url: &str, run_token: &str, cli_paths: &Value) -> R<()> {
+/// Skill yang menyala ditulis ke .claude/skills dan .devin/skills (sama dengan writeNativeSkills v1). Skill yang mati
+/// atau dihapus juga hilang dari sana.
+pub fn write_native_skills(store: &crate::store::Store, project: &str, cwd: &Path) -> R<()> {
+    let enabled: Vec<Value> = crate::skills::list(store, project)?.into_iter().filter(|s| s["enabled"] == true).collect();
+    for config in [".claude", ".devin"] {
+        let root = cwd.join(config).join("skills");
+        std::fs::create_dir_all(&root)?;
+        let wanted: Vec<&str> = enabled.iter().filter_map(|s| s["id"].as_str()).collect();
+        for entry in std::fs::read_dir(&root)?.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !wanted.contains(&name.as_str()) {
+                let _ = if entry.path().is_dir() { std::fs::remove_dir_all(entry.path()) } else { std::fs::remove_file(entry.path()) };
+            }
+        }
+        for skill in &enabled {
+            let id = skill["id"].as_str().unwrap_or("");
+            let Ok(dir) = safe_id(id).map(|id| root.join(id)) else { continue };
+            let Ok(content) = crate::skills::content(store, project, id) else { continue };
+            atomic_write(&dir.join("SKILL.md"), content.as_bytes())?;
+            for reference in skill["references"].as_array().into_iter().flatten().filter_map(|r| r.as_str()) {
+                if let Some(text) = crate::skills::bundled_text(&format!("{id}/{reference}")) {
+                    atomic_write(&dir.join(reference), text.as_bytes())?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn prepare_shell(cwd: &Path, exe: &Path, url: &str, run_token: &str, cli_paths: &Value, studio: bool) -> R<()> {
     std::fs::create_dir_all(cwd)?;
     let exe_text = exe.to_string_lossy().to_string();
     let env = json!({ "PRONESIA_RUN_TOKEN": run_token, "PRONESIA_BRIDGE_URL": url });
     let server = json!({ "command": exe_text, "args": ["mcp"], "env": env });
+    // Server MCP bawaan Roblox Studio (execute_luau, insert_asset, …) ikut tersambung kalau sudah diaktifkan di Studio.
+    let studio_server = json!({ "command": exe_text, "args": ["studio-mcp"] });
+    let mut servers = json!({ "pronesia": server });
+    if studio {
+        servers["Roblox_Studio"] = studio_server.clone();
+    }
     let config_path = cwd.join("pronesia.mcp.json");
-    write_json(&config_path, &json!({ "mcpServers": { "pronesia": server } }))?;
+    write_json(&config_path, &json!({ "mcpServers": servers }))?;
     let mut gemini = server.clone();
     gemini["trust"] = json!(true);
     gemini["timeout"] = json!(180000);
-    write_json(&cwd.join(".gemini").join("settings.json"), &json!({ "mcpServers": { "pronesia": gemini } }))?;
+    let mut gemini_servers = json!({ "pronesia": gemini });
+    if studio {
+        let mut studio_gemini = studio_server.clone();
+        studio_gemini["trust"] = json!(true);
+        studio_gemini["timeout"] = json!(600000);
+        gemini_servers["Roblox_Studio"] = studio_gemini;
+    }
+    write_json(&cwd.join(".gemini").join("settings.json"), &json!({ "mcpServers": gemini_servers }))?;
+    // Devin CLI membaca .devin/mcp_config.local.json di folder kerja (sama dengan writeDevinMcp v1).
+    write_json(&cwd.join(".devin").join("mcp_config.local.json"), &json!({ "mcpServers": servers }))?;
 
     let toml = |v: &str| format!("'{}'", v.replace('\'', ""));
     let resolve = |name: &str| -> String { cli_paths.get(name).and_then(|v| v.as_str()).filter(|v| !v.trim().is_empty()).unwrap_or(name).to_string() };
     let cfg = config_path.to_string_lossy().to_string();
-    let clis: Vec<(&str, Vec<String>)> = vec![
-        ("claude", vec!["--mcp-config".into(), cfg.clone(), "--allowedTools".into(), "mcp__pronesia".into()]),
-        (
-            "codex",
-            vec![
-                "-c".into(),
-                format!("mcp_servers.pronesia.command={}", toml(&exe_text)),
-                "-c".into(),
-                "mcp_servers.pronesia.args=['mcp']".into(),
-                "-c".into(),
-                "mcp_servers.pronesia.env_vars=['PRONESIA_RUN_TOKEN','PRONESIA_BRIDGE_URL']".into(),
-                "-c".into(),
-                "mcp_servers.pronesia.tool_timeout_sec=180".into(),
-            ],
-        ),
-        ("gemini", vec![]),
-        ("devin", vec![]),
+    let mut claude: Vec<String> = vec!["--mcp-config".into(), cfg.clone(), "--allowedTools".into(), "mcp__pronesia".into()];
+    let mut codex: Vec<String> = vec![
+        "-c".into(),
+        format!("mcp_servers.pronesia.command={}", toml(&exe_text)),
+        "-c".into(),
+        "mcp_servers.pronesia.args=['mcp']".into(),
+        "-c".into(),
+        "mcp_servers.pronesia.env_vars=['PRONESIA_RUN_TOKEN','PRONESIA_BRIDGE_URL']".into(),
+        "-c".into(),
+        "mcp_servers.pronesia.tool_timeout_sec=180".into(),
     ];
+    if studio {
+        claude.push("mcp__Roblox_Studio".into());
+        for setting in [
+            format!("mcp_servers.Roblox_Studio.command={}", toml(&exe_text)),
+            "mcp_servers.Roblox_Studio.args=['studio-mcp']".into(),
+            "mcp_servers.Roblox_Studio.tool_timeout_sec=600".into(),
+        ] {
+            codex.push("-c".into());
+            codex.push(setting);
+        }
+    }
+    let clis: Vec<(&str, Vec<String>)> = vec![("claude", claude), ("codex", codex), ("gemini", vec![]), ("devin", vec![])];
     let mut ps = vec!["if (Get-Module -ListAvailable PSReadLine) { Import-Module PSReadLine }".to_string()];
     let mut cmd = vec!["@echo off".to_string()];
     for (name, args) in &clis {
@@ -430,13 +484,48 @@ mod tests {
     #[test]
     fn prepare_shell_writes_configs() {
         let dir = std::env::temp_dir().join(format!("pn2-prep-{}", new_id()));
-        prepare_shell(&dir, Path::new("C:\\Apps\\pronesia2.exe"), "http://127.0.0.1:38475", "runtok", &json!({})).unwrap();
+        prepare_shell(&dir, Path::new("C:\\Apps\\pronesia2.exe"), "http://127.0.0.1:38475", "runtok", &json!({}), false).unwrap();
         let mcp = read_json(&dir.join("pronesia.mcp.json"), json!(null));
         assert_eq!(mcp["mcpServers"]["pronesia"]["args"][0], "mcp");
         assert_eq!(mcp["mcpServers"]["pronesia"]["env"]["PRONESIA_RUN_TOKEN"], "runtok");
+        assert!(mcp["mcpServers"]["Roblox_Studio"].is_null(), "server Studio hanya kalau sudah diaktifkan");
+        let devin = read_json(&dir.join(".devin").join("mcp_config.local.json"), json!(null));
+        assert_eq!(devin["mcpServers"]["pronesia"], mcp["mcpServers"]["pronesia"], "Devin CLI dapat server ProNesia yang sama");
         let ps = std::fs::read_to_string(dir.join("start-session.ps1")).unwrap();
         assert!(ps.contains("function:global:claude"));
         assert!(ps.contains("mcp_servers.pronesia.args"));
+        assert!(!ps.contains("Roblox_Studio"));
+
+        prepare_shell(&dir, Path::new("C:\\Apps\\pronesia2.exe"), "http://127.0.0.1:38475", "runtok2", &json!({}), true).unwrap();
+        let devin = read_json(&dir.join(".devin").join("mcp_config.local.json"), json!(null));
+        assert_eq!(devin["mcpServers"]["Roblox_Studio"]["args"], json!(["studio-mcp"]));
+        assert_eq!(devin["mcpServers"]["pronesia"]["env"]["PRONESIA_RUN_TOKEN"], "runtok2");
+        let gemini = read_json(&dir.join(".gemini").join("settings.json"), json!(null));
+        assert_eq!(gemini["mcpServers"]["Roblox_Studio"]["timeout"], 600000);
+        let ps = std::fs::read_to_string(dir.join("start-session.ps1")).unwrap();
+        assert!(ps.contains("mcp__Roblox_Studio") && ps.contains("mcp_servers.Roblox_Studio.args=[''studio-mcp'']"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn native_skills_follow_the_switches() {
+        let dir = std::env::temp_dir().join(format!("pn2-native-{}", new_id()));
+        let store = crate::store::Store::open(dir.join("data")).unwrap();
+        let cwd = dir.join("terminal");
+        crate::skills::save_local(&store, "p", &json!({ "name": "Pet follow", "description": "Use for pets", "instructions": "Ikuti pemain." }), "user")
+            .unwrap();
+        write_native_skills(&store, "p", &cwd).unwrap();
+        for config in [".claude", ".devin"] {
+            let root = cwd.join(config).join("skills");
+            assert!(std::fs::read_to_string(root.join("pet-follow").join("SKILL.md")).unwrap().contains("Ikuti pemain."));
+            assert!(root.join("roblox-ui-studio").join("SKILL.md").is_file(), "skill bawaan yang menyala ikut");
+        }
+        let has_refs = crate::skills::bundled().into_iter().find(|s| s["references"].as_array().is_some_and(|r| !r.is_empty())).unwrap();
+        let (id, reference) = (has_refs["id"].as_str().unwrap().to_string(), has_refs["references"][0].as_str().unwrap().to_string());
+        assert!(cwd.join(".devin").join("skills").join(&id).join(&reference).is_file(), "berkas referensi ikut");
+        crate::skills::toggle(&store, "p", "pet-follow", false).unwrap();
+        write_native_skills(&store, "p", &cwd).unwrap();
+        assert!(!cwd.join(".devin").join("skills").join("pet-follow").exists(), "skill yang dimatikan hilang dari folder CLI");
         let _ = std::fs::remove_dir_all(dir);
     }
 }
