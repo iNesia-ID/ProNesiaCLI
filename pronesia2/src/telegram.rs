@@ -890,8 +890,9 @@ async fn ask(app: &Arc<App>, chat: i64, text: &str) -> Result<(), String> {
         Some(id) => (id, false),
         None => (ai::create_chat(app, &project).map_err(|e| e.message)?["id"].as_str().unwrap_or("").to_string(), true),
     };
-    let run = ai::send(app, &project, &chat_id, SendOptions { text: text.to_string(), provider, model: model.clone(), mode: mode.clone(), effort })
-        .map_err(|e| e.message)?;
+    let run =
+        ai::send(app, &project, &chat_id, SendOptions { text: text.to_string(), provider, model: model.clone(), mode: mode.clone(), effort, headless: None })
+            .map_err(|e| e.message)?;
     if fresh {
         let _ = ai::rename_chat(app, &project, &chat_id, &format!("[HP] {}", clip(text.lines().next().unwrap_or("Chat").trim(), 56)));
     }

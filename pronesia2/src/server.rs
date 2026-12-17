@@ -135,6 +135,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/ai/undo/commit", post(plugin_snapshots))
         .route("/ai/undo/get", post(plugin_snapshots))
         .route("/screens/pixels", post(screens_pixels))
+        .route("/places", post(cli_places))
+        .route("/ai/ask", post(cli_ask))
+        .route("/ai/ask/poll", post(cli_ask_poll))
+        .route("/ai/ask/cancel", post(cli_ask_cancel))
         .route("/launch", post(launch))
         .route("/window/focus", post(window_focus))
         .route("/quit", post(quit))
@@ -232,6 +236,28 @@ async fn logs_push(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value
 async fn screens_pixels(State(app): S, headers: HeaderMap) -> R<AxJson<Value>> {
     connector_auth(&app, &headers)?;
     Err(ApiError::bad("Image upload from attachments is not available in ProNesia CLI 2 yet."))
+}
+
+// ---------- pronesia2 ask / places (token koneksi, rute sama dengan bridge v1) ----------
+
+async fn cli_places(State(app): S, headers: HeaderMap) -> R<AxJson<Value>> {
+    connector_auth(&app, &headers)?;
+    Ok(AxJson(json!({ "places": app.hub.places() })))
+}
+
+async fn cli_ask(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    connector_auth(&app, &headers)?;
+    Ok(AxJson(crate::ask::start(&app, &body)?))
+}
+
+async fn cli_ask_poll(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    connector_auth(&app, &headers)?;
+    Ok(AxJson(crate::ask::poll(&app, &body).await?))
+}
+
+async fn cli_ask_cancel(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    connector_auth(&app, &headers)?;
+    Ok(AxJson(crate::ask::cancel(&app, &body)?))
 }
 
 /// Jendela kedua: exe yang dijalankan ulang meminta kode buka ke server yang sudah jalan.
@@ -498,6 +524,7 @@ async fn ai_send(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>>
         model: s("model"),
         mode: if s("mode").is_empty() { "review".into() } else { s("mode") },
         effort: s("effort"),
+        headless: None,
     };
     Ok(AxJson(ai::send_or_queue(&app, &project, body["chat"].as_str().unwrap_or(""), options)?))
 }

@@ -27,6 +27,8 @@ pub struct Run {
     pub cancel: AtomicBool,
     /// Ringkasan otomatis gagal sekali di jawaban ini: jangan dicoba lagi, pendekkan hasil tool saja.
     pub compact_failed: AtomicBool,
+    /// Jawaban dari `pronesia2 ask` (tanpa jendela): hanya run seperti ini yang bisa diikuti lewat /ai/ask/poll.
+    pub ask: AtomicBool,
 }
 
 impl Run {
@@ -51,13 +53,21 @@ pub struct Ai {
     queues: Mutex<HashMap<String, Vec<Value>>>,
 }
 
-#[derive(Clone)]
+/// `pronesia2 ask`: tidak ada yang bisa menyetujui, jadi tool yang mengubah place ditolak kecuali diizinkan perintahnya.
+#[derive(Clone, Default, Debug)]
+pub struct Headless {
+    pub allow: Vec<String>,
+    pub allow_writes: bool,
+}
+
+#[derive(Clone, Default)]
 pub struct SendOptions {
     pub text: String,
     pub provider: String,
     pub model: String,
     pub mode: String,
     pub effort: String,
+    pub headless: Option<Headless>,
 }
 
 fn chat_file(app: &App, project: &str, id: &str) -> R<std::path::PathBuf> {
@@ -265,6 +275,21 @@ pub fn send(app: &Arc<App>, project: &str, chat_id: &str, options: SendOptions) 
     Ok(id)
 }
 
+/// Tool yang mengubah place (seperti `gated` v1): perlu persetujuan, atau propose_change.
+pub fn changes_place(name: &str, definitions: &[Value]) -> bool {
+    name == "propose_change" || tools::needs_approval(name, definitions)
+}
+
+fn headless_refusal(options: &SendOptions, name: &str, definitions: &[Value]) -> Option<String> {
+    let headless = options.headless.as_ref()?;
+    if !changes_place(name, definitions) || headless.allow_writes || headless.allow.iter().any(|a| a == name) {
+        return None;
+    }
+    Some(format!(
+        "{name} changes the place and this answer runs without the window (pronesia2 ask), so it is not allowed unless the command was started with --allow {name} or --allow-writes. Do not retry it; do what you can read-only and say which flag would allow it."
+    ))
+}
+
 fn validate(app: &App, options: &SendOptions) -> R<()> {
     check(!options.text.trim().is_empty() && options.text.chars().count() <= 100_000, "Write a message (max 100000 characters)")?;
     check(["direct", "review", "plan"].contains(&options.mode.as_str()), "Mode: direct, review or plan")?;
@@ -282,6 +307,7 @@ fn new_run(app: &App, project: &str, chat_id: &str) -> Arc<Run> {
         status: Mutex::new("running".into()),
         cancel: AtomicBool::new(false),
         compact_failed: AtomicBool::new(false),
+        ask: AtomicBool::new(false),
     });
     let mut runs = app.ai.runs.lock().unwrap();
     // Simpan paling banyak 50 run selesai, seperti v1.
@@ -374,7 +400,7 @@ fn finish_run(app: &Arc<App>, run: &Arc<Run>, status: &str, mut done: Value) {
         };
         if let Some(item) = next {
             let s = |k: &str| item[k].as_str().unwrap_or("").to_string();
-            let options = SendOptions { text: s("text"), provider: s("provider"), model: s("model"), mode: s("mode"), effort: s("effort") };
+            let options = SendOptions { text: s("text"), provider: s("provider"), model: s("model"), mode: s("mode"), effort: s("effort"), headless: None };
             match send(app, &run.project, &run.chat, options) {
                 Ok(next) => {
                     done["next"] = json!(next);
@@ -549,6 +575,11 @@ async fn execute_call(
             }
             Err(error) => Err(error),
         }
+    } else if let Some(refusal) = headless_refusal(options, &name, definitions) {
+        Err(ApiError::bad(refusal))
+    } else if options.headless.is_some() {
+        // Diizinkan perintahnya (--allow / --allow-writes), atau tool yang hanya membaca: tidak ada yang perlu ditanya.
+        ctx.execute(&name, &args).await
     } else if tools::needs_approval(&name, definitions) && options.mode != "plan" {
         let allowed = load_chat(app, &run.project, &run.chat)?["permissions"][&name] == "allow";
         let decision = if allowed { "chat".to_string() } else { ask_approval(app, run, &name, &args, agent.map(|a| a.name.as_str())).await };

@@ -97,6 +97,14 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   atau galat, pesan di antrean dikembalikan ke kotak ketik. Cabang dari jawaban mana pun, cari di semua chat, ekspor chat
   ke dokumen, dan statistik token. Lebih dari v1: pesan berikutnya di antrean langsung dikirim oleh aplikasi, jadi tetap
   jalan walaupun jendela ditutup, dan tiap jawaban tetap punya tombol "Batalkan jawaban ini" sendiri.
+- **`pronesia2 ask` dan `pronesia2 places`** (terminal atau skrip, sama seperti `pronesia ask` v1): agen tab AI tanpa
+  jendela, misalnya `pronesia2 ask "daftar RemoteEvent di place ini" --place Lobi`. Opsi sama dengan v1: `--place`,
+  `--json`, `--allow run_luau,propose_change`, `--allow-writes`, `--mode`, `--provider`, `--model`; tugas juga bisa
+  lewat stdin. Tool yang mengubah place ditolak kecuali diizinkan dengan `--allow`, Ctrl+C menghentikan jawabannya,
+  kode keluar 0 kalau selesai. Jawabannya tersimpan sebagai chat "[ask] …" di tab AI. Rutenya (`/places`, `/ai/ask`,
+  `/ai/ask/poll`, `/ai/ask/cancel`) sama dengan bridge v1, jadi `pronesia ask` v1 juga bisa dipakai ke v2 dengan
+  `PRONESIA_BRIDGE_URL=http://127.0.0.1:38475`. Lebih dari v1: memakai perintah dari terminal tidak mengubah
+  provider, model dan mode pilihan di jendela.
 - **Bot Telegram** (Pengaturan > Telegram): perintah dari HP lewat bot sendiri (buat di @BotFather). Tidak membuka
   port; aplikasi yang menghubungi Telegram. Hanya satu chat pribadi yang dipasangkan dengan kode 6 angka dari PC
   (berlaku 10 menit, 5 kali salah) yang bisa memberi perintah. Token dan HP yang sudah dipasangkan di v1 ikut terpakai
@@ -111,7 +119,7 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 
 Animator UI (Nesia), hub MCP dan konektor (Figma dll.), hooks, plugin custom/hosted,
 tool `ui_*` (rbxui), pencarian dokumentasi Roblox, lampiran gambar dari pengguna (`upload_image`),
-`pronesia ask` dari terminal, pasang skill dari GitHub, konfigurasi MCP untuk Devin,
+pasang skill dari GitHub, konfigurasi MCP untuk Devin,
 pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.
 
 ## Keamanan
