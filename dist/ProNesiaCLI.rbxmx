@@ -1483,17 +1483,6 @@ function Bridge:acquire()
 end
 function Bridge:requestsPerMinute() return #self.sent end
 
--- Studio answers a plugin request to a domain the user denied (or has not allowed yet) with an error, not a status.
-local PERMISSION_ERRORS = { "permission", "not allowed", "denied", "blocked", "not permitted" }
-function Bridge.isPermissionError(message)
-	local lower = string.lower(tostring(message))
-	if string.find(lower, "roblox resources", 1, true) then return false end
-	for _, needle in ipairs(PERMISSION_ERRORS) do
-		if string.find(lower, needle, 1, true) then return true end
-	end
-	return false
-end
-
 function Bridge.isSessionError(message)
 	for _, needle in ipairs(SESSION_ERRORS) do
 		if string.find(tostring(message), needle, 1, true) then return true end
@@ -1519,11 +1508,8 @@ function Bridge:request(endpoint, body)
 			self.tokens = -BUCKET_SIZE
 			error("Studio HTTP limit reached, slowing down…", 0)
 		end
-		-- Keep Studio's own reason: "bridge is not running" alone hid a blocked HTTP permission behind a running bridge.
+		-- Keep Studio's own reason: "bridge is not running" alone hid why the request failed while the bridge was running.
 		local reason = string.sub(string.gsub(message, "^[%w_%.%-]+:%d+: ", ""), 1, 160)
-		if Bridge.isPermissionError(message) then
-			error("Studio memblokir koneksi plugin ke 127.0.0.1 (" .. reason .. "). Buka tab Plugins &gt; Manage Plugins, klik ikon izin di ProNesiaCLI, izinkan 127.0.0.1, lalu buka ulang Studio.", 0)
-		end
 		error("Bridge is not running. No reinstall needed: run \"pronesia start\" in a terminal, or open Start menu &gt; ProNesiaCLI &gt; Start ProNesiaCLI. (Studio: " .. reason .. ")", 0)
 	end
 	local parsed, decoded = pcall(HttpService.JSONDecode, HttpService, response.Body)
@@ -10230,13 +10216,10 @@ function App:connect()
 		-- Right after Studio opens: the bridge may still be starting, or the window that was just closed still holds
 		-- this map for a few seconds. Both clear up by themselves, so keep retrying quietly instead of asking to connect again.
 		local released = string.find(message, "another studio window", 1, true)
-		local blocked = string.find(message, "memblokir koneksi plugin", 1, true)
-		if not self.everConnected and (released or blocked or string.find(message, "bridge is not running", 1, true)) then
+		if not self.everConnected and (released or string.find(message, "bridge is not running", 1, true)) then
 			if released then self.nextConnectAttempt = os.clock() + 2 end
 			self:setState("reconnecting")
-			if blocked then
-				if not self.blockNoticed then self.blockNoticed = true; self:notice(result, "danger") end
-			elseif not self.waitNoticed then
+			if not self.waitNoticed then
 				self.waitNoticed = true
 				self:notice(if released then "This map is still held by a Studio window that just closed; connecting automatically…"
 					else "Waiting for the bridge to start; connecting automatically… If it stays like this, run \"pronesia start\" (no reinstall needed).", "info")
@@ -10290,7 +10273,7 @@ function App:scheduleMemorySync(delay)
 end
 
 -- The last reason a connect or sync failed, shown in the Terminal card and written once to Output, so a stuck
--- "Reconnecting…" always says why (a blocked HTTP permission, another window, the bridge not answering).
+-- "Reconnecting…" always says why (Studio's HTTP error, another window holding this map, the bridge not answering).
 function App:noteConnectError(message)
 	message = string.sub(string.gsub(tostring(message), "^[%w_%.%-]+:%d+: ", ""), 1, 300)
 	if self.connectError == message then return end
