@@ -183,6 +183,11 @@ impl Terminals {
         Ok(())
     }
 
+    /// Terminal yang masih hidup, di semua place.
+    pub fn alive_count(&self) -> usize {
+        self.map.lock().unwrap().values().filter(|t| t.alive.load(Ordering::Relaxed)).count()
+    }
+
     pub fn close_all(&self) {
         for (_, terminal) in self.map.lock().unwrap().drain() {
             terminal.kill();

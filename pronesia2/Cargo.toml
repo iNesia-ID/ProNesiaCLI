@@ -29,6 +29,9 @@ base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "native-tls"] }
+# Jendela aplikasi sendiri: WebView2 bawaan Windows (bukan browser).
+tao = "0.38"
+wry = { version = "0.58", default-features = false, features = ["os-webview"] }
 
 [target.'cfg(not(windows))'.dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }

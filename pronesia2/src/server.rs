@@ -100,6 +100,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/logs/push", post(logs_push))
         .route("/screens/pixels", post(screens_pixels))
         .route("/launch", post(launch))
+        .route("/window/focus", post(window_focus))
         .route("/quit", post(quit))
         .route("/rpc", post(rpc))
         .route("/open", get(open))
@@ -200,6 +201,12 @@ async fn screens_pixels(State(app): S, headers: HeaderMap) -> R<AxJson<Value>> {
 async fn launch(State(app): S, headers: HeaderMap) -> R<AxJson<Value>> {
     connector_auth(&app, &headers)?;
     Ok(AxJson(json!({ "url": app.launch_url() })))
+}
+
+/// Klik dua kali lagi saat aplikasi punya jendela sendiri: munculkan jendela itu, jangan buka jendela kedua.
+async fn window_focus(State(app): S, headers: HeaderMap) -> R<AxJson<Value>> {
+    connector_auth(&app, &headers)?;
+    Ok(AxJson(json!({ "ok": app.focus_window() })))
 }
 
 /// Exe versi lain meminta aplikasi yang sedang jalan berhenti (dengan token PC ini).
@@ -314,7 +321,7 @@ async fn api_state(State(app): S, query: Q) -> R<AxJson<Value>> {
     }
     let project = query.get("project").cloned().unwrap_or_default();
     let mut out = json!({ "version": crate::VERSION, "projects": known, "places": app.hub.places(), "revision": app.hub.revision(), "dataRoot": app.store.root,
-        "notice": app.notice.lock().unwrap().clone() });
+        "notice": app.notice.lock().unwrap().clone(), "nativeWindow": app.has_window() });
     if !project.is_empty() {
         out["status"] = status_json(&app, &safe_id(&project)?)?;
     }
