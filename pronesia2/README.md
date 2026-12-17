@@ -76,7 +76,16 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 - **Explorer** (baru): telusuri instance place, baca script, pilih atau buka script di Studio.
 - **Output**: Output Studio (mode edit dan Play) terkirim ke aplikasi.
 - **Skill**: skill bawaan dan skill buatan sendiri, nyala/mati per place.
+- **Sub-agen** (sama seperti v1): AI bisa menyerahkan tugas besar ke Penjelajah (membaca), Peninjau (mengulas) atau
+  Pembangun (membangun) lewat `delegate`. Sub-agen punya konteks dan batas langkah sendiri, langkahnya tampil di chat
+  dengan namanya, dan persetujuan tetap ditanyakan ke kamu. Buat, matikan atau hapus sub-agen sendiri di tab Skill;
+  file `agents/*.md` dan `agents.json` dipakai bersama v1.
 - **Aturan global** dari `global-rules.md` ikut dibaca AI.
+- **Snapshot dan batalkan jawaban** (sama seperti v1, filenya dipakai bersama): tab Perubahan menyimpan salinan semua
+  script (tanpa AI) dan memulihkannya sebagai satu langkah Undo Studio. Mode Langsung menyimpan snapshot otomatis
+  sebelum AI bekerja. Setiap jawaban AI yang mengubah place mendapat tombol "Batalkan jawaban ini" yang mengembalikan
+  hanya script dan instance dari jawaban itu; yang diedit lagi sesudahnya dibiarkan dan disebutkan. Lebih baik dari v1:
+  sebelum memulihkan atau membatalkan, jendela menunjukkan dulu script mana yang akan berubah.
 - **Flow** (tab Flow): papan diagram per place (format `boards` sama dengan v1, `flow` lama dipindah ke papan
   "Main"), template, node dan panah, swimlane, tata letak otomatis TB/LR, Mermaid (lihat, salin, terapkan), impor
   dan ekspor `.flow.json`/`.flows.json`/`.mmd`. AI menggambar dengan `draw_flow` dan membaca dengan `read_flow`.
@@ -93,8 +102,8 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 
 ## Belum ada di versi ini
 
-Animator UI (Nesia), hub MCP dan konektor (Figma dll.), hooks, sub-agen, plugin custom/hosted,
-tool `ui_*` (rbxui), pencarian dokumentasi Roblox, lampiran gambar dari pengguna (`upload_image`), snapshot/undo, ringkas
+Animator UI (Nesia), hub MCP dan konektor (Figma dll.), hooks, plugin custom/hosted,
+tool `ui_*` (rbxui), pencarian dokumentasi Roblox, lampiran gambar dari pengguna (`upload_image`), ringkas
 chat, cabang dan antrean chat, `pronesia ask` dari terminal, pasang skill dari GitHub, konfigurasi MCP untuk Devin,
 pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.
 

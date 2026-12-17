@@ -1,4 +1,5 @@
 //! ProNesia CLI 2: ProNesiaCLI sebagai aplikasi terpisah di luar Roblox Studio, ditulis dengan Rust.
+pub mod agents;
 pub mod ai;
 pub mod app;
 pub mod changes;
@@ -9,6 +10,7 @@ pub mod providers;
 pub mod screens;
 pub mod server;
 pub mod skills;
+pub mod snapshots;
 pub mod store;
 pub mod studio;
 pub mod studio_mcp;

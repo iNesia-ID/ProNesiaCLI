@@ -683,6 +683,267 @@ function Ease.value(style,direction,t,params)
  return calculate(style or "Linear",direction or "InOut",math.clamp(t,0,1),Ease.parameters(params))
 end
 return Ease
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="PNC2_AnswerUndo"><Properties><string name="Name">AnswerUndo</string><ProtectedString name="Source">-- Undo per AI answer: remembers which scripts an answer changed and which instances it added, so one button can put
+-- them back later (also after Studio's own undo history is gone). Kept on this PC by the bridge, like snapshots.
+-- Not covered: property changes and moves of non-script instances (Ctrl+Z still covers those right after the answer).
+local HttpService = game:GetService("HttpService")
+local ScriptEditorService = game:GetService("ScriptEditorService")
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+local RunService = game:GetService("RunService")
+local Index = require(script.Parent.ScriptIndex)
+
+local AnswerUndo = {}
+local Tracker = {}
+Tracker.__index = Tracker
+
+local CHUNK = 300000
+local MAX_ITEMS = 5000
+local SCRIPT_CLASSES = { Script = true, LocalScript = true, ModuleScript = true }
+
+-- Paths the bridge accepts: at most 40 parts of at most 200 bytes.
+local function validPath(parts)
+	if #parts &lt; 1 or #parts &gt; 40 then return false end
+	for _, part in ipairs(parts) do if #part &gt; 200 then return false end end
+	return true
+end
+local function inGame(instance)
+	local ok, inside = pcall(function() return instance.Parent ~= nil and instance:IsDescendantOf(game) end)
+	return ok and inside
+end
+-- Studio's own helpers (camera, plugin data) are not part of what the AI built.
+local function ignored(instance)
+	if Index.isPluginData(instance) then return true end
+	local camera = workspace.CurrentCamera
+	if camera and (instance == camera or instance:IsDescendantOf(camera)) then return true end
+	local service = instance
+	while service and service.Parent ~= game do service = service.Parent end
+	if not service then return true end
+	return not table.find(Index.SERVICES, service.ClassName)
+end
+
+-- Starts watching before the AI runs. rows: the same script list Snapshot.collect() makes (reused for the automatic snapshot).
+function AnswerUndo.start()
+	local self = setmetatable({ before = {}, rows = {}, added = {}, seen = {}, connections = {} }, Tracker)
+	for _, item in ipairs(Index.all()) do
+		local row = { path = Index.path(item), className = item.ClassName, nth = Index.nth(item), source = Index.source(item) }
+		table.insert(self.rows, row)
+		self.before[item] = row
+	end
+	for _, name in ipairs(Index.SERVICES) do
+		local ok, service = pcall(function() return game:GetService(name) end)
+		if ok and service then
+			table.insert(self.connections, service.DescendantAdded:Connect(function(instance)
+				if self.seen[instance] or #self.added &gt;= MAX_ITEMS * 4 then return end
+				self.seen[instance] = true
+				table.insert(self.added, instance)
+			end))
+		end
+	end
+	return self
+end
+
+function Tracker:stop()
+	for _, connection in ipairs(self.connections) do connection:Disconnect() end
+	self.connections = {}
+end
+
+-- What the answer changed: { scripts = {...}, created = {...} } plus live instances for an undo in this session,
+-- or nil when nothing changed. Scripts keep their source before and after (nil = did not exist).
+function Tracker:finish()
+	self:stop()
+	local scripts, created, live = {}, {}, { scripts = {}, created = {} }
+	local now = {}
+	for _, item in ipairs(Index.all()) do now[item] = true end
+	-- Scripts that existed before: changed or removed.
+	for instance, row in pairs(self.before) do
+		if #scripts &gt;= MAX_ITEMS then break end
+		if SCRIPT_CLASSES[row.className] then
+			if now[instance] then
+				local source = Index.source(instance)
+				if source ~= row.source then
+					local path = Index.path(instance)
+					if validPath(path) then
+						table.insert(scripts, { path = path, className = row.className, nth = Index.nth(instance), before = row.source, after = source })
+						live.scripts[#scripts] = instance
+					end
+				end
+			elseif validPath(row.path) then
+				table.insert(scripts, { path = row.path, className = row.className, nth = row.nth, before = row.source })
+			end
+		end
+	end
+	-- Instances the answer added (only the top one of a new tree), and new scripts with their source.
+	local addedSet = {}
+	for _, instance in ipairs(self.added) do if inGame(instance) and not ignored(instance) then addedSet[instance] = true end end
+	for _, instance in ipairs(self.added) do
+		if addedSet[instance] then
+			local parentAdded = false
+			local cursor = instance.Parent
+			while cursor and cursor ~= game do
+				if addedSet[cursor] then parentAdded = true; break end
+				cursor = cursor.Parent
+			end
+			if SCRIPT_CLASSES[instance.ClassName] and now[instance] and #scripts &lt; MAX_ITEMS then
+				local path = Index.path(instance)
+				if validPath(path) then
+					table.insert(scripts, { path = path, className = instance.ClassName, nth = Index.nth(instance), after = Index.source(instance) })
+					live.scripts[#scripts] = instance
+				end
+			end
+			if not parentAdded and #created &lt; MAX_ITEMS then
+				local path = Index.path(instance)
+				if #path &gt;= 2 and validPath(path) and string.match(instance.ClassName, "^%w+$") then
+					table.insert(created, { path = path, className = instance.ClassName, nth = Index.nth(instance) })
+					live.created[#created] = instance
+				end
+			end
+		end
+	end
+	if #scripts == 0 and #created == 0 then return nil end
+	return { scripts = scripts, created = created }, live
+end
+
+-- Cuts at a UTF-8 character boundary so no chunk carries half a character.
+local function cut(text, first, size)
+	local last = math.min(#text, first + size - 1)
+	while last &lt; #text and last &gt; first do
+		local nextByte = string.byte(text, last + 1)
+		if nextByte &lt; 0x80 or nextByte &gt;= 0xC0 then break end
+		last -= 1
+	end
+	return string.sub(text, first, last), last + 1
+end
+
+-- Sends the record to the bridge, which keeps it with the answer. Returns { id, scripts, created }.
+function AnswerUndo.upload(app, record, chatId, runId, label)
+	local json = HttpService:JSONEncode(record)
+	local upload = string.gsub(HttpService:GenerateGUID(false), "-", "")
+	local index, position = 0, 1
+	repeat
+		local data
+		data, position = cut(json, position, CHUNK)
+		app:request("/ai/undo/chunk", { upload = upload, index = index, data = data })
+		index += 1
+	until position &gt; #json
+	return app:request("/ai/undo/commit", { upload = upload, total = index, chatId = chatId, runId = runId, label = label }).answer
+end
+
+function AnswerUndo.download(app, id)
+	local parts, offset = {}, 0
+	while offset do
+		local result = app:request("/ai/undo/get", { id = id, offset = offset })
+		table.insert(parts, result.data)
+		offset = result.next
+	end
+	return HttpService:JSONDecode(table.concat(parts))
+end
+
+function AnswerUndo.describe(record)
+	local changed, added, removed = 0, 0, 0
+	for _, item in ipairs(record.scripts or {}) do
+		if item.before == nil then added += 1 elseif item.after == nil then removed += 1 else changed += 1 end
+	end
+	local parts = {}
+	if changed &gt; 0 then table.insert(parts, string.format("%d script diubah", changed)) end
+	if removed &gt; 0 then table.insert(parts, string.format("%d script dihapus", removed)) end
+	local instances = #(record.created or {})
+	if instances &gt; 0 then table.insert(parts, string.format("%d instance baru", instances))
+	elseif added &gt; 0 then table.insert(parts, string.format("%d script baru", added)) end
+	return table.concat(parts, ", ")
+end
+
+local function liveOrResolve(liveInstance, item)
+	if liveInstance and inGame(liveInstance) then return liveInstance end
+	return Index.resolve(item.path, item.nth, item.className)
+end
+
+-- Works out what an undo would do. Anything edited after the answer is left alone and listed as a conflict.
+function AnswerUndo.plan(record, live)
+	live = live or { scripts = {}, created = {} }
+	local steps, conflicts, skipped = {}, {}, 0
+	local blocked = {} -- instances that must stay because something inside them was edited later
+	local removing = {}
+	-- Pass 1: new and changed scripts. Pass 2: removed scripts, so a script the answer replaced (removed, then made
+	-- again with the same name) comes back in place of the new one.
+	for pass = 1, 2 do
+	for index, item in ipairs(record.scripts or {}) do
+		local label = table.concat(item.path, " / ")
+		if (pass == 2) ~= (item.after == nil) then continue end
+		local instance = liveOrResolve(live.scripts[index], item)
+		if item.before == nil then
+			if not instance then skipped += 1
+			elseif Index.source(instance) ~= item.after then
+				table.insert(conflicts, label .. ": diedit setelah jawaban, dibiarkan"); blocked[instance] = true
+			else table.insert(steps, { kind = "remove", instance = instance, label = label }); removing[instance] = true end
+		elseif item.after == nil then
+			if instance and not removing[instance] then table.insert(conflicts, label .. ": sudah ada lagi script dengan nama ini, dibiarkan")
+			else table.insert(steps, { kind = "create", item = item, label = label }) end
+		else
+			if not instance then table.insert(conflicts, label .. ": script-nya sudah tidak ada")
+			else
+				local source = Index.source(instance)
+				if source == item.before then skipped += 1
+				elseif source ~= item.after then table.insert(conflicts, label .. ": diedit setelah jawaban, dibiarkan"); blocked[instance] = true
+				else table.insert(steps, { kind = "update", instance = instance, source = item.before, label = label }) end
+			end
+		end
+	end
+	end
+	for index, item in ipairs(record.created or {}) do
+		local instance = liveOrResolve(live.created[index], item)
+		if instance then
+			local keep = false
+			for edited in pairs(blocked) do if edited == instance or edited:IsDescendantOf(instance) then keep = true; break end end
+			if keep then table.insert(conflicts, table.concat(item.path, " / ") .. ": berisi script yang diedit setelah jawaban, dibiarkan")
+			else table.insert(steps, { kind = "removeInstance", instance = instance, label = table.concat(item.path, " / ") }) end
+		else
+			skipped += 1
+		end
+	end
+	return steps, conflicts, skipped
+end
+
+-- Applies the plan as one Studio Undo step (Ctrl+Z brings the answer's changes back).
+function AnswerUndo.apply(steps, label)
+	assert(not RunService:IsRunning(), "Hentikan playtest sebelum membatalkan")
+	local recording = ChangeHistoryService:TryBeginRecording("ProNesiaCLI undo answer", "ProNesiaCLI: batalkan " .. (label or "jawaban AI"))
+	assert(recording, "Studio sedang sibuk dengan edit lain. Coba lagi sebentar lagi.")
+	local counts = { update = 0, create = 0, remove = 0, removeInstance = 0 }
+	local ok, err = pcall(function()
+		-- Scripts first, then the new instances (a removed folder takes its new scripts with it).
+		for _, step in ipairs(steps) do
+			if step.kind == "update" then
+				ScriptEditorService:UpdateSourceAsync(step.instance, function() return step.source end)
+			elseif step.kind == "create" then
+				local item = step.item
+				local parent = game:GetService(item.path[1])
+				for index = 2, #item.path - 1 do
+					local child = parent:FindFirstChild(item.path[index])
+					if not child then child = Instance.new("Folder"); child.Name = item.path[index]; child.Parent = parent end
+					parent = child
+				end
+				local created = Instance.new(item.className)
+				created.Name = item.path[#item.path]
+				created.Source = item.before
+				created.Parent = parent
+			elseif step.kind == "remove" then
+				if inGame(step.instance) then step.instance.Parent = nil end
+			end
+			if step.kind ~= "removeInstance" then counts[step.kind] += 1 end
+		end
+		for _, step in ipairs(steps) do
+			if step.kind == "removeInstance" and inGame(step.instance) then
+				step.instance.Parent = nil
+				counts.removeInstance += 1
+			end
+		end
+	end)
+	ChangeHistoryService:FinishRecording(recording, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
+	if not ok then error(err, 0) end
+	return counts
+end
+
+return AnswerUndo
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="PNC2_Attach"><Properties><string name="Name">Attach</string><ProtectedString name="Source">-- Reference files for the AI: pick files with Studio's file dialog and upload them to the bridge in base64 chunks
 -- (Studio cannot hand the bridge a file path). Used by the AI tab (attachments) and the Terminal (file path for CLIs).
 local StudioService = game:GetService("StudioService")
@@ -1027,6 +1288,106 @@ function Extras.studio_info()
 	return { name = game.Name, placeId = game.PlaceId, running = RunService:IsRunning(), version = require(script.Parent.Version) }
 end
 
+-- Snapshot script dan "Batalkan jawaban ini": modul Snapshot dan AnswerUndo dari plugin v1, jadi catatannya sama
+-- persis dan bisa dipakai bergantian dengan v1. Dimuat saat pertama dipakai.
+local Snapshot, AnswerUndo = nil, nil
+local function modules()
+	Snapshot = Snapshot or require(script.Parent.Snapshot)
+	AnswerUndo = AnswerUndo or require(script.Parent.AnswerUndo)
+	return Snapshot, AnswerUndo
+end
+local trackers, trackerOrder = {}, {} -- run id -&gt; pelacak jawaban yang sedang berjalan
+local lives = {} -- id jawaban -&gt; instance hidup (supaya pembatalan di sesi ini tepat sasaran)
+local lastFingerprint = nil
+
+function Extras.snapshot_save(args, tools)
+	local Snap = modules()
+	local rows = Snap.collect()
+	assert(#rows &gt; 0, "Belum ada script di place ini")
+	local saved = Snap.save(tools.bridge, args.label, false, rows)
+	lastFingerprint = Snap.fingerprint(rows)
+	return { snapshot = saved }
+end
+
+-- Pulihkan snapshot sebagai satu langkah Undo Studio. Script yang dibuat sesudah snapshot dibiarkan.
+function Extras.snapshot_restore(args, tools)
+	local Snap = modules()
+	local saved = Snap.download(tools.bridge, args.id)
+	local changes, newer = Snap.plan(saved)
+	local update, create, names = 0, 0, {}
+	for _, change in ipairs(changes) do
+		if change.kind == "update" then update += 1 else create += 1 end
+		if #names &lt; 40 then table.insert(names, { kind = change.kind, path = table.concat(change.item.path, "/") }) end
+	end
+	local newerNames = {}
+	for index, instance in ipairs(newer) do
+		if index &gt; 20 then break end
+		table.insert(newerNames, instance:GetFullName())
+	end
+	local result = { update = update, create = create, items = names, newer = newerNames, newerCount = #newer, label = saved.label }
+	if args.preview or #changes == 0 then return result end
+	Snap.apply(changes, saved.label or "snapshot")
+	result.applied = true
+	return result
+end
+
+-- Sebelum agen bekerja: catat isi semua script dan pantau instance baru. Mode langsung juga menyimpan snapshot
+-- otomatis (dilewati kalau tidak ada yang berubah sejak snapshot terakhir).
+function Extras.answer_start(args, tools)
+	local Snap, Undo = modules()
+	local tracker = Undo.start()
+	local run = tostring(args.run)
+	if trackers[run] then trackers[run]:stop() end
+	trackers[run] = tracker
+	table.insert(trackerOrder, run)
+	while #trackerOrder &gt; 4 do
+		local old = table.remove(trackerOrder, 1)
+		if trackers[old] then trackers[old]:stop(); trackers[old] = nil end
+	end
+	local result = { tracking = true }
+	if args.autoSnapshot and #tracker.rows &gt; 0 then
+		local fingerprint = Snap.fingerprint(tracker.rows)
+		if fingerprint ~= lastFingerprint then
+			local ok, saved = pcall(Snap.save, tools.bridge, args.label, true, tracker.rows)
+			if ok then
+				lastFingerprint = fingerprint
+				result.snapshot = saved
+			else
+				result.snapshotError = tostring(saved)
+			end
+		end
+	end
+	return result
+end
+
+function Extras.answer_finish(args, tools)
+	local _, Undo = modules()
+	local run = tostring(args.run)
+	local tracker = trackers[run]
+	if not tracker then return { none = true } end
+	trackers[run] = nil
+	local index = table.find(trackerOrder, run)
+	if index then table.remove(trackerOrder, index) end
+	local record, live = tracker:finish()
+	if not record then return { none = true } end
+	local answer = Undo.upload(tools.bridge, record, args.chat, run, args.label)
+	lives[answer.id] = live
+	return { id = answer.id, summary = Undo.describe(record) }
+end
+
+function Extras.answer_undo(args, tools)
+	local _, Undo = modules()
+	local record = Undo.download(tools.bridge, args.id)
+	if record.undone then return { already = true } end
+	local steps, conflicts, skipped = Undo.plan(record, lives[args.id])
+	local result = { steps = #steps, conflicts = conflicts, skipped = skipped }
+	if args.preview or #steps == 0 then return result end
+	result.counts = Undo.apply(steps, record.label)
+	result.applied = true
+	lives[args.id] = nil
+	return result
+end
+
 return Extras
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="PNC2_LogForwarder"><Properties><string name="Name">LogForwarder</string><ProtectedString name="Source">-- Runs instead of the panel inside Play-mode DataModels (server and client). Studio starts a copy of every plugin
 -- there; opening a second panel would replace the real one, so this copy only forwards Output to the bridge,
@@ -1074,6 +1435,208 @@ function Forwarder.start(plugin)
 end
 
 return Forwarder
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="PNC2_ScriptIndex"><Properties><string name="Name">ScriptIndex</string><ProtectedString name="Source">-- Shared helpers for every script in the place: listing, paths, sources and which side (client/server) runs them.
+local ScriptEditorService = game:GetService("ScriptEditorService")
+
+local Index = {}
+Index.SERVICES = { "ServerScriptService", "StarterPlayer", "ReplicatedStorage", "ReplicatedFirst", "StarterGui", "StarterPack", "ServerStorage", "Workspace" }
+
+function Index.isScript(instance) return instance:IsA("LuaSourceContainer") end
+-- The plugin's own data folder (docs and flow kept in the map) is not part of the game's code.
+function Index.isPluginData(instance)
+	local cursor = instance.Parent
+	while cursor and cursor ~= game do
+		if (cursor.Name == "ProNesiaCLI" or cursor.Name == "ProNesiaProject") and cursor.Parent and (cursor.Parent.ClassName == "ReplicatedStorage" or cursor.Parent.ClassName == "ServerStorage") then return true end
+		cursor = cursor.Parent
+	end
+	return false
+end
+
+function Index.all()
+	local list = {}
+	for _, name in ipairs(Index.SERVICES) do
+		local ok, service = pcall(function() return game:GetService(name) end)
+		if ok and service then
+			for _, item in ipairs(service:GetDescendants()) do
+				if item:IsA("LuaSourceContainer") and not Index.isPluginData(item) then table.insert(list, item) end
+			end
+		end
+	end
+	return list
+end
+
+function Index.source(instance)
+	local ok, source = pcall(function() return ScriptEditorService:GetEditorSource(instance) end)
+	if ok and type(source) == "string" then return source end
+	return instance.Source or ""
+end
+
+-- { "ServerScriptService", "Systems", "Shop" } — the first entry is the service's class name.
+function Index.path(instance)
+	local parts = {}
+	local cursor = instance
+	while cursor and cursor ~= game do
+		table.insert(parts, 1, if cursor.Parent == game then cursor.ClassName else cursor.Name)
+		cursor = cursor.Parent
+	end
+	return parts
+end
+function Index.label(instance) return table.concat(Index.path(instance), " / ") end
+
+-- Position among siblings with the same name and class (1 = first), so duplicates can be told apart.
+function Index.nth(instance)
+	local count = 0
+	for _, sibling in ipairs(instance.Parent:GetChildren()) do
+		if sibling.Name == instance.Name and sibling.ClassName == instance.ClassName then
+			count += 1
+			if sibling == instance then return count end
+		end
+	end
+	return 1
+end
+
+-- Finds an instance from Index.path(); the last part may be narrowed by class and nth.
+function Index.resolve(parts, nth, className)
+	local ok, cursor = pcall(function() return game:GetService(parts[1]) end)
+	if not ok or not cursor then return nil end
+	for index = 2, #parts do
+		if index &lt; #parts or not className then
+			cursor = cursor:FindFirstChild(parts[index])
+		else
+			local count, found = 0, nil
+			for _, child in ipairs(cursor:GetChildren()) do
+				if child.Name == parts[index] and child.ClassName == className then
+					count += 1
+					if count == (nth or 1) then found = child; break end
+				end
+			end
+			cursor = found
+		end
+		if not cursor then return nil end
+	end
+	return cursor
+end
+
+-- "client", "server" or "shared" (ModuleScripts run wherever they are required).
+function Index.side(instance)
+	if instance:IsA("LocalScript") then return "client" end
+	if instance:IsA("ModuleScript") then return "shared" end
+	local ok, context = pcall(function() return instance.RunContext end)
+	if ok and context == Enum.RunContext.Client then return "client" end
+	return "server"
+end
+
+return Index
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="PNC2_Snapshot"><Properties><string name="Name">Snapshot</string><ProtectedString name="Source">-- Script snapshots: collect every script's source, upload it to the bridge in chunks, and restore it later.
+-- No AI is involved, so snapshots cost no tokens.
+local HttpService = game:GetService("HttpService")
+local ScriptEditorService = game:GetService("ScriptEditorService")
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+local RunService = game:GetService("RunService")
+local Index = require(script.Parent.ScriptIndex)
+
+local Snapshot = {}
+local CHUNK = 300000
+
+function Snapshot.collect()
+	local rows = {}
+	for _, item in ipairs(Index.all()) do
+		table.insert(rows, { path = Index.path(item), className = item.ClassName, nth = Index.nth(item), source = Index.source(item) })
+	end
+	return rows
+end
+
+-- Cheap "did anything change" check: paths and source lengths (no hashing of large text in Luau).
+function Snapshot.fingerprint(rows)
+	local parts = { tostring(#rows) }
+	for _, row in ipairs(rows) do table.insert(parts, table.concat(row.path, "/") .. "#" .. #row.source) end
+	return table.concat(parts, "|")
+end
+
+-- Cuts at a UTF-8 character boundary so no chunk carries half a character.
+local function cut(text, first, size)
+	local last = math.min(#text, first + size - 1)
+	while last &lt; #text and last &gt; first do
+		local nextByte = string.byte(text, last + 1)
+		if nextByte &lt; 0x80 or nextByte &gt;= 0xC0 then break end
+		last -= 1
+	end
+	return string.sub(text, first, last), last + 1
+end
+
+function Snapshot.save(app, label, auto, rows)
+	rows = rows or Snapshot.collect()
+	local json = HttpService:JSONEncode({ scripts = rows })
+	local upload = string.gsub(HttpService:GenerateGUID(false), "-", "")
+	local index, position = 0, 1
+	repeat
+		local data
+		data, position = cut(json, position, CHUNK)
+		app:request("/snapshots/chunk", { upload = upload, index = index, data = data })
+		index += 1
+	until position &gt; #json
+	return app:request("/snapshots/commit", { upload = upload, total = index, label = label, auto = auto == true }).snapshot
+end
+
+function Snapshot.download(app, id)
+	local parts, offset = {}, 0
+	while offset do
+		local result = app:request("/snapshots/get", { id = id, offset = offset })
+		table.insert(parts, result.data)
+		offset = result.next
+	end
+	return HttpService:JSONDecode(table.concat(parts))
+end
+
+-- What a restore would do: scripts to change back, scripts to recreate, and scripts made after the snapshot.
+function Snapshot.plan(saved)
+	local changes, kept = {}, {}
+	for _, item in ipairs(saved.scripts) do
+		local instance = Index.resolve(item.path, item.nth, item.className)
+		if instance then
+			kept[instance] = true
+			if Index.source(instance) ~= item.source then table.insert(changes, { kind = "update", item = item, instance = instance }) end
+		else
+			table.insert(changes, { kind = "create", item = item })
+		end
+	end
+	local newer = {}
+	for _, instance in ipairs(Index.all()) do if not kept[instance] then table.insert(newer, instance) end end
+	return changes, newer
+end
+
+-- Applies a plan as one Studio Undo step.
+function Snapshot.apply(changes, label)
+	assert(not RunService:IsRunning(), "Stop the playtest before restoring")
+	local recording = ChangeHistoryService:TryBeginRecording("ProNesiaCLI restore", "ProNesiaCLI: restore " .. label)
+	assert(recording, "Studio is busy with another edit. Try again in a moment.")
+	local ok, err = pcall(function()
+		for _, change in ipairs(changes) do
+			local item = change.item
+			if change.kind == "update" then
+				ScriptEditorService:UpdateSourceAsync(change.instance, function() return item.source end)
+			else
+				local service = game:GetService(item.path[1])
+				local parent = service
+				for index = 2, #item.path - 1 do
+					local child = parent:FindFirstChild(item.path[index])
+					if not child then
+						child = Instance.new("Folder"); child.Name = item.path[index]; child.Parent = parent
+					end
+					parent = child
+				end
+				local created = Instance.new(item.className)
+				created.Name = item.path[#item.path]
+				created.Source = item.source
+				created.Parent = parent
+			end
+		end
+	end)
+	ChangeHistoryService:FinishRecording(recording, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
+	if not ok then error(err, 0) end
+end
+
+return Snapshot
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="PNC2_StudioTools"><Properties><string name="Name">StudioTools</string><ProtectedString name="Source">-- Dispatcher tool Studio untuk baca/edit script, Luau, gambar, dan animasi.
 -- Validasi argumen serta pencatatan Undo wajib dipertahankan untuk operasi mutasi.
 

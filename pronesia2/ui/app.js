@@ -112,7 +112,7 @@ async function refreshTab() {
     case "flow": return loadFlow();
     case "explorer": return S.exLoaded ? null : loadExplorer();
     case "logs": return loadLogs();
-    case "skills": return loadSkills();
+    case "skills": return Promise.all([loadSkills(), loadAgents()]);
     case "settings": return Promise.all([loadSettings(), loadTelegram()]);
   }
 }
@@ -312,7 +312,7 @@ $("chat-new").addEventListener("click", guard(async () => { const c = await api(
 const TOOL_NAMES = { get_context: "Baca konteks", project_tree: "Lihat struktur", search_scripts: "Cari script", read_script: "Baca script", get_selection: "Lihat seleksi",
   list_docs: "Daftar dokumen", read_doc: "Baca dokumen", read_skill: "Baca skill", read_skill_file: "Baca berkas skill", save_skill: "Simpan skill", propose_change: "Usulkan perubahan",
   change_status: "Cek status perubahan", update_tasks: "Perbarui tugas", run_luau: "Jalankan Luau", anim_rig: "Baca rig", anim_build: "Bangun animasi", studio_output: "Baca Output",
-  save_checkpoint: "Simpan checkpoint", remember_work: "Catat pekerjaan", playtest: "Playtest", studio_screenshot: "Screenshot Studio" };
+  save_checkpoint: "Simpan checkpoint", remember_work: "Catat pekerjaan", playtest: "Playtest", studio_screenshot: "Screenshot Studio", delegate: "Sub-agen" };
 
 async function loadChat() {
   const log = $("ai-log"); log.textContent = ""; $("ai-tasks").classList.add("hidden");
@@ -328,15 +328,21 @@ async function loadChat() {
     if (m.role === "user") log.append(el("div", { class: "msg user" }, m.content));
     if (m.role === "assistant") {
       if (m.content) log.append(el("div", { class: "msg assistant" }, m.content));
-      for (const call of m.toolCalls || []) { const r = results[call.id]; log.append(toolLine(call.name, r ? r.summary : "", r ? !String(r.content).startsWith("Error:") : null, r ? r.content : "", r ? r.images : null)); }
+      for (const call of m.toolCalls || []) {
+        const r = results[call.id];
+        // Langkah sub-agen tersimpan di pesan delegate; tampil sebelum laporannya.
+        for (const st of (r && r.steps) || []) log.append(toolLine(st.name, st.summary, st.ok, "", st.images, st.agent));
+        log.append(toolLine(call.name, r ? r.summary : "", r ? !String(r.content).startsWith("Error:") : null, r ? r.content : "", r ? r.images : null));
+      }
+      if (m.undo) log.append(undoRow(m.undo, m.undoSummary, m.undone === true));
     }
   }
   if (chat.run && chat.run.status === "running") { S.run = chat.run.id; S.runAfter = 0; liveText = null; renderEvents(chat.run.events.filter((e) => !["text"].includes(e.kind) || true), true); setRunning(true); }
   log.scrollTop = log.scrollHeight;
 }
 
-function toolLine(name, summary, ok, result, images) {
-  const label = (TOOL_NAMES[name] || (name.startsWith("roblox_") ? "Studio: " + name.slice(7) : name)) + (summary ? ": " + summary : "");
+function toolLine(name, summary, ok, result, images, agent) {
+  const label = (agent ? "[" + agent + "] " : "") + (TOOL_NAMES[name] || (name.startsWith("roblox_") ? "Studio: " + name.slice(7) : name)) + (summary ? ": " + summary : "");
   const line = el("div", { class: "tool" + (ok === true ? " ok" : ok === false ? " fail" : "") });
   if (result) line.append(el("details", {}, el("summary", {}, label), el("div", {}, String(result).slice(0, 1500))));
   else line.append(label + (ok === null ? " …" : ""));
@@ -352,7 +358,8 @@ function renderEvents(events, replay) {
   const log = $("ai-log"); const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   for (const ev of events) {
     S.runAfter = Math.max(S.runAfter, ev.seq || 0);
-    if (replay && ["text", "tool"].includes(ev.kind)) continue; // sudah tampil dari pesan tersimpan
+    // Sudah tampil dari pesan tersimpan; langkah sub-agen yang masih berjalan belum tersimpan, jadi tetap ditampilkan.
+    if (replay && (ev.kind === "text" || (ev.kind === "tool" && !ev.agent))) continue;
     switch (ev.kind) {
       case "status": break;
       case "text":
@@ -360,22 +367,48 @@ function renderEvents(events, replay) {
         liveText.textContent += ev.text; break;
       case "tool":
         liveText = null;
-        if (ev.phase === "start") log.append(Object.assign(toolLine(ev.name, ev.summary, null, ""), { id: "tool-" + ev.id }));
-        else { const old = document.getElementById("tool-" + ev.id); const n = toolLine(ev.name, ev.summary, ev.ok, ev.result, ev.images); if (old) old.replaceWith(n); else log.append(n); }
+        if (ev.phase === "start") log.append(Object.assign(toolLine(ev.name, ev.summary, null, "", null, ev.agent), { id: "tool-" + ev.id }));
+        else { const old = document.getElementById("tool-" + ev.id); const n = Object.assign(toolLine(ev.name, ev.summary, ev.ok, ev.result, ev.images, ev.agent), { id: "tool-" + ev.id }); if (old) old.replaceWith(n); else log.append(n); }
         break;
       case "approval": liveText = null; log.append(approvalCard(ev)); break;
       case "approval_done": { const c = document.getElementById("ap-" + ev.id); if (c) { c.querySelectorAll("button").forEach((b) => b.remove()); c.append(el("div", { class: "muted" }, ev.decision === "deny" ? "Ditolak." : "Disetujui.")); } break; }
       case "tasks": showTasks(ev.tasks); break;
       case "notice": liveText = null; log.append(el("div", { class: "msg notice" }, ev.text)); break;
       case "error": liveText = null; log.append(el("div", { class: "msg error" }, ev.text)); break;
+      case "undo": liveText = null; log.append(undoRow(ev.id, ev.summary, false)); break;
       case "done": liveText = null; setRunning(false); S.run = null; break;
     }
   }
   if (atBottom || !replay) log.scrollTop = log.scrollHeight;
 }
 
+// "Batalkan jawaban ini": kembalikan hanya yang diubah jawaban itu (script dan instance baru), seperti v1.
+function undoRow(id, summary, undone) {
+  const row = el("div", { class: "undo-row" });
+  if (undone) { row.append(el("span", { class: "muted small" }, "Jawaban ini sudah dibatalkan")); return row; }
+  row.append(el("button", { class: "small", onclick: guard(async () => {
+    const plan = await api("/api/ai/undo", { project: S.project, chat: S.chat, id, preview: true });
+    if (plan.already) { row.textContent = ""; row.append(el("span", { class: "muted small" }, "Jawaban ini sudah dibatalkan")); return; }
+    const kept = (plan.conflicts || []).length;
+    if (!plan.steps) { toast(kept ? "Tidak ada yang dibatalkan: semua yang diubahnya sudah diedit lagi sesudahnya." : "Tidak ada yang perlu dibatalkan: perubahan itu sudah tidak ada.", true); return; }
+    const note = kept ? "\n\nDibiarkan karena diedit lagi sesudahnya:\n" + plan.conflicts.slice(0, 8).join("\n") + (kept > 8 ? "\n…dan " + (kept - 8) + " lainnya" : "") : "";
+    if (!confirm("Batalkan jawaban ini di Studio (" + (summary || plan.steps + " langkah") + ")? Ctrl+Z di Studio mengembalikannya." + note)) return;
+    const r = await api("/api/ai/undo", { project: S.project, chat: S.chat, id });
+    const c = r.counts || {}; const parts = [];
+    if (c.update) parts.push(c.update + " script dipulihkan");
+    if (c.create) parts.push(c.create + " script yang dihapus dikembalikan");
+    if ((c.remove || 0) + (c.removeInstance || 0)) parts.push(((c.remove || 0) + (c.removeInstance || 0)) + " item baru dihapus");
+    row.textContent = "";
+    row.append(el("span", { class: "small" }, "Dibatalkan: " + (parts.join(", ") || "selesai") + ". Ctrl+Z di Studio mengembalikannya."));
+    if ((r.conflicts || []).length) row.append(el("div", { class: "muted small" }, "Dibiarkan: " + r.conflicts.slice(0, 8).join("; ")));
+  }) }, "Batalkan jawaban ini"));
+  if (summary) row.append(el("span", { class: "muted small" }, summary));
+  return row;
+}
+
 function approvalCard(ev) {
-  const what = ev.tool === "run_luau" ? "AI ingin menjalankan kode Luau di Studio:" : "AI ingin menjalankan " + (TOOL_NAMES[ev.tool] || ev.tool) + ":";
+  const who = ev.agent ? "Sub-agen " + ev.agent : "AI";
+  const what = ev.tool === "run_luau" ? who + " ingin menjalankan kode Luau di Studio:" : who + " ingin menjalankan " + (TOOL_NAMES[ev.tool] || ev.tool) + ":";
   const answer = (decision) => guard(async () => { await api("/api/ai/approve", { id: ev.id, decision }); });
   return el("div", { class: "approval", id: "ap-" + ev.id }, el("b", {}, what), el("pre", {}, ev.preview),
     el("div", { class: "row" }, el("button", { class: "primary", onclick: answer("once") }, "Izinkan sekali"),
@@ -458,8 +491,43 @@ async function loadChanges() {
   const { history } = await api("/api/history?" + P());
   const h = $("history"); h.textContent = "";
   for (const e of history.slice(0, 80)) h.append(el("div", { class: "muted" }, fmtTime(e.at) + " · " + (e.kind || "") + (e.status ? " (" + (STATUS[e.status] || e.status) + ")" : "") + " · " + (e.summary || "")));
+  await loadSnapshots();
 }
 $("changes-all").addEventListener("change", guard(loadChanges));
+
+// ---------- Snapshot (format sama dengan v1, jadi snapshot dari v1 juga tampil di sini) ----------
+async function loadSnapshots() {
+  const { snapshots } = await api("/api/snapshots?" + P());
+  const box = $("snapshots"); box.textContent = "";
+  if (!snapshots.length) box.append(el("div", { class: "empty" }, "Belum ada snapshot."));
+  for (const snap of snapshots.slice(0, S.snapAll ? 70 : 6)) {
+    box.append(el("div", { class: "card" },
+      el("div", { class: "row" }, el("b", {}, snap.label), el("span", { class: "spacer" }),
+        el("button", { class: "small", onclick: guard(() => restoreSnapshot(snap)) }, "Pulihkan"),
+        el("button", { class: "small", onclick: guard(async () => { const t = prompt("Nama snapshot", snap.label); if (t) { await api("/api/snapshot/rename", { project: S.project, id: snap.id, label: t }); loadSnapshots(); } }) }, "Ganti nama"),
+        el("button", { class: "small danger", onclick: guard(async () => { if (!confirm("Hapus snapshot " + snap.label + "?")) return; await api("/api/snapshot/delete", { project: S.project, id: snap.id }); loadSnapshots(); }) }, "Hapus")),
+      el("div", { class: "muted small" }, fmtTime(snap.at) + " · " + snap.count + " script" + (snap.auto ? " · otomatis" : ""))));
+  }
+  if (snapshots.length > 6 && !S.snapAll) box.append(el("button", { class: "small", onclick: () => { S.snapAll = true; loadSnapshots(); } }, "Tampilkan semua " + snapshots.length));
+}
+async function restoreSnapshot(snap) {
+  toast("Membandingkan dengan Studio…");
+  const plan = await api("/api/snapshot/restore", { project: S.project, id: snap.id, preview: true });
+  if (!plan.update && !plan.create) { toast("Semua script sudah sama dengan snapshot ini."); return; }
+  const names = (plan.items || []).slice(0, 12).map((i) => (i.kind === "update" ? "↺ " : "+ ") + i.path).join("\n");
+  const newer = plan.newerCount ? "\n\n" + plan.newerCount + " script yang dibuat sesudah snapshot ini dibiarkan." : "";
+  if (!confirm("Pulihkan " + snap.label + "?\n\n" + plan.update + " script dikembalikan, " + plan.create + " script dibuat lagi:\n" + names + newer + "\n\nCtrl+Z di Studio mengembalikannya.")) return;
+  const r = await api("/api/snapshot/restore", { project: S.project, id: snap.id });
+  toast("Dipulihkan: " + r.update + " script dikembalikan, " + r.create + " dibuat lagi. Ctrl+Z di Studio mengembalikannya.");
+  loadChanges();
+}
+$("snap-save").addEventListener("click", guard(async () => {
+  toast("Menyimpan semua script dari Studio…");
+  const r = await api("/api/snapshot/save", { project: S.project, label: $("snap-label").value.trim() });
+  $("snap-label").value = "";
+  toast("Snapshot disimpan: " + r.snapshot.count + " script.");
+  loadSnapshots();
+}));
 
 // ---------- Dokumen ----------
 async function loadDocs() {
@@ -557,6 +625,39 @@ $("sk-save").addEventListener("click", guard(async () => {
 }));
 $("skill-all-on").addEventListener("click", guard(async () => { await api("/api/skill/toggle", { project: S.project, all: true, enabled: true }); loadSkills(); }));
 $("skill-all-off").addEventListener("click", guard(async () => { await api("/api/skill/toggle", { project: S.project, all: true, enabled: false }); loadSkills(); }));
+
+// ---------- Sub-agen (berlaku untuk semua place, sama dengan v1) ----------
+let agentTemplate = "";
+async function loadAgents() {
+  const { agents, template } = await api("/api/agents");
+  agentTemplate = template;
+  const list = $("agent-list"); list.textContent = "";
+  for (const a of agents) {
+    const toggle = el("input", { type: "checkbox" }); toggle.checked = !!a.enabled; toggle.disabled = !!a.broken;
+    toggle.addEventListener("click", (e) => e.stopPropagation());
+    toggle.addEventListener("change", guard(async () => { await api("/api/agent/toggle", { id: a.id, enabled: toggle.checked }); }));
+    const access = a.access === "write" ? "boleh mengubah place" : "hanya membaca";
+    const item = el("div", { class: "item", onclick: guard(async () => { const r = await api("/api/agent?" + qs({ id: a.id })); openAgent(r.editable ? a.id : null, r.content, !r.editable); }) },
+      el("div", { class: "row" }, toggle, el("b", {}, a.name), el("span", { class: "spacer" }), el("span", { class: "meta" }, (a.source === "built-in" ? "bawaan" : "buatan sendiri") + " · " + access)),
+      el("div", { class: "meta" }, a.description));
+    if (a.source !== "built-in") item.append(el("div", { class: "row" },
+      el("button", { class: "small danger", onclick: guard(async (e) => { e.stopPropagation(); if (!confirm("Hapus sub-agen " + a.name + "?")) return; await api("/api/agent/remove", { id: a.id }); $("agent-form").classList.add("hidden"); loadAgents(); }) }, "Hapus")));
+    list.append(item);
+  }
+}
+// Sub-agen bawaan tidak bisa diubah: teksnya dibuka sebagai bahan sub-agen baru.
+function openAgent(id, content, builtIn) {
+  S.agentEditing = builtIn ? null : id; $("agent-body").value = content;
+  $("agent-save").textContent = S.agentEditing ? "Simpan" : "Buat sub-agen";
+  $("agent-note").textContent = builtIn ? "Sub-agen bawaan tidak bisa diubah. Ubah teksnya (terutama name:) lalu simpan untuk membuat sub-agen baru." : "";
+  $("agent-form").classList.remove("hidden");
+}
+$("agent-new").addEventListener("click", () => openAgent(null, agentTemplate, false));
+$("agent-cancel").addEventListener("click", () => $("agent-form").classList.add("hidden"));
+$("agent-save").addEventListener("click", guard(async () => {
+  const body = { content: $("agent-body").value }; if (S.agentEditing) body.id = S.agentEditing;
+  const saved = await api("/api/agent/save", body); S.agentEditing = saved.id; $("agent-form").classList.add("hidden"); toast("Sub-agen " + saved.name + " disimpan."); loadAgents();
+}));
 
 // ---------- Pengaturan ----------
 async function loadSettings() {
