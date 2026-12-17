@@ -366,6 +366,9 @@ impl ToolCtx {
         let mut out = json!({ "project": self.project, "studioConnected": self.app.hub.is_connected(&self.project), "mode": self.mode });
         if section.is_empty() || section == "work" || section == "docs" {
             out["globalRules"] = json!(store.global_rules());
+            if let Some(repo) = crate::memory::repo_rules(store, &self.project)?.filter(|r| r["content"] != "") {
+                out["rojoProject"] = json!({ "folder": repo["folder"], "file": repo["file"], "content": repo["content"] });
+            }
             out["document"] = json!(clip(&store.document(&self.project)?, 30_000));
             let mut pinned = serde_json::Map::new();
             for name in store.pinned_docs(&self.project)? {

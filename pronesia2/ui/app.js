@@ -114,7 +114,7 @@ async function refreshTab() {
     case "logs": return loadLogs();
     case "skills": return Promise.all([loadSkills(), loadAgents(), loadHooks()]);
     case "plugins": return Promise.all([loadHosted(), loadCustom()]);
-    case "settings": return Promise.all([loadSettings(), loadTelegram()]);
+    case "settings": return Promise.all([loadSettings(), loadTelegram(), loadRules()]);
   }
 }
 
@@ -1012,6 +1012,27 @@ async function loadSettings() {
   $("anim-remove").disabled = !s.animatorInstalled;
   $("set-about").textContent = `Versi: ${s.version}\nPort: ${s.port}\nFolder data: ${s.dataRoot}\nAplikasi: ${s.exe}`;
 }
+// ---------- Aturan AI: aturan global (semua place) dan folder Rojo place ini (sama dengan v1) ----------
+function renderRules(r) {
+  $("rules-global").value = r.global || "";
+  $("rules-rojo").value = r.rojoFolder || "";
+  const lines = [`Aturan global: ${(r.global || "").length} dari ${r.limit || 20000} karakter, disimpan di ${r.file || "global-rules.md"}`];
+  if (!r.agents) lines.push("Belum ada folder Rojo: isi kalau place ini dibangun dari proyek Rojo, supaya AGENTS.md-nya ikut dibaca.");
+  else if (r.agents.found) lines.push(`${r.agents.file} ditemukan di folder Rojo (${r.agents.size} karakter): diberikan ke AI bersama aturan.`);
+  else lines.push("Belum ada AGENTS.md (atau CLAUDE.md) di folder Rojo.");
+  $("rules-status").textContent = lines.join("\n");
+}
+async function loadRules() {
+  const ready = !!S.project;
+  for (const id of ["rules-global", "rules-rojo", "rules-save", "rules-reload"]) $(id).disabled = !ready;
+  if (!ready) { $("rules-status").textContent = "Pilih place dulu."; return; }
+  renderRules(await api("/api/rules?" + P()));
+}
+$("rules-save").addEventListener("click", guard(async () => {
+  renderRules(await api("/api/rules", { project: S.project, global: $("rules-global").value, rojoFolder: $("rules-rojo").value }));
+  toast("Aturan disimpan. AI memakainya mulai pesan berikutnya; terminal yang terbuka mendapatkannya di berkas konteksnya.");
+}));
+$("rules-reload").addEventListener("click", guard(loadRules));
 function animatorSay(text) { const out = $("anim-result"); out.classList.remove("hidden"); out.textContent = text; }
 $("anim-install").addEventListener("click", guard(async () => { animatorSay("Memasang…"); const r = await api("/api/plugin/animator", {}); animatorSay(r.message); loadSettings(); }));
 $("anim-remove").addEventListener("click", guard(async () => {

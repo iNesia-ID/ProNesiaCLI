@@ -278,6 +278,16 @@
       <pre id="anim-result" class="code small hidden"></pre>
     </div>
     <div class="card">
+      <h3>Aturan AI</h3>
+      <p class="muted">Aturan global berlaku untuk tab AI, sub-agen, pronesia2 ask dan CLI di terminal, di semua place pada PC ini (berkas yang sama dengan ProNesiaCLI v1). Dokumen yang disematkan di place ini (tab Docs, document.md) dibaca sesudahnya dan menang kalau bertentangan.</p>
+      <label class="muted">Aturan global (semua place)</label>
+      <textarea id="rules-global" class="editor" style="min-height:140px;width:100%;resize:vertical;white-space:pre-wrap" placeholder="Contoh:&#10;- Jawab dalam bahasa Indonesia.&#10;- Pakai --!strict, task.wait dan task.spawn; jangan pernah wait() atau spawn().&#10;- Simpan RemoteEvent di ReplicatedStorage.Remotes."></textarea>
+      <label class="muted">Folder proyek Rojo (place ini, hanya di PC ini). AGENTS.md atau CLAUDE.md di dalamnya ikut dibaca AI, dan hook Perintah PC berjalan di sana.</label>
+      <input id="rules-rojo" placeholder="C:\Users\kamu\Documents\game-saya (kosong = tidak ada)" style="width:100%">
+      <pre id="rules-status" class="code small"></pre>
+      <div class="row"><button id="rules-save" class="primary">Simpan aturan</button><button id="rules-reload">Muat ulang</button></div>
+    </div>
+    <div class="card">
       <h3>Telegram</h3>
       <p class="muted">Perintah ProNesia CLI 2 dari HP: agen AI, terminal, perubahan, gambar dan Output Studio. Buat bot di @BotFather, tempel tokennya di sini, nyalakan, lalu pasangkan HP. Token dan HP yang dipasangkan di ProNesiaCLI v1 ikut terpakai.</p>
       <pre id="tg-status" class="code small"></pre>

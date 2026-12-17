@@ -151,6 +151,10 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   `list_hosted_plugins`, `read_hosted_plugin`, `hosted_plugin_example`, `custom_plugin_reference`, `save_custom_plugin`,
   `check_custom_plugin`, `list_custom_plugins`, `run_custom_plugin`); `manage_hosted_plugin` dan `run_custom_plugin` perlu
   persetujuan.
+- **Aturan AI** (Pengaturan > Aturan AI, sama dengan v1): aturan global untuk semua place dan folder Rojo per place.
+  AI membaca aturan global, AGENTS.md atau CLAUDE.md di folder Rojo, lalu dokumen yang disematkan, dengan batas ukuran
+  yang sama seperti v1. Terminal menulis AGENTS.md, CLAUDE.md dan GEMINI.md berisi aturan dan daftar skill, dan berkas
+  itu diperbarui saat aturan, skill atau dokumen sematan berubah.
 - **Bot Telegram** (Pengaturan > Telegram): perintah dari HP lewat bot sendiri (buat di @BotFather). Tidak membuka
   port; aplikasi yang menghubungi Telegram. Hanya satu chat pribadi yang dipasangkan dengan kode 6 angka dari PC
   (berlaku 10 menit, 5 kali salah) yang bisa memberi perintah. Token dan HP yang sudah dipasangkan di v1 ikut terpakai
@@ -163,8 +167,7 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 
 ## Belum ada di versi ini
 
-Hub MCP dan konektor (Figma dll.),
-pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.
+Hub MCP dan konektor (Figma dll.) tetap ada di ProNesiaCLI v1.
 
 ## Keamanan
 

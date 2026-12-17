@@ -150,12 +150,8 @@ fn system_prompt(ctx: &ToolCtx) -> String {
         "Roblox Studio is NOT connected right now: Studio tools will fail until the user opens the place with the ProNesia Connector plugin. Docs, skills and memory still work."
     };
     let skills = crate::skills::index(&ctx.app.store, &ctx.project).unwrap_or_default();
-    let rules = ctx.app.store.global_rules();
-    let rules = if rules.is_empty() {
-        String::new()
-    } else {
-        format!("\n\nThe user's global rules (every place on this PC; the place's own document.md wins on conflict):\n{rules}")
-    };
+    // Aturan global, AGENTS.md dari folder Rojo dan dokumen yang disematkan, sama dengan memoryRules v1.
+    let rules: String = crate::memory::rules(&ctx.app.store, &ctx.project).iter().map(|r| format!("\n\n{r}")).collect();
     let has_agents = agents::enabled(&ctx.app.store).iter().any(|a| ctx.mode != "plan" || !a.writes());
     let agents_rule = if has_agents {
         "\n- Sub-agents: for broad reading of a large place, a review, or a long self-contained build, call delegate(agent, task) instead of doing it all here; the sub-agent returns a short report. Give it the full task, since it cannot see this chat, and check its report before you tell the user something is done. The built-in sub-agents are shown to the user as Penjelajah, Peninjau and Pembangun."
@@ -886,6 +882,7 @@ async fn run_subagent(app: &Arc<App>, run: &Arc<Run>, ctx: &ToolCtx, options: &S
     if !docs.is_empty() {
         parts.push(format!("Project documents: {} (read with read_doc when the task touches their topic).", docs.join(", ")));
     }
+    parts.extend(crate::memory::rules(&app.store, &run.project));
     if tools.iter().any(|t| t["name"] == "read_roblox_doc" || t["name"] == "search_roblox_docs") {
         parts.push(crate::robloxdocs::DOCS_RULE.to_string());
     }
