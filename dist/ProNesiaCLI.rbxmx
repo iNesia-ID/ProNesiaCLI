@@ -1417,7 +1417,9 @@ function Attach.upload(app, file, onProgress)
 end
 
 return Attach
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="ProNesiaSource_Bridge"><Properties><string name="Name">Bridge</string><ProtectedString name="Source">-- HTTP client for the local Windows bridge (127.0.0.1:38471).
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="ProNesiaSource_Bridge"><Properties><string name="Name">Bridge</string><ProtectedString name="Source">-- HTTP client for the local Windows bridge (localhost:38471).
+-- Studio refuses HttpService requests to private IP addresses such as 127.0.0.1 ("Request to private/reserved IP
+-- addresses is not allowed"), so the plugin uses the hostname localhost, like Rojo does.
 -- Roblox allows a plugin about 500 HTTP requests per minute; going over it fails every request with
 -- "Number of requests exceeded limit". All requests pass through a token bucket that stays below that.
 local HttpService = game:GetService("HttpService")
@@ -1429,10 +1431,16 @@ local BUCKET_SIZE = 30
 local REFILL_PER_SECOND = 6.5 -- ~390 per minute, leaves headroom for other plugins' requests
 local SESSION_ERRORS = { "Connect this Studio session first", "Studio session disconnected" }
 
+-- Studio's refusals of the address itself, as opposed to a bridge that does not answer.
+function Bridge.isBlockedAddress(message)
+	local lowered = string.lower(tostring(message))
+	return string.find(lowered, "private/reserved", 1, true) ~= nil or string.find(lowered, "trust check failed", 1, true) ~= nil
+end
+
 function Bridge.new(owner)
 	local self = setmetatable({}, Bridge)
 	self.owner = owner
-	self.url = "http://127.0.0.1:38471"
+	self.url = "http://localhost:38471"
 	-- The one-click installer builds this PC's token into the plugin (Config module), so no copy/paste is needed.
 	local config = script.Parent:FindFirstChild("Config")
 	local ok, embedded = pcall(function() return if config then require(config) else nil end)
@@ -1510,6 +1518,10 @@ function Bridge:request(endpoint, body)
 		end
 		-- Keep Studio's own reason: "bridge is not running" alone hid why the request failed while the bridge was running.
 		local reason = string.sub(string.gsub(message, "^[%w_%.%-]+:%d+: ", ""), 1, 160)
+		if Bridge.isBlockedAddress(message) then
+			-- Studio refused the address itself and sent nothing, so the bridge may well be running: don't say it isn't.
+			error("Studio blocked the connection to the local bridge (" .. self.url .. "), so the bridge itself may be running fine. Update ProNesiaCLI with \"pronesia install\". (Studio: " .. reason .. ")", 0)
+		end
 		error("Bridge is not running. No reinstall needed: run \"pronesia start\" in a terminal, or open Start menu &gt; ProNesiaCLI &gt; Start ProNesiaCLI. (Studio: " .. reason .. ")", 0)
 	end
 	local parsed, decoded = pcall(HttpService.JSONDecode, HttpService, response.Body)
@@ -7021,7 +7033,7 @@ end
 function Settings:build()
 	local page = self.frame
 	local bridge = self.app.bridge
-	W.heading(page, "Settings", "ProNesiaCLI " .. require(script.Parent.Version) .. ". The bridge runs on this PC and only listens on 127.0.0.1:38471.")
+	W.heading(page, "Settings", "ProNesiaCLI " .. require(script.Parent.Version) .. ". The bridge runs on this PC and only listens on localhost:38471.")
 
 	local connection = W.card(page, { order = 1, gap = 10 })
 	W.text(connection, "Connection", { font = Theme.font.semibold })

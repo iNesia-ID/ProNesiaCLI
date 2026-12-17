@@ -705,12 +705,13 @@ export class App {
     throw new Error('Unknown endpoint');
   }
   async listen(port = 38471) {
-    this.server = http.createServer(async (req, res) => {
+    const handle = async (req, res) => {
       const reply = (code, value) => { if (res.destroyed) return; res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(JSON.stringify(value)); };
       try {
         // No browser origins or wildcard hostnames; Studio and stdio clients send no Origin.
         check(!req.headers.origin, 'Browser requests are not accepted');
-        check(/^127\.0\.0\.1:\d+$/.test(req.headers.host || ''), 'Invalid host');
+        // Studio's plugin uses localhost (Studio refuses private IPs like 127.0.0.1); scripts and the CLI use 127.0.0.1.
+        check(/^(127\.0\.0\.1|localhost|\[::1\]):\d+$/i.test(req.headers.host || ''), 'Invalid host');
         const url = new URL(req.url, 'http://127.0.0.1');
         if (req.method === 'GET' && url.pathname === '/health') { reply(200, { name: 'ProNesiaCLI', version: VERSION, build: BUILD, data: this.store.root }); return; }
         // OAuth redirect from the browser after signing in to a remote MCP server (state-checked, one use).
@@ -730,10 +731,19 @@ export class App {
         check(body && !Array.isArray(body) && typeof body === 'object', 'Expected JSON object');
         reply(200, await this.route(req, body, url));
       } catch (error) { reply(error.status || 400, { error: error.message }); }
-    });
+    };
+    this.server = http.createServer(handle);
     this.server.requestTimeout = 200000;
     await new Promise((resolve, reject) => { this.server.once('error', reject); this.server.listen(port, '127.0.0.1', resolve); });
     this.url = `http://127.0.0.1:${this.server.address().port}`;
+    // "localhost" may resolve to the IPv6 loopback first on Windows; also listening there saves the fallback.
+    // Best effort: a PC without IPv6, or ::1 port taken, keeps working over 127.0.0.1.
+    this.server6 = http.createServer(handle);
+    this.server6.requestTimeout = 200000;
+    await new Promise(resolve => {
+      this.server6.once('error', () => { this.server6 = null; resolve(); });
+      this.server6.listen(this.server.address().port, '::1', resolve);
+    });
     this.telegram.start();
     return this.url;
   }
@@ -746,6 +756,7 @@ export class App {
     this.mcp.stopAll();
     for (const c of this.commands.values()) { clearTimeout(c.timer); c.reject(new Error('Bridge stopped')); }
     this.commands.clear();
+    if (this.server6) { this.server6.closeAllConnections(); await new Promise(resolve => this.server6.close(resolve)); this.server6 = null; }
     if (this.server) { this.server.closeAllConnections(); await new Promise(resolve => this.server.close(resolve)); }
   }
 }
