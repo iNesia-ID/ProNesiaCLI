@@ -54,7 +54,7 @@ export async function connectionToken(url, env = process.env, fetchImpl = fetch)
   }
   throw new Error('Could not read the connection token. Set PRONESIA_TOKEN to the token from connection-token.txt.');
 }
-async function post(url, token, route, body, fetchImpl) {
+export async function post(url, token, route, body, fetchImpl) {
   let response;
   try {
     response = await fetchImpl(`${url}${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });

@@ -108,6 +108,17 @@ Plugin di Studio bicara ke bridge yang jalan di komputer kamu sendiri. Bridge ha
 
 **`pronesia ask` (tanpa panel):** Jalankan tugas AI dari terminal Windows biasa ke place yang sedang terbuka di Studio, misalnya `pronesia ask "cari script yang masih memakai wait()"`. Bridge dan plugin harus sedang tersambung; provider, model, dan mode mengikuti pilihan terakhir di tab AI kecuali diatur lewat `--provider`, `--model`, atau `--mode`. Tanpa izin tambahan, tool yang mengubah place ditolak. Izinkan per tool dengan `--allow run_luau,propose_change` atau semuanya dengan `--allow-writes`; aturan Deny di Settings tetap menang. `--json` mencetak hasil sebagai JSON (cocok untuk skrip), `--place <nama>` memilih place jika lebih dari satu tersambung, dan `pronesia places` menampilkan place yang tersambung. Chat-nya tersimpan di tab AI dengan judul berawalan `[ask]`.
 
+**Kendalikan dari HP lewat Telegram:** Setiap pengguna memakai bot Telegram miliknya sendiri. Tidak ada bot atau token bersama di plugin maupun di paket, dan fitur ini mati sampai kamu nyalakan. Bridge yang menghubungi Telegram, jadi tidak ada port yang dibuka di PC.
+
+1. Di Telegram, buka **@BotFather**, kirim `/newbot`, beri nama, lalu salin token yang diberikan. Token itu rahasia: siapa pun yang memegangnya bisa memakai bot-mu.
+2. Di PC, jalankan `pronesia telegram token` dan tempel tokennya. Token disimpan hanya di `.pronesia\telegram.json` di PC ini, tidak di folder map.
+3. Jalankan `pronesia telegram on`, lalu `pronesia telegram pair`. Perintah ini menampilkan kode 6 angka yang berlaku 10 menit dan sekali pakai.
+4. Buka chat dengan bot-mu di HP dan kirim `/pair <kode>`. Setelah itu bot hanya menerima perintah dari chat pribadimu itu; chat lain tidak dijawab sama sekali.
+
+Dari HP tersedia fitur yang sama dengan panel: pesan biasa ke agen AI (dengan mode dan izin tool yang sama, tombol **Izinkan sekali / Selalu di chat ini / Tolak** untuk tool yang perlu izin), `/terminal` untuk PowerShell atau cmd beserta CLI AI di dalamnya (berbagi terminal yang sama dengan tab Terminal, dengan tombol Enter, Ctrl+C, Esc, Tab, dan panah), `/perubahan` untuk menerapkan atau menolak usulan mode Tinjau, `/mode`, `/model`, `/izin`, `/docs`, `/doc`, `/status`, dan `/restart`. Kirim `/help` ke bot untuk daftar lengkapnya. Studio harus terbuka dengan place tersambung. Kunci API provider tetap diisi di tab AI di PC, tidak lewat Telegram.
+
+Terminal lewat Telegram bisa menjalankan perintah apa pun dengan hak akun Windows-mu, jadi jaga akun Telegram dan token bot seperti kata sandi. Isi perintah dan jawaban melewati server Telegram (chat bot tidak terenkripsi ujung-ke-ujung). Jika HP hilang atau token bocor, jalankan `pronesia telegram unpair` atau `pronesia telegram off`, lalu buat token baru lewat `/revoke` di BotFather.
+
 **Kotak chat Terminal:** Di bawah Terminal ada kotak pesan terpisah. **Enter** mengirim seluruh pesan sekaligus (Shift+Enter untuk baris baru), jadi teks banyak baris tetap satu pesan untuk Claude Code, Codex, Gemini, atau Devin. Tombolnya: **Kirim**, **Stop** (Esc), **Ctrl+C**, **Mode** (Shift+Tab), **/ Perintah** (daftar perintah CLI yang sedang tampil, bisa diubah lewat **Edit daftar**), **Prompt**, **Script** (menyisipkan path script yang terbuka), **Lampirkan**, **Riwayat** (pesan sebelumnya di place ini, juga lewat panah atas), dan **Kosongkan**. Tombol **Sembunyikan kotak chat** di baris tombol bawah menyembunyikannya; mengetik langsung di layar Terminal tetap bisa.
 
 **Devin CLI:** Pasang versi terbaru (v3000.3 atau lebih baru), lalu buka ulang Studio dan bridge agar PATH terbaru terbaca. Klik **▶ devin** atau ketik `devin` di Terminal, lalu ikuti petunjuk masuk dan izinkan folder sesi jika diminta. Bridge mendaftarkan MCP per sesi, menyiapkan `AGENTS.md`, dan menyalin skill proyek aktif; konfigurasi global Devin tidak diubah. Gunakan `devin --continue` untuk melanjutkan percakapan terakhir di place itu. Jika Devin tidak terdeteksi, isi path `devin.exe` di **Settings** dan mulai ulang Terminal.
@@ -122,6 +133,7 @@ Plugin di Studio bicara ke bridge yang jalan di komputer kamu sendiri. Bridge ha
 | `pronesia uninstall` | Menghapus integrasi dan menanyakan penghapusan data |
 | `pronesia ask "<tugas>"` | Menjalankan tugas AI ke place yang terbuka di Studio tanpa panel. Opsi: `--place`, `--json`, `--allow`, `--allow-writes`, `--mode`, `--provider`, `--model` |
 | `pronesia places` | Menampilkan place Studio yang sedang tersambung ke bridge |
+| `pronesia telegram [token\|on\|off\|pair\|unpair]` | Mengatur bot Telegram pribadimu untuk mengendalikan ProNesiaCLI dari HP. Tanpa argumen menampilkan status |
 | `pronesia --version` | Menampilkan versi dan id build paket perintah. Id build berubah setiap ada update, juga saat nomor versi tetap |
 
 ## Data dan uninstall
