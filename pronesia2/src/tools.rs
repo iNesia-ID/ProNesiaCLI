@@ -3,6 +3,7 @@
 use crate::app::App;
 use crate::changes::{normalize_path, validate};
 use crate::skills;
+use crate::studio_mcp::{self, Image};
 use crate::util::*;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -28,7 +29,7 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
 }
 
 /// Tool yang mengubah sesuatu; diblokir di mode plan.
-pub const CHANGING: &[&str] = &["propose_change", "run_luau", "anim_build", "save_skill", "save_checkpoint", "remember_work"];
+pub const CHANGING: &[&str] = &["propose_change", "run_luau", "anim_build", "save_skill", "save_checkpoint", "remember_work", "playtest"];
 /// Tool yang perlu persetujuan pengguna di tab AI (kecuali sudah diizinkan untuk chat ini).
 pub const NEEDS_APPROVAL: &[&str] = &["run_luau", "anim_build"];
 
@@ -56,7 +57,13 @@ pub fn definitions() -> Vec<Value> {
         tool("run_luau", "Run Luau in the Studio edit DataModel to build or inspect things (one Undo step). print() output is returned. Needs the user's approval.", json!({ "code": s("Luau code") }), &["code"]),
         tool("anim_rig", "Describe a rig's joints (Motor6D) for animation. path = rig model; omitted = the selected rig.", json!({ "path": path_schema("Rig path") }), &[]),
         tool("anim_build", "Build and save a KeyframeSequence animation on a rig from keyframes (poses per joint). Needs the user's approval.", json!({ "path": path_schema("Rig path"), "animation": { "type": "object", "description": "{ name, loop, priority, keyframes: [{ time, poses: { JointName: { rotation: [x,y,z], position: [x,y,z], easing } } }] }" } }), &["animation"]),
-        tool("studio_output", "Recent Roblox Studio Output (edit and Play mode), newest last. Use it to check errors after a playtest.", json!({ "limit": { "type": "integer", "minimum": 1, "maximum": 300 }, "errorsOnly": { "type": "boolean" } }), &[]),
+        tool("studio_output", "Read the Roblox Studio Output / console (edit and Play mode), newest last: prints, warnings and errors. Use it after a playtest or a change to check for errors.", json!({ "limit": { "type": "integer", "minimum": 1, "maximum": 300 }, "errorsOnly": { "type": "boolean" } }), &[]),
+        tool("playtest", "Start or stop a playtest in Roblox Studio (like pressing Play / Stop). action \"test\" starts Play, waits `seconds` (default 6), returns the Output and stops again: use it to verify scripts after a change. Uses Studio's built-in MCP server.", json!({
+            "action": { "type": "string", "enum": ["start", "stop", "test"] }, "seconds": { "type": "integer", "minimum": 1, "maximum": 60, "description": "test only: how long to play before reading the Output" },
+        }), &["action"]),
+        tool("studio_screenshot", "Take a screenshot of the Roblox Studio viewport (edit or Play mode) and look at it. Use it when the user asks you to look, check how something looks, or after building something visual.", json!({
+            "target": { "type": "string", "enum": ["viewport", "window"], "description": "viewport (default) or the whole Studio window" },
+        }), &[]),
         tool("save_checkpoint", "Save a short checkpoint of where the work stands (replaces the previous one).", json!({ "text": s("What is done, what is next") }), &["text"]),
         tool("remember_work", "Save a short handoff note for the next session (kept: last 20 notes).", json!({ "note": s("Short note") }), &["note"]),
     ]
@@ -71,7 +78,112 @@ fn studio_path(args: &Value, key: &str) -> Option<Vec<String>> {
     }
 }
 
+/// Semua tool untuk model: milik ProNesia plus tool Roblox Studio MCP (`roblox_*`) kalau server Studio aktif.
+/// Kolom tambahan `original` dan `readOnly` dipakai di sini saja; lihat `public`.
+pub async fn all_definitions(app: &App) -> Vec<Value> {
+    let mut out = definitions();
+    if app.studio_mcp.available() && !app.studio_mcp.cooling_down() {
+        if let Ok(list) = app.studio_mcp.list_tools().await {
+            let taken: Vec<String> = out.iter().map(|t| t["name"].as_str().unwrap_or("").to_string()).collect();
+            out.extend(list.iter().filter_map(studio_mcp::as_pronesia_tool).filter(|t| !taken.iter().any(|n| t["name"] == n.as_str())));
+        }
+    }
+    out
+}
+
+/// Definisi tool dalam bentuk MCP standar (name, description, inputSchema).
+pub fn public(defs: &[Value]) -> Vec<Value> {
+    defs.iter().map(|t| json!({ "name": t["name"], "description": t["description"], "inputSchema": t["inputSchema"] })).collect()
+}
+
+/// Perlu kartu persetujuan di tab AI: run_luau, anim_build, dan tool Studio yang mengubah place.
+pub fn needs_approval(name: &str, defs: &[Value]) -> bool {
+    NEEDS_APPROVAL.contains(&name) || (name.starts_with("roblox_") && !defs.iter().any(|t| t["name"] == name && t["readOnly"] == true))
+}
+
+/// Ambil gambar dari hasil tool (kunci `_images`), sisanya tetap teks untuk model.
+pub fn take_images(value: &mut Value) -> Vec<Image> {
+    let images = value.as_object_mut().and_then(|m| m.remove("_images")).and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    images
+        .iter()
+        .filter_map(|i| Some(Image { mime: i["mimeType"].as_str().unwrap_or("image/png").to_string(), data: i["data"].as_str()?.to_string() }))
+        .collect()
+}
+
+fn with_images(text: String, images: Vec<Image>) -> Value {
+    let list: Vec<Value> = images.into_iter().take(2).map(|i| json!({ "mimeType": i.mime, "data": i.data })).collect();
+    json!({ "result": text, "_images": list })
+}
+
+/// Pembungkus start_stop_play: argumennya dibaca dari skema tool Studio (biasanya is_start).
+fn play_args(schema: Option<Value>, start: bool) -> Value {
+    let props = schema.as_ref().and_then(|s| s["properties"].as_object().cloned()).unwrap_or_default();
+    let key = if props.contains_key("is_start") {
+        "is_start".to_string()
+    } else {
+        props.iter().find(|(_, v)| v["type"] == "boolean").map(|(k, _)| k.clone()).unwrap_or_else(|| "is_start".into())
+    };
+    let mut args = json!({});
+    args[key] = json!(start);
+    for (name, prop) in &props {
+        if let Some(options) = prop["enum"].as_array() {
+            if let Some(play) = options.iter().find(|o| o.as_str().map(|s| s.eq_ignore_ascii_case("play")).unwrap_or(false)) {
+                args[name.as_str()] = play.clone();
+            }
+        }
+    }
+    args
+}
+
 impl ToolCtx {
+    fn hints(&self) -> Vec<String> {
+        let label = self.app.hub.places().into_iter().find(|p| p["project"] == self.project.as_str()).and_then(|p| p["name"].as_str().map(String::from));
+        let mut hints = vec![self.project.trim_start_matches("place_").to_string()];
+        hints.extend(label);
+        hints
+    }
+
+    async fn studio_tool(&self, name: &str, args: Value, seconds: u64) -> R<studio_mcp::RichResult> {
+        self.app.studio_mcp.call_for(&self.hints(), name, args, Duration::from_secs(seconds)).await
+    }
+
+    async fn console_text(&self) -> Option<String> {
+        if !self.app.studio_mcp.available() || self.app.studio_mcp.cooling_down() {
+            return None;
+        }
+        self.studio_tool("get_console_output", json!({}), 20).await.ok().map(|r| r.text)
+    }
+
+    async fn play(&self, start: bool) -> R<String> {
+        let schema = self.app.studio_mcp.schema("start_stop_play").await;
+        Ok(self.studio_tool("start_stop_play", play_args(schema, start), 60).await?.text)
+    }
+
+    async fn screenshot(&self, target: &str) -> R<Value> {
+        let mut first_error = None;
+        if target != "window" {
+            match self.studio_tool("screen_capture", json!({}), 60).await {
+                Ok(r) if !r.images.is_empty() => return Ok(with_images(r.text, r.images)),
+                Ok(r) => first_error = Some(if r.text.is_empty() { "Studio returned no image".to_string() } else { r.text }),
+                Err(e) => first_error = Some(e.message),
+            }
+        }
+        let title = self.hints().get(1).cloned().unwrap_or_default();
+        match crate::screens::capture_window(&self.app.store.root, &title).await {
+            Ok(image) => {
+                let note = match &first_error {
+                    Some(e) => format!("Viewport capture was not available ({}), so this is the whole Studio window.", clip(e, 300)),
+                    None => "Whole Studio window.".to_string(),
+                };
+                Ok(with_images(note, vec![image]))
+            }
+            Err(e) => Err(ApiError::bad(match first_error {
+                Some(first) => format!("{first} Window capture also failed: {}", e.message),
+                None => e.message,
+            })),
+        }
+    }
+
     async fn studio(&self, name: &str, args: Value) -> R<Value> {
         self.app.hub.command(&self.project, name, args).await
     }
@@ -114,6 +226,22 @@ impl ToolCtx {
         }
         let store = &self.app.store;
         let project = self.project.as_str();
+        if let Some(original) = name.strip_prefix("roblox_") {
+            let tools = self.app.studio_mcp.list_tools().await?;
+            let tool = tools
+                .iter()
+                .find(|t| studio_mcp::as_pronesia_tool(t).map(|p| p["name"] == name).unwrap_or(false))
+                .ok_or_else(|| ApiError::bad("Unknown Roblox Studio tool"))?;
+            let read_only = studio_mcp::as_pronesia_tool(tool).map(|p| p["readOnly"] == true).unwrap_or(false);
+            if self.mode == "plan" && !read_only {
+                return Err(ApiError::bad(
+                    "Plan mode is read-only: describe the plan instead of changing things. The user can switch to Review or Direct mode.",
+                ));
+            }
+            let original = tool["name"].as_str().unwrap_or(original).to_string();
+            let result = self.studio_tool(&original, args, 180).await?;
+            return Ok(if result.images.is_empty() { json!(result.text) } else { with_images(result.text, result.images) });
+        }
         match name {
             "get_context" => self.context(args["section"].as_str().unwrap_or("")),
             "project_tree" => {
@@ -204,10 +332,50 @@ impl ToolCtx {
                     rows.retain(|r| matches!(r["type"].as_str(), Some("MessageError") | Some("MessageWarning")));
                 }
                 let start = rows.len().saturating_sub(limit);
-                Ok(
-                    json!({ "entries": rows[start..].iter().map(|r| json!({ "type": r["type"], "source": r["source"], "message": r["message"] })).collect::<Vec<_>>() }),
-                )
+                let mut out = json!({ "entries": rows[start..].iter().map(|r| json!({ "type": r["type"], "source": r["source"], "message": r["message"] })).collect::<Vec<_>>() });
+                if let Some(console) = self.console_text().await.filter(|t| !t.trim().is_empty()) {
+                    let lines: Vec<&str> = console.lines().collect();
+                    let tail = lines[lines.len().saturating_sub(limit)..].join("\n");
+                    out["studioConsole"] = json!(clip(&tail, 12_000));
+                } else if rows.is_empty() {
+                    out["note"] = json!("No Output received yet. The ProNesia connector sends Output while Studio is connected; for Play mode Output, Studio's built-in MCP server also helps (Assistant > Manage MCP Servers > Enable Studio as MCP server).");
+                }
+                Ok(out)
             }
+            "playtest" => match args["action"].as_str().unwrap_or("") {
+                "start" => Ok(
+                    json!({ "result": self.play(true).await?, "next": "Playtest running. Read studio_output or take studio_screenshot, then playtest action=stop." }),
+                ),
+                "stop" => Ok(json!({ "result": self.play(false).await? })),
+                "test" => {
+                    let seconds = args["seconds"].as_u64().unwrap_or(6).clamp(1, 60);
+                    let before = self.app.hub.logs(project, 0, 3000).last().and_then(|r| r["seq"].as_u64()).unwrap_or(0);
+                    let started = self.play(true).await?;
+                    tokio::time::sleep(Duration::from_secs(seconds)).await;
+                    let console = self.console_text().await;
+                    let stopped = self.play(false).await;
+                    let new_rows: Vec<Value> = self
+                        .app
+                        .hub
+                        .logs(project, before, 3000)
+                        .iter()
+                        .map(|r| json!({ "type": r["type"], "source": r["source"], "message": r["message"] }))
+                        .collect();
+                    let start_at = new_rows.len().saturating_sub(150);
+                    let mut out = json!({ "started": started, "played_seconds": seconds, "entries": new_rows[start_at..] });
+                    if let Some(console) = console {
+                        let lines: Vec<&str> = console.lines().collect();
+                        out["studioConsole"] = json!(clip(&lines[lines.len().saturating_sub(150)..].join("\n"), 12_000));
+                    }
+                    out["stopped"] = match stopped {
+                        Ok(text) => json!(text),
+                        Err(e) => json!(format!("Could not stop the playtest: {}. Stop it with playtest action=stop.", e.message)),
+                    };
+                    Ok(out)
+                }
+                _ => Err(ApiError::bad("playtest needs action: start, stop or test")),
+            },
+            "studio_screenshot" => self.screenshot(args["target"].as_str().unwrap_or("viewport")).await,
             "save_checkpoint" => {
                 let text = text_arg(&args, "text", 4000)?;
                 store.update(project, |s| {

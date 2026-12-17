@@ -51,6 +51,11 @@ function resetProject() {
 async function loadState() {
   const st = await api("/api/state");
   $("version").textContent = "v" + st.version;
+  if (st.notice && localStorage.getItem("pn2.notice") !== st.notice) {
+    $("notice-text").textContent = st.notice;
+    $("notice").classList.toggle("err", /gagal|tidak ditemukan/i.test(st.notice));
+    $("notice").classList.remove("hidden");
+  }
   const connected = new Map(st.places.map((p) => [p.project, p.name]));
   const all = [...new Set([...st.places.map((p) => p.project), ...st.projects])];
   const saved = localStorage.getItem("pn2.project");
@@ -304,7 +309,7 @@ $("chat-new").addEventListener("click", guard(async () => { const c = await api(
 const TOOL_NAMES = { get_context: "Baca konteks", project_tree: "Lihat struktur", search_scripts: "Cari script", read_script: "Baca script", get_selection: "Lihat seleksi",
   list_docs: "Daftar dokumen", read_doc: "Baca dokumen", read_skill: "Baca skill", read_skill_file: "Baca berkas skill", save_skill: "Simpan skill", propose_change: "Usulkan perubahan",
   change_status: "Cek status perubahan", update_tasks: "Perbarui tugas", run_luau: "Jalankan Luau", anim_rig: "Baca rig", anim_build: "Bangun animasi", studio_output: "Baca Output",
-  save_checkpoint: "Simpan checkpoint", remember_work: "Catat pekerjaan" };
+  save_checkpoint: "Simpan checkpoint", remember_work: "Catat pekerjaan", playtest: "Playtest", studio_screenshot: "Screenshot Studio" };
 
 async function loadChat() {
   const log = $("ai-log"); log.textContent = ""; $("ai-tasks").classList.add("hidden");
@@ -320,18 +325,22 @@ async function loadChat() {
     if (m.role === "user") log.append(el("div", { class: "msg user" }, m.content));
     if (m.role === "assistant") {
       if (m.content) log.append(el("div", { class: "msg assistant" }, m.content));
-      for (const call of m.toolCalls || []) { const r = results[call.id]; log.append(toolLine(call.name, r ? r.summary : "", r ? !String(r.content).startsWith("Error:") : null, r ? r.content : "")); }
+      for (const call of m.toolCalls || []) { const r = results[call.id]; log.append(toolLine(call.name, r ? r.summary : "", r ? !String(r.content).startsWith("Error:") : null, r ? r.content : "", r ? r.images : null)); }
     }
   }
   if (chat.run && chat.run.status === "running") { S.run = chat.run.id; S.runAfter = 0; liveText = null; renderEvents(chat.run.events.filter((e) => !["text"].includes(e.kind) || true), true); setRunning(true); }
   log.scrollTop = log.scrollHeight;
 }
 
-function toolLine(name, summary, ok, result) {
-  const label = (TOOL_NAMES[name] || name) + (summary ? ": " + summary : "");
+function toolLine(name, summary, ok, result, images) {
+  const label = (TOOL_NAMES[name] || (name.startsWith("roblox_") ? "Studio: " + name.slice(7) : name)) + (summary ? ": " + summary : "");
   const line = el("div", { class: "tool" + (ok === true ? " ok" : ok === false ? " fail" : "") });
   if (result) line.append(el("details", {}, el("summary", {}, label), el("div", {}, String(result).slice(0, 1500))));
   else line.append(label + (ok === null ? " …" : ""));
+  for (const id of images || []) {
+    const src = "/api/screen?" + P({ id });
+    line.append(el("a", { href: src, target: "_blank", rel: "noopener" }, el("img", { class: "shot", src, alt: "Screenshot Studio" })));
+  }
   return line;
 }
 
@@ -349,7 +358,7 @@ function renderEvents(events, replay) {
       case "tool":
         liveText = null;
         if (ev.phase === "start") log.append(Object.assign(toolLine(ev.name, ev.summary, null, ""), { id: "tool-" + ev.id }));
-        else { const old = document.getElementById("tool-" + ev.id); const n = toolLine(ev.name, ev.summary, ev.ok, ev.result); if (old) old.replaceWith(n); else log.append(n); }
+        else { const old = document.getElementById("tool-" + ev.id); const n = toolLine(ev.name, ev.summary, ev.ok, ev.result, ev.images); if (old) old.replaceWith(n); else log.append(n); }
         break;
       case "approval": liveText = null; log.append(approvalCard(ev)); break;
       case "approval_done": { const c = document.getElementById("ap-" + ev.id); if (c) { c.querySelectorAll("button").forEach((b) => b.remove()); c.append(el("div", { class: "muted" }, ev.decision === "deny" ? "Ditolak." : "Disetujui.")); } break; }
@@ -557,6 +566,13 @@ $("set-install").addEventListener("click", guard(async () => { const r = await a
 $("set-save").addEventListener("click", guard(async () => {
   const cliPaths = {}; for (const n of ["claude", "codex", "gemini", "devin"]) cliPaths[n] = $("cli-" + n).value;
   await api("/api/settings", { cliPaths }); $("set-status").textContent = "Disimpan. Berlaku untuk terminal baru.";
+}));
+
+$("notice-close").addEventListener("click", () => { localStorage.setItem("pn2.notice", $("notice-text").textContent); $("notice").classList.add("hidden"); });
+$("quit").addEventListener("click", guard(async () => {
+  if (!confirm("Hentikan ProNesia CLI 2? Terminal yang terbuka ditutup dan Studio terputus sampai pronesia2.exe dibuka lagi.")) return;
+  await api("/api/quit", {});
+  document.body.textContent = "ProNesia CLI 2 sudah berhenti. Jendela ini boleh ditutup.";
 }));
 
 // ---------- mulai ----------

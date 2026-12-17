@@ -306,3 +306,21 @@ async fn terminal_runs_and_mcp_bridge_answers() {
     env.post_ok("/api/terminal/close", json!({ "id": id })).await;
     let _ = std::fs::remove_dir_all(&env.root);
 }
+
+#[tokio::test]
+async fn screenshots_are_served_to_the_window_only() {
+    use base64::Engine;
+    let env = start().await;
+    let image = pronesia2::studio_mcp::Image { mime: "image/png".into(), data: base64::engine::general_purpose::STANDARD.encode(b"\x89PNG test") };
+    let id = pronesia2::screens::save(&env.app.store, "place_9", &image).unwrap();
+    let url = format!("{}/api/screen?project=place_9&id={id}", env.base);
+    let r = env.http.get(&url).header("cookie", &env.cookie).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(r.headers()["content-type"], "image/png");
+    assert_eq!(&r.bytes().await.unwrap()[..], b"\x89PNG test");
+    // Tanpa cookie jendela: ditolak.
+    assert!(!env.http.get(&url).send().await.unwrap().status().is_success());
+    let bad = env.http.get(format!("{}/api/screen?project=place_9&id=..%2Fstate.json", env.base)).header("cookie", &env.cookie).send().await.unwrap();
+    assert!(!bad.status().is_success());
+    let _ = std::fs::remove_dir_all(&env.root);
+}

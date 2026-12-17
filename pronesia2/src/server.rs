@@ -78,6 +78,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/doc/pin", post(doc_pin))
         .route("/api/studio/command", post(studio_command))
         .route("/api/logs", get(logs_list))
+        .route("/api/screen", get(screen_get))
         .route("/api/logs/clear", post(logs_clear))
         .route("/api/skills", get(skills_list))
         .route("/api/skill", get(skill_read))
@@ -87,6 +88,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/skill/remove", post(skill_remove))
         .route("/api/settings", get(settings_get).post(settings_save))
         .route("/api/plugin/install", post(plugin_install))
+        .route("/api/quit", post(api_quit))
         .route_layer(middleware::from_fn_with_state(app.clone(), ui_guard));
 
     Router::new()
@@ -98,6 +100,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/logs/push", post(logs_push))
         .route("/screens/pixels", post(screens_pixels))
         .route("/launch", post(launch))
+        .route("/quit", post(quit))
         .route("/rpc", post(rpc))
         .route("/open", get(open))
         .route("/", get(index))
@@ -199,19 +202,37 @@ async fn launch(State(app): S, headers: HeaderMap) -> R<AxJson<Value>> {
     Ok(AxJson(json!({ "url": app.launch_url() })))
 }
 
+/// Exe versi lain meminta aplikasi yang sedang jalan berhenti (dengan token PC ini).
+async fn quit(State(app): S, headers: HeaderMap) -> R<AxJson<Value>> {
+    connector_auth(&app, &headers)?;
+    app.quit();
+    Ok(AxJson(json!({ "ok": true })))
+}
+
+async fn api_quit(State(app): S) -> R<AxJson<Value>> {
+    app.quit();
+    Ok(AxJson(json!({ "ok": true })))
+}
+
 // ---------- MCP untuk CLI luar ----------
 
 async fn rpc(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
     let terminal = app.terminals.by_token(&bearer(&headers)).ok_or_else(|| ApiError::unauthorized("Invalid or expired MCP task token"))?;
     match body["method"].as_str().unwrap_or("") {
-        "tools/list" => Ok(AxJson(json!({ "tools": tools::definitions() }))),
+        "tools/list" => Ok(AxJson(json!({ "tools": tools::public(&tools::all_definitions(&app).await) }))),
         "tools/call" => {
             let name = body["params"]["name"].as_str().unwrap_or("").to_string();
             let args = body["params"]["arguments"].clone();
             // CLI luar tidak punya kartu persetujuan: perubahan selalu lewat tab Changes (mode review).
             let ctx = ToolCtx { app: app.clone(), project: terminal.project.clone(), mode: "review".into(), chat: None };
             let reply = match ctx.execute(&name, &args).await {
-                Ok(value) => json!({ "content": [{ "type": "text", "text": tools::result_text(&value) }] }),
+                Ok(mut value) => {
+                    let images = tools::take_images(&mut value);
+                    let value = if images.is_empty() { value } else { value["result"].clone() };
+                    let mut content = vec![json!({ "type": "text", "text": tools::result_text(&value) })];
+                    content.extend(images.into_iter().map(|i| json!({ "type": "image", "mimeType": i.mime, "data": i.data })));
+                    json!({ "content": content })
+                }
                 Err(error) => json!({ "isError": true, "content": [{ "type": "text", "text": error.message }] }),
             };
             Ok(AxJson(reply))
@@ -244,7 +265,7 @@ async fn open(State(app): S, headers: HeaderMap, query: Q) -> Response {
     security_headers(response)
 }
 
-const NOT_AUTHORIZED: &str = "<!doctype html><meta charset=utf-8><title>ProNesia CLI 2</title><body style=\"font-family:sans-serif;background:#0f1320;color:#dde3f0;padding:40px\"><h2>ProNesia CLI 2</h2><p>Buka jendela ini dari aplikasi: jalankan <b>pronesia2.exe</b> lagi.</p></body>";
+const NOT_AUTHORIZED: &str = "<!doctype html><meta charset=utf-8><title>ProNesia CLI 2</title><body style=\"font-family:sans-serif;background:#0f1320;color:#dde3f0;padding:40px\"><h2>ProNesia CLI 2</h2><p>Halaman ini hanya bisa dibuka dari aplikasi: klik dua kali <b>pronesia2.exe</b> lagi, dan ProNesia CLI 2 akan terbuka di browser.</p></body>";
 
 async fn index(State(app): S, headers: HeaderMap) -> Response {
     if !host_ok(&app, &headers) || !cookie_ok(&app, &headers) {
@@ -292,8 +313,8 @@ async fn api_state(State(app): S, query: Q) -> R<AxJson<Value>> {
         }
     }
     let project = query.get("project").cloned().unwrap_or_default();
-    let mut out =
-        json!({ "version": crate::VERSION, "projects": known, "places": app.hub.places(), "revision": app.hub.revision(), "dataRoot": app.store.root });
+    let mut out = json!({ "version": crate::VERSION, "projects": known, "places": app.hub.places(), "revision": app.hub.revision(), "dataRoot": app.store.root,
+        "notice": app.notice.lock().unwrap().clone() });
     if !project.is_empty() {
         out["status"] = status_json(&app, &safe_id(&project)?)?;
     }
@@ -503,6 +524,16 @@ async fn docs_list(State(app): S, query: Q) -> R<AxJson<Value>> {
     Ok(AxJson(json!({ "docs": app.store.list_docs(&project)? })))
 }
 
+async fn screen_get(State(app): S, query: Q) -> R<Response> {
+    let project = safe_id(q(&query, "project")?)?;
+    let id = q(&query, "id")?;
+    let bytes = crate::screens::read(&app.store, &project, id)?;
+    let mut response = Response::new(Body::from(bytes));
+    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(crate::screens::mime_of(id)));
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
+    Ok(security_headers(response))
+}
+
 async fn doc_read(State(app): S, query: Q) -> R<AxJson<Value>> {
     let project = safe_id(q(&query, "project")?)?;
     let name = q(&query, "name")?;
@@ -620,5 +651,6 @@ async fn settings_save(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<V
 
 async fn plugin_install(State(app): S) -> R<AxJson<Value>> {
     let path = crate::install::install(&app.store, None)?;
+    *app.notice.lock().unwrap() = None;
     Ok(AxJson(json!({ "path": path, "message": "Plugin penghubung terpasang. Buka ulang place di Roblox Studio." })))
 }

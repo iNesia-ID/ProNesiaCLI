@@ -54,6 +54,7 @@ main{flex:1;min-height:0;position:relative}
 .tool{font:12px var(--mono);color:var(--muted);padding:3px 8px;border-left:2px solid var(--line)}
 .tool.ok{border-left-color:var(--ok)}.tool.fail{border-left-color:var(--bad)}
 .tool details summary{cursor:pointer}
+.tool img.shot{display:block;max-width:min(100%,520px);margin:6px 0;border:1px solid var(--line);border-radius:6px}
 .approval{border:1px solid var(--warn);background:#2b2614;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .approval pre{max-height:260px;overflow:auto;margin:0;background:#0b0e17;padding:8px;border-radius:6px;font:12px var(--mono)}
 .composer{display:flex;gap:8px}
@@ -78,3 +79,5 @@ main{flex:1;min-height:0;position:relative}
 .toast{position:fixed;right:16px;bottom:16px;background:var(--panel2);border:1px solid var(--line);padding:10px 14px;border-radius:8px;max-width:420px;box-shadow:0 6px 20px #0008}
 .toast.bad{border-color:var(--bad)}
 h3{margin:8px 0 0}
+.notice{margin:8px 12px 0;padding:8px 12px;border:1px solid var(--ok);border-radius:8px;color:var(--ok);display:flex;gap:10px;align-items:center;justify-content:space-between}
+.notice.err{border-color:var(--warn);color:var(--warn)}

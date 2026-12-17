@@ -24,6 +24,9 @@ PATCHES = {
         ('Update ProNesiaCLI with \\"pronesia install\\".', 'Reinstall the connector from ProNesia CLI 2 (Settings).'),
         ('Bridge is not running. No reinstall needed: run \\"pronesia start\\" in a terminal, or open Start menu > ProNesiaCLI > Start ProNesiaCLI.',
          'ProNesia CLI 2 is not running. Open pronesia2.exe.'),
+        # Jangan menulis ke Workspace saat Studio sedang membuka place: tunda, dan hanya kalau belum ada.
+        ('if game:GetService("RunService"):IsEdit() then pcall(function() workspace:SetAttribute("ProNesiaProject", id) end) end',
+         'if game:GetService("RunService"):IsEdit() then task.delay(15, function() if workspace:GetAttribute("ProNesiaProject") == nil then pcall(function() workspace:SetAttribute("ProNesiaProject", id) end) end end) end'),
     ],
 }
 

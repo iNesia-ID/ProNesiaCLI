@@ -2,7 +2,7 @@
 //! Chat disimpan di projects/<id>/chats/<chat>.json dengan format pesan netral yang sama dengan v1.
 use crate::app::App;
 use crate::providers::{self, Settings};
-use crate::tools::{self, ToolCtx, NEEDS_APPROVAL};
+use crate::tools::{self, ToolCtx};
 use crate::util::*;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -139,6 +139,7 @@ fn system_prompt(ctx: &ToolCtx) -> String {
          - Before project work, call get_context (section \"work\") and check the live map with project_tree. Never guess paths: search_scripts or project_tree first.\n\
          - Read a script with read_script before changing it, and pass its full original source as expectedSource.\n\
          - Use propose_change for script/instance/document edits; use run_luau only for builds or inspections the user asked for.\n\
+         - You CAN test and look: playtest (start, stop, or test = play a few seconds, read the Output, stop), studio_output for prints/warnings/errors, studio_screenshot to see the viewport. After changing scripts, verify with playtest action \"test\" and fix errors your change caused (at most 2 rounds). Take a screenshot when the user asks you to look or after visual builds.\n\
          - For jobs with 3+ stages, keep update_tasks current. Load a matching skill with read_skill before specialised work.\n\
          - Keep client and server responsibilities separate; validate everything the client sends to the server.\n\
          - After the work, save a short handoff with remember_work.\n\n\
@@ -277,21 +278,26 @@ fn summary(name: &str, args: &Value) -> String {
         "propose_change" => clip(args["reason"].as_str().unwrap_or(""), 100),
         "read_doc" => args["name"].as_str().unwrap_or("").to_string(),
         "read_skill" | "read_skill_file" => args["id"].as_str().unwrap_or("").to_string(),
+        "playtest" => args["action"].as_str().unwrap_or("").to_string(),
         _ => String::new(),
     }
 }
 
 async fn run_loop(app: &Arc<App>, run: &Arc<Run>, options: SendOptions) -> R<()> {
     let ctx = ToolCtx { app: app.clone(), project: run.project.clone(), mode: options.mode.clone(), chat: Some(run.chat.clone()) };
-    let definitions = tools::definitions();
-    for _step in 0..MAX_STEPS {
+    let mut definitions = tools::all_definitions(app).await;
+    for step in 0..MAX_STEPS {
+        if step > 0 && step % 10 == 0 {
+            // Server MCP Studio bisa baru diaktifkan di tengah run: muat ulang daftar tool sesekali.
+            definitions = tools::all_definitions(app).await;
+        }
         if run.cancel.load(Ordering::Relaxed) {
             return Ok(());
         }
         let config = app.store.ai_config();
         let settings = Settings::from_config(&config, &options.provider, &options.model, &options.effort)?;
         let mut chat = load_chat(app, &run.project, &run.chat)?;
-        let history = sanitize(chat["messages"].as_array().cloned().unwrap_or_default());
+        let history = with_turn_images(app, &run.project, sanitize(chat["messages"].as_array().cloned().unwrap_or_default()));
         let system = system_prompt(&ctx);
         let pusher = run.clone();
         let app_for_text = app.clone();
@@ -317,7 +323,7 @@ async fn run_loop(app: &Arc<App>, run: &Arc<Run>, options: SendOptions) -> R<()>
             let mut approval = Value::Null;
             let outcome = if run.cancel.load(Ordering::Relaxed) {
                 Err(ApiError::bad("Stopped by the user"))
-            } else if NEEDS_APPROVAL.contains(&name.as_str()) && options.mode != "plan" {
+            } else if tools::needs_approval(&name, &definitions) && options.mode != "plan" {
                 let allowed = load_chat(app, &run.project, &run.chat)?["permissions"][&name] == "allow";
                 let decision = if allowed { "chat".to_string() } else { ask_approval(app, run, &name, &args).await };
                 approval = json!(decision);
@@ -337,8 +343,17 @@ async fn run_loop(app: &Arc<App>, run: &Arc<Run>, options: SendOptions) -> R<()>
             } else {
                 ctx.execute(&name, &args).await
             };
-            let (ok, content) = match &outcome {
-                Ok(value) => (true, tools::result_text(value)),
+            let mut images: Vec<String> = Vec::new();
+            let (ok, content) = match outcome {
+                Ok(mut value) => {
+                    for image in tools::take_images(&mut value) {
+                        if let Ok(id) = crate::screens::save(&app.store, &run.project, &image) {
+                            images.push(id);
+                        }
+                    }
+                    let value = if images.is_empty() { value } else { value["result"].clone() };
+                    (true, tools::result_text(&value))
+                }
                 Err(error) => (false, format!("Error: {}", error.message)),
             };
             if name == "update_tasks" && ok {
@@ -348,15 +363,36 @@ async fn run_loop(app: &Arc<App>, run: &Arc<Run>, options: SendOptions) -> R<()>
             if !approval.is_null() {
                 message["approval"] = approval;
             }
+            if !images.is_empty() {
+                message["images"] = json!(images);
+            }
             let mut chat = load_chat(app, &run.project, &run.chat)?;
             chat["messages"].as_array_mut().unwrap().push(message);
             chat["updatedAt"] = json!(now_iso());
             save_chat(app, &run.project, &chat)?;
-            run.push(app, json!({ "kind": "tool", "phase": "end", "id": call_id, "name": name, "ok": ok, "summary": short, "result": clip(&content, 600) }));
+            run.push(app, json!({ "kind": "tool", "phase": "end", "id": call_id, "name": name, "ok": ok, "summary": short, "result": clip(&content, 600), "images": images }));
         }
     }
     run.push(app, json!({ "kind": "notice", "text": format!("Berhenti setelah {MAX_STEPS} langkah. Kirim \"lanjut\" untuk meneruskan.") }));
     Ok(())
+}
+
+/// Screenshot dari tool sejak pesan pengguna terakhir dikirim ke model (giliran ini saja, maks 3), supaya riwayat tetap ringan.
+fn with_turn_images(app: &App, project: &str, mut history: Vec<Value>) -> Vec<Value> {
+    let start = history.iter().rposition(|m| m["role"] == "user").unwrap_or(0);
+    let mut budget = 3;
+    for message in history[start..].iter_mut().rev() {
+        if message["role"] != "tool" || budget == 0 {
+            continue;
+        }
+        let ids: Vec<String> = message["images"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+        let data: Vec<Value> = ids.iter().take(budget).filter_map(|id| crate::screens::load_for_model(&app.store, project, id)).collect();
+        if !data.is_empty() {
+            budget -= data.len();
+            message["imageData"] = Value::Array(data);
+        }
+    }
+    history
 }
 
 /// Riwayat yang aman dikirim ke provider: setiap toolCall asisten punya hasil tool (run yang dihentikan

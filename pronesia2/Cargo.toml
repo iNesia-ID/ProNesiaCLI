@@ -1,6 +1,6 @@
 [package]
 name = "pronesia2"
-version = "2.0.0-alpha.1"
+version = "2.0.0-alpha.3"
 edition = "2021"
 description = "ProNesia CLI 2: aplikasi terpisah di luar Roblox Studio (terminal, AI, Changes, Docs, Explorer, Logs, Skills)"
 license = "MIT"
@@ -25,6 +25,7 @@ include_dir = "0.7"
 portable-pty = "0.8"
 vt100 = "0.15"
 bytes = "1"
+base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "native-tls"] }

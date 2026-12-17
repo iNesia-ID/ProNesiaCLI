@@ -200,7 +200,20 @@ pub async fn chat(settings: &Settings, system: &str, messages: &[Value], tools: 
 
 fn openai_messages(system: &str, messages: &[Value]) -> Vec<Value> {
     let mut out = vec![json!({ "role": "system", "content": system })];
+    // Pesan tool OpenAI hanya berisi teks: screenshot dikirim sebagai pesan user sesudah deretan hasil tool.
+    let mut pending: Vec<Value> = Vec::new();
     for m in messages {
+        if m["role"] != "tool" && !pending.is_empty() {
+            let mut parts = vec![json!({ "type": "text", "text": "Screenshot(s) returned by the tools above:" })];
+            parts.append(&mut pending);
+            out.push(json!({ "role": "user", "content": parts }));
+        }
+        if m["role"] == "tool" {
+            for image in m["imageData"].as_array().cloned().unwrap_or_default() {
+                let url = format!("data:{};base64,{}", image["mimeType"].as_str().unwrap_or("image/png"), image["data"].as_str().unwrap_or(""));
+                pending.push(json!({ "type": "image_url", "image_url": { "url": url } }));
+            }
+        }
         match m["role"].as_str().unwrap_or("") {
             "user" => out.push(json!({ "role": "user", "content": m["content"].as_str().unwrap_or("") })),
             "assistant" => {
@@ -224,6 +237,11 @@ fn openai_messages(system: &str, messages: &[Value]) -> Vec<Value> {
             "tool" => out.push(json!({ "role": "tool", "tool_call_id": m["toolCallId"], "content": m["content"].as_str().unwrap_or("") })),
             _ => {}
         }
+    }
+    if !pending.is_empty() {
+        let mut parts = vec![json!({ "type": "text", "text": "Screenshot(s) returned by the tools above:" })];
+        parts.append(&mut pending);
+        out.push(json!({ "role": "user", "content": parts }));
     }
     out
 }
@@ -367,7 +385,20 @@ fn anthropic_messages(messages: &[Value]) -> Vec<Value> {
                 }
                 push("assistant", blocks);
             }
-            "tool" => push("user", vec![json!({ "type": "tool_result", "tool_use_id": m["toolCallId"], "content": m["content"].as_str().unwrap_or("") })]),
+            "tool" => {
+                let text = m["content"].as_str().unwrap_or("");
+                let images = m["imageData"].as_array().cloned().unwrap_or_default();
+                let content = if images.is_empty() {
+                    json!(text)
+                } else {
+                    let mut blocks = vec![json!({ "type": "text", "text": if text.is_empty() { "(screenshot)" } else { text } })];
+                    blocks.extend(images.iter().map(|i| {
+                        json!({ "type": "image", "source": { "type": "base64", "media_type": i["mimeType"].as_str().unwrap_or("image/png"), "data": i["data"] } })
+                    }));
+                    Value::Array(blocks)
+                };
+                push("user", vec![json!({ "type": "tool_result", "tool_use_id": m["toolCallId"], "content": content })])
+            }
             _ => {}
         }
     }
@@ -516,6 +547,17 @@ mod tests {
         assert_eq!(anthropic.len(), 3, "hasil tool dan pesan user digabung jadi satu giliran user");
         assert_eq!(anthropic[1]["content"][0]["type"], "tool_use");
         assert_eq!(anthropic[2]["content"][0]["type"], "tool_result");
+        let shot = vec![
+            json!({ "role": "user", "content": "lihat" }),
+            json!({ "role": "assistant", "content": "", "toolCalls": [{ "id": "s1", "name": "studio_screenshot", "args": {} }] }),
+            json!({ "role": "tool", "toolCallId": "s1", "name": "studio_screenshot", "content": "ok", "imageData": [{ "mimeType": "image/png", "data": "AAAA" }] }),
+        ];
+        let shot_openai = openai_messages("sys", &shot);
+        assert_eq!(shot_openai[3]["role"], "tool");
+        assert_eq!(shot_openai[4]["role"], "user");
+        assert_eq!(shot_openai[4]["content"][1]["image_url"]["url"], "data:image/png;base64,AAAA");
+        let shot_anthropic = anthropic_messages(&shot);
+        assert_eq!(shot_anthropic[2]["content"][0]["content"][1]["type"], "image");
         assert_eq!(anthropic[2]["content"][1]["type"], "text");
     }
 

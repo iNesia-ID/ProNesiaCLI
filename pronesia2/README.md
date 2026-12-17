@@ -4,7 +4,7 @@ ProNesiaCLI sebagai **aplikasi terpisah di luar Roblox Studio**, ditulis dengan 
 penghubung kecil tanpa jendela (**ProNesia Connector**), karena API Studio hanya bisa dipakai dari dalam plugin.
 
 ```
-pronesia2.exe  ── jendela aplikasi (Edge mode aplikasi)
+pronesia2.exe  ── jendela aplikasi (browser bawaan)
      │   http://127.0.0.1:38475
      ├── terminal (PowerShell/cmd) + claude / codex / gemini tersambung ke tool ProNesia (MCP)
      ├── chat AI (12 provider) dengan tool Studio
@@ -13,19 +13,23 @@ pronesia2.exe  ── jendela aplikasi (Edge mode aplikasi)
 
 ## Mencoba di Windows
 
-1. Ambil `pronesia2.exe` (artefak build Windows, atau bangun sendiri: lihat di bawah). Simpan di folder tetap, misalnya
-   `%LOCALAPPDATA%\ProNesiaCLI2\pronesia2.exe`.
-2. Pasang plugin penghubung ke Studio:
-   ```bat
-   pronesia2 install
-   ```
-   Plugin ditulis ke `%LOCALAPPDATA%\Roblox\Plugins\ProNesiaConnector.rbxmx` dengan token PC ini.
-3. Jalankan aplikasinya: klik dua kali `pronesia2.exe` (atau `pronesia2` di terminal). Jendela ProNesia CLI 2 terbuka.
-   Biarkan jendela konsolnya terbuka; menutupnya menutup aplikasi.
-4. Buka place di Roblox Studio. Di Output muncul `[ProNesia 2] Tersambung ke ProNesia CLI 2.` dan di aplikasi
-   lencana berubah menjadi **Studio terhubung**. Tombol toolbar **ProNesia 2** menyambung ulang kalau perlu.
+Klik dua kali `pronesia2.exe`, dari folder mana pun. Itu saja. (Kalau unduhannya bernama `.bin`, ganti dulu akhirannya
+menjadi `.exe`.)
 
-Menjalankan `pronesia2.exe` lagi saat aplikasi sudah jalan hanya membuka jendela baru.
+Saat dibuka, aplikasi:
+
+- memasang atau memperbarui plugin penghubung di `%LOCALAPPDATA%\Roblox\Plugins\ProNesiaConnector.rbxmx` dengan token
+  PC ini, lalu memberi tahu di jendela kalau Studio perlu membuka ulang place-nya;
+- membuka ProNesia CLI 2 di browser bawaan PC;
+- berjalan di latar belakang tanpa jendela konsol, supaya Studio tetap terhubung walau browser ditutup. Klik dua kali
+  `pronesia2.exe` lagi untuk membuka jendelanya lagi, dan tekan **Keluar** di pojok kanan atas untuk menghentikannya.
+
+Buka place di Roblox Studio. Di Output muncul `[ProNesia CLI 2] Tersambung ke ProNesia CLI 2.` dan di aplikasi lencana
+berubah menjadi **Studio terhubung**. Plugin menunggu sekitar 5 detik setelah Studio terbuka, lalu menyambung dan
+mencoba lagi sendiri kalau aplikasi belum dibuka. Plugin ini tidak punya tombol toolbar.
+
+Kalau ada yang gagal, aplikasi menampilkan kotak pesan dan mencatatnya di `pronesia2.log` di folder data. Membuka exe
+versi baru saat versi lama masih jalan menghentikan versi lama lebih dulu.
 
 **Bersama ProNesiaCLI v1:** v2 memakai folder data yang sama (`%LOCALAPPDATA%\ProNesiaCLI\.pronesia`): token, kunci
 API, chat, dokumen, skill dan riwayat place terbaca di kedua versi. Port-nya beda (v1 38471, v2 38475) dan plugin-nya
@@ -36,7 +40,7 @@ menimpa berkas yang sama.
 
 | Perintah | Fungsi |
 | --- | --- |
-| `pronesia2` | Buka aplikasi (server lokal + jendela) |
+| `pronesia2` | Buka aplikasi (sama dengan klik dua kali) |
 | `pronesia2 serve` | Server saja, mencetak alamat jendela sekali pakai |
 | `pronesia2 install [--plugins-dir DIR]` | Pasang atau perbarui plugin penghubung |
 | `pronesia2 token` | Tampilkan folder data dan lokasi token |
@@ -55,6 +59,12 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 - **Tool Studio untuk AI dan CLI**: struktur place, cari dan baca script, seleksi, usul perubahan script/instance/dokumen,
   status perubahan, jalankan Luau, baca rig dan bangun animasi, Output Studio, checkpoint dan catatan kerja, dokumen,
   skill.
+- **Uji dan lihat (baru)**: AI dan CLI di terminal bisa menekan Play/Stop (`playtest`, termasuk `test`: main beberapa
+  detik, baca Output, lalu berhenti), membaca Output Studio (`studio_output`) dan mengambil screenshot viewport
+  (`studio_screenshot`, tampil di tab AI dan dilihat model). Semua tool bawaan Roblox Studio ikut tersedia sebagai
+  `roblox_*` (yang mengubah place memakai kartu persetujuan). Ini memakai server MCP bawaan Studio, bukan plugin
+  penghubung, jadi plugin tetap ringan. Aktifkan sekali di Studio: Assistant > ... > Manage MCP Servers >
+  **Enable Studio as MCP server**. Tanpa itu, screenshot memakai gambar jendela Studio.
 - **Perubahan**: usulan menunggu dengan diff, Terapkan atau Tolak, cek bentrok lewat `expectedSource`, cadangan
   sebelum menerapkan, riwayat.
 - **Dokumen**: `document.md` dan dokumen tambahan, sematkan, hapus (salinan ke backups).
@@ -66,7 +76,7 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 ## Belum ada di versi ini
 
 Flow, Animator UI (Nesia), hub MCP dan konektor (Figma dll.), hooks, sub-agen, bot Telegram, plugin custom/hosted,
-tool `ui_*` (rbxui), pencarian dokumentasi Roblox, lampiran dan screenshot (`upload_image`), snapshot/undo, ringkas
+tool `ui_*` (rbxui), pencarian dokumentasi Roblox, lampiran gambar dari pengguna (`upload_image`), snapshot/undo, ringkas
 chat, cabang dan antrean chat, `pronesia ask` dari terminal, pasang skill dari GitHub, konfigurasi MCP untuk Devin,
 pengaturan aturan global dan folder Rojo dari jendela. Semua itu tetap ada di ProNesiaCLI v1.
 

@@ -40,7 +40,7 @@ pub async fn handle(http: &reqwest::Client, url: &str, token: &str, message: Val
             let version = if ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"].contains(&asked) { asked } else { "2025-03-26" };
             Ok(json!({ "protocolVersion": version, "capabilities": { "tools": {} },
                 "serverInfo": { "name": "ProNesiaCLI2", "version": crate::VERSION },
-                "instructions": "Before project work, read get_context (section \"work\") and check the live map with project_tree. Changes you propose wait in the Changes tab of ProNesia CLI 2; never claim a pending proposal has been applied." }))
+                "instructions": "Before project work, read get_context (section \"work\") and check the live map with project_tree. Changes you propose wait in the Changes tab of ProNesia CLI 2; never claim a pending proposal has been applied. You can test and look: playtest (start, stop, or test = play a few seconds, read the Output, stop), studio_output for prints/warnings/errors, studio_screenshot to see the viewport. Verify script changes with playtest action \"test\"." }))
         }
         "ping" => Ok(json!({})),
         "tools/list" | "tools/call" => {

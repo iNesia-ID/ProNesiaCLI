@@ -16,7 +16,9 @@
   <span id="pending" class="badge warn hidden"></span>
   <span class="spacer"></span>
   <span id="version" class="muted"></span>
+  <button id="quit" title="Hentikan ProNesia CLI 2. Studio akan terputus sampai pronesia2.exe dibuka lagi.">Keluar</button>
 </header>
+<div id="notice" class="notice hidden"><span id="notice-text"></span> <button id="notice-close">Tutup</button></div>
 <nav class="tabs" id="tabs">
   <button data-tab="terminal" class="active">Terminal</button>
   <button data-tab="ai">AI</button>
@@ -150,7 +152,9 @@
       </div>
       <button id="set-save" class="primary">Simpan</button> <span id="set-status" class="muted"></span>
     </div>
-    <div class="card"><h3>Tentang</h3><pre id="set-about" class="code small"></pre></div>
+    <div class="card"><h3>Tentang</h3>
+      <p class="muted">ProNesia CLI 2 tetap berjalan saat jendela ini ditutup, supaya Studio tetap terhubung. Buka lagi dengan klik dua kali pronesia2.exe, hentikan dengan tombol Keluar di atas.</p>
+      <pre id="set-about" class="code small"></pre></div>
   </section>
 </main>
 <div id="toast" class="toast hidden"></div>

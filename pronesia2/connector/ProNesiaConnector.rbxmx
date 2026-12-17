@@ -1,26 +1,37 @@
 <roblox version="4"><Item class="Script" referent="PNC2_Main"><Properties><string name="Name">ProNesiaConnector</string><ProtectedString name="Source">-- ProNesia Connector: plugin penghubung tanpa panel untuk ProNesia CLI 2 (aplikasi di luar Roblox Studio).
 -- Plugin ini hanya menjalankan perintah Studio dari aplikasi (baca/ubah script, bangun, animasi) dan mengirim Output.
 -- Jangan pernah memasukkan Script ini ke experience yang dipublikasikan.
+--
+-- Dibuat seringan mungkin karena versi pertama dilaporkan membuat Studio tertutup sendiri saat aktif bersama
+-- plugin ProNesiaCLI v1: tanpa tombol toolbar, menunggu Studio selesai memuat, modul berat dimuat saat dipakai,
+-- Output baru dipantau setelah tersambung, dan tidak menulis ke place saat Studio dibuka.
 assert(plugin, "Install ProNesia Connector as a local Studio plugin")
+local RunService = game:GetService("RunService")
 -- Saat Play, Studio menjalankan salinan plugin di DataModel server dan client: salinan itu hanya meneruskan Output.
-if not game:GetService("RunService"):IsEdit() then
+if not RunService:IsEdit() then
 	require(script.LogForwarder).start(plugin)
 	return
 end
 
+local alive = true
+local logConnection = nil
+local bridge = nil
+plugin.Unloading:Connect(function()
+	alive = false
+	if logConnection then logConnection:Disconnect() end
+	-- Jangan menahan Studio saat plugin dimuat ulang atau Studio ditutup.
+	if bridge and bridge.connected then task.spawn(function() pcall(function() bridge:disconnect() end) end) end
+end)
+
+-- Biarkan Studio selesai memuat jendela dan plugin lain dulu.
+task.wait(5)
+if not alive then return end
+
 local LogService = game:GetService("LogService")
 local Bridge = require(script.Bridge)
-local StudioTools = require(script.StudioTools)
-local Extras = require(script.Extras)
-
-local bridge = Bridge.new(plugin)
-StudioTools.bridge = bridge
-local alive = true
+bridge = Bridge.new(plugin)
 local status = ""
-
-local toolbar = plugin:CreateToolbar("ProNesia CLI 2")
-local button = toolbar:CreateButton("ProNesiaConnector", "Sambungan ke ProNesia CLI 2. Klik untuk menyambung ulang.", "", "ProNesia 2")
-button.ClickableWhenViewportHidden = true
+local tools = nil
 
 local function setStatus(text)
 	if status == text then return end
@@ -29,60 +40,62 @@ local function setStatus(text)
 end
 
 local function dispatch(name, args)
-	local extra = Extras[name]
-	if extra then return extra(args or {}, StudioTools) end
-	return StudioTools.dispatch(name, args)
+	if not tools then
+		local StudioTools = require(script.StudioTools)
+		StudioTools.bridge = bridge
+		tools = { studio = StudioTools, extras = require(script.Extras) }
+	end
+	local extra = tools.extras[name]
+	if extra then return extra(args or {}, tools.studio) end
+	return tools.studio.dispatch(name, args)
 end
 
-button.Click:Connect(function()
-	bridge.connected = false
-	status = ""
-end)
-
--- Output mode edit dikirim ke tab Logs aplikasi.
+-- Output mode edit dikirim ke tab Output aplikasi, mulai setelah tersambung pertama kali.
 local buffer = {}
-local logConnection = LogService.MessageOut:Connect(function(message, messageType)
-	table.insert(buffer, { at = os.time(), type = messageType.Name, source = "edit", message = string.sub(message, 1, 8000) })
-	if #buffer &gt; 2000 then table.remove(buffer, 1) end
-end)
-task.spawn(function()
-	while alive do
-		if bridge.connected and #buffer &gt; 0 then
-			local batch = {}
-			for index = 1, math.min(#buffer, 400) do batch[index] = buffer[index] end
-			local ok = pcall(function() bridge:request("/logs/push", { entries = batch }) end)
-			if ok then
-				for _ = 1, #batch do table.remove(buffer, 1) end
+local function watchOutput()
+	if logConnection then return end
+	logConnection = LogService.MessageOut:Connect(function(message, messageType)
+		table.insert(buffer, { at = os.time(), type = messageType.Name, source = "edit", message = string.sub(message, 1, 8000) })
+		if #buffer &gt; 2000 then table.remove(buffer, 1) end
+	end)
+	task.spawn(function()
+		while alive do
+			if bridge.connected and #buffer &gt; 0 then
+				local batch = {}
+				for index = 1, math.min(#buffer, 400) do batch[index] = buffer[index] end
+				local ok = pcall(function() bridge:request("/logs/push", { entries = batch }) end)
+				if ok then
+					for _ = 1, #batch do table.remove(buffer, 1) end
+				end
 			end
+			task.wait(1)
 		end
-		task.wait(0.5)
-	end
-end)
+	end)
+end
 
 -- Sambung, lalu long-poll /sync. Gagal = coba lagi dengan jeda, tanpa mengganggu Studio.
 task.spawn(function()
 	local failures = 0
 	while alive do
 		if bridge.token == "" then
-			setStatus("Token belum ada. Pasang ulang plugin dari ProNesia CLI 2 (Settings &gt; Pasang plugin).")
-			task.wait(10)
+			setStatus("Token belum ada. Pasang ulang plugin dari ProNesia CLI 2 (Pengaturan).")
+			task.wait(30)
 			continue
 		end
 		if not bridge.connected then
 			local ok, err = pcall(function() bridge:connect(bridge.token, bridge.project) end)
 			if ok then
 				failures = 0
-				button:SetActive(true)
 				setStatus("Tersambung ke ProNesia CLI 2 (place " .. bridge.project .. ").")
+				watchOutput()
 			else
 				failures += 1
-				button:SetActive(false)
 				if bridge.unauthorized then
-					setStatus("Token tidak cocok. Pasang ulang plugin dari ProNesia CLI 2.")
-				else
-					setStatus("Menunggu ProNesia CLI 2 dibuka… (" .. tostring(err) .. ")")
+					setStatus("Token tidak cocok. Pasang ulang plugin dari ProNesia CLI 2 (Pengaturan).")
+				elseif failures == 1 then
+					setStatus("Menunggu ProNesia CLI 2 dibuka.")
 				end
-				task.wait(math.min(15, 2 + failures))
+				task.wait(math.min(20, 3 + failures))
 				continue
 			end
 		end
@@ -92,17 +105,10 @@ task.spawn(function()
 		else
 			if not string.find(tostring(result), "slowing down", 1, true) then
 				bridge.connected = false
-				button:SetActive(false)
 			end
 			task.wait(2)
 		end
 	end
-end)
-
-plugin.Unloading:Connect(function()
-	alive = false
-	logConnection:Disconnect()
-	bridge:disconnect()
 end)
 </ProtectedString></Properties><Item class="ModuleScript" referent="PNC2_Animation"><Properties><string name="Name">Animation</string><ProtectedString name="Source">-- Keyframe animation core shared by the Animate tab and the AI tools: rig joints, pose evaluation with easing, and
 -- KeyframeSequence save/load in ServerStorage.RBX_ANIMSAVES (the same place Studio's Animation Editor uses).
@@ -834,7 +840,7 @@ function Bridge.placeIdentity(owner, keys)
 	local legacy = keys["local"]
 	local id = if type(legacy) == "string" then legacy else "local_" .. string.sub(string.gsub(HttpService:GenerateGUID(false), "-", ""), 1, 20)
 	keys["local"] = nil
-	if game:GetService("RunService"):IsEdit() then pcall(function() workspace:SetAttribute("ProNesiaProject", id) end) end
+	if game:GetService("RunService"):IsEdit() then task.delay(15, function() if workspace:GetAttribute("ProNesiaProject") == nil then pcall(function() workspace:SetAttribute("ProNesiaProject", id) end) end end) end
 	return id
 end
 
