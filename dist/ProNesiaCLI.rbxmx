@@ -1483,6 +1483,17 @@ function Bridge:acquire()
 end
 function Bridge:requestsPerMinute() return #self.sent end
 
+-- Studio answers a plugin request to a domain the user denied (or has not allowed yet) with an error, not a status.
+local PERMISSION_ERRORS = { "permission", "not allowed", "denied", "blocked", "not permitted" }
+function Bridge.isPermissionError(message)
+	local lower = string.lower(tostring(message))
+	if string.find(lower, "roblox resources", 1, true) then return false end
+	for _, needle in ipairs(PERMISSION_ERRORS) do
+		if string.find(lower, needle, 1, true) then return true end
+	end
+	return false
+end
+
 function Bridge.isSessionError(message)
 	for _, needle in ipairs(SESSION_ERRORS) do
 		if string.find(tostring(message), needle, 1, true) then return true end
@@ -1508,7 +1519,12 @@ function Bridge:request(endpoint, body)
 			self.tokens = -BUCKET_SIZE
 			error("Studio HTTP limit reached, slowing down…", 0)
 		end
-		error("Bridge is not running. No reinstall needed: run \"pronesia start\" in a terminal, or open Start menu &gt; ProNesiaCLI &gt; Start ProNesiaCLI.", 0)
+		-- Keep Studio's own reason: "bridge is not running" alone hid a blocked HTTP permission behind a running bridge.
+		local reason = string.sub(string.gsub(message, "^[%w_%.%-]+:%d+: ", ""), 1, 160)
+		if Bridge.isPermissionError(message) then
+			error("Studio memblokir koneksi plugin ke 127.0.0.1 (" .. reason .. "). Buka tab Plugins &gt; Manage Plugins, klik ikon izin di ProNesiaCLI, izinkan 127.0.0.1, lalu buka ulang Studio.", 0)
+		end
+		error("Bridge is not running. No reinstall needed: run \"pronesia start\" in a terminal, or open Start menu &gt; ProNesiaCLI &gt; Start ProNesiaCLI. (Studio: " .. reason .. ")", 0)
 	end
 	local parsed, decoded = pcall(HttpService.JSONDecode, HttpService, response.Body)
 	if not parsed then error("Bridge HTTP " .. tostring(response.StatusCode) .. ": " .. string.sub(tostring(response.Body), 1, 200), 0) end
@@ -8222,6 +8238,7 @@ function Terminal:paintWelcome()
 	local connected = self.app.bridge.connected
 	local busy = self.app.state == "connecting" or self.app.state == "reconnecting"
 	local body = if connected then "Connected. Start a " .. (SHELL_NAMES[self.shell] or self.shell) .. " session to begin."
+		elseif busy and self.app.connectError then "Belum tersambung ke bridge: " .. self.app.connectError
 		elseif busy then "Connecting to the ProNesia bridge on this PC…"
 		else "Not connected to the bridge yet. It runs on this PC and starts with Windows."
 	local action = if connected then "Start terminal" elseif busy then "Connecting…" else "Connect"
@@ -10206,16 +10223,20 @@ function App:connect()
 	local ok, result = pcall(function() return self.bridge:connect(token, settings.projectBox.Text) end)
 	self.connecting = false
 	if not ok then
+		self:noteConnectError(result)
 		self.autoReconnect = not self.bridge.unauthorized
 		self.nextConnectAttempt = os.clock() + 5
 		local message = string.lower(tostring(result))
 		-- Right after Studio opens: the bridge may still be starting, or the window that was just closed still holds
 		-- this map for a few seconds. Both clear up by themselves, so keep retrying quietly instead of asking to connect again.
 		local released = string.find(message, "another studio window", 1, true)
-		if not self.everConnected and (released or string.find(message, "bridge is not running", 1, true)) then
+		local blocked = string.find(message, "memblokir koneksi plugin", 1, true)
+		if not self.everConnected and (released or blocked or string.find(message, "bridge is not running", 1, true)) then
 			if released then self.nextConnectAttempt = os.clock() + 2 end
 			self:setState("reconnecting")
-			if not self.waitNoticed then
+			if blocked then
+				if not self.blockNoticed then self.blockNoticed = true; self:notice(result, "danger") end
+			elseif not self.waitNoticed then
 				self.waitNoticed = true
 				self:notice(if released then "This map is still held by a Studio window that just closed; connecting automatically…"
 					else "Waiting for the bridge to start; connecting automatically… If it stays like this, run \"pronesia start\" (no reinstall needed).", "info")
@@ -10225,6 +10246,7 @@ function App:connect()
 		self:setState(if self.bridge.unauthorized then "error" else "offline", if self.bridge.unauthorized then "Invalid token" else nil)
 		error(result, 0)
 	end
+	self.connectError = nil
 	self.autoReconnect = true
 	self.everConnected = true
 	self.folder = result.dataFolder
@@ -10265,6 +10287,15 @@ function App:scheduleMemorySync(delay)
 			if (self.currentTab == "Flow" or self.currentTab == "Docs") and page.onShow then task.spawn(function() page:onShow() end) end
 		end
 	end)
+end
+
+-- The last reason a connect or sync failed, shown in the Terminal card and written once to Output, so a stuck
+-- "Reconnecting…" always says why (a blocked HTTP permission, another window, the bridge not answering).
+function App:noteConnectError(message)
+	message = string.sub(string.gsub(tostring(message), "^[%w_%.%-]+:%d+: ", ""), 1, 300)
+	if self.connectError == message then return end
+	self.connectError = message
+	warn("[ProNesiaCLI] " .. message)
 end
 
 -- Silent retry while the bridge is not running yet.
@@ -10314,6 +10345,7 @@ function App:askAI(message)
 end
 
 function App:onSync(result)
+	self.connectError = nil
 	if self.state ~= "connected" then self:setState("connected") end
 	self:setBadge("Changes", result.pending or 0)
 	if result.terminal then self.pages.Terminal:onSync(result.terminal) end
@@ -10351,9 +10383,10 @@ function App:onSyncError(message, failures)
 		self:setLegacy(true)
 		return
 	end
-	-- The status pill already says "Reconnecting…"; only speak up once if it keeps failing.
+	-- The status pill already says "Reconnecting…"; the Terminal card and Output say why.
+	self:noteConnectError(message)
 	self:setState("reconnecting")
-	if failures == 5 then self:notice("Still trying to reach the bridge. Check that it is running on this PC.", "info") end
+	if failures == 5 then self:notice("Still trying to reach the bridge: " .. self.connectError, "info") end
 end
 
 function App:setLegacy(value)
