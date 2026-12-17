@@ -64,7 +64,7 @@ pub fn load_chat(app: &App, project: &str, id: &str) -> R<Value> {
     Ok(chat)
 }
 
-fn save_chat(app: &App, project: &str, chat: &Value) -> R<()> {
+pub fn save_chat(app: &App, project: &str, chat: &Value) -> R<()> {
     let id = chat["id"].as_str().unwrap_or("");
     Ok(write_json(&chat_file(app, project, id)?, chat)?)
 }
@@ -158,6 +158,11 @@ fn system_prompt(ctx: &ToolCtx) -> String {
 impl Ai {
     pub fn active_run(&self, chat: &str) -> Option<Arc<Run>> {
         self.runs.lock().unwrap().values().find(|r| r.chat == chat && *r.status.lock().unwrap() == "running").cloned()
+    }
+
+    /// Semua jawaban yang tercatat (yang masih berjalan maupun yang sudah selesai).
+    pub fn runs(&self) -> Vec<Arc<Run>> {
+        self.runs.lock().unwrap().values().cloned().collect()
     }
 
     pub fn run(&self, id: &str) -> R<Arc<Run>> {

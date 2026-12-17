@@ -6,7 +6,6 @@ use crate::ai::{self, SendOptions};
 use crate::app::App;
 use crate::providers;
 use crate::skills;
-use crate::terminal::{prepare_shell, Spawn};
 use crate::tools::{self, ToolCtx};
 use crate::util::*;
 use axum::body::Body;
@@ -94,6 +93,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/settings", get(settings_get).post(settings_save))
         .route("/api/plugin/install", post(plugin_install))
         .route("/api/quit", post(api_quit))
+        .merge(crate::telegram::ui_routes())
         .route_layer(middleware::from_fn_with_state(app.clone(), ui_guard));
 
     Router::new()
@@ -105,8 +105,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/logs/push", post(logs_push))
         .route("/screens/pixels", post(screens_pixels))
         .route("/launch", post(launch))
+        .route("/window/focus", post(window_focus))
         .route("/quit", post(quit))
         .route("/rpc", post(rpc))
+        .merge(crate::telegram::cli_routes())
         .route("/open", get(open))
         .route("/", get(index))
         .route("/assets/:file", get(asset))
@@ -205,6 +207,12 @@ async fn screens_pixels(State(app): S, headers: HeaderMap) -> R<AxJson<Value>> {
 async fn launch(State(app): S, headers: HeaderMap) -> R<AxJson<Value>> {
     connector_auth(&app, &headers)?;
     Ok(AxJson(json!({ "url": app.launch_url() })))
+}
+
+/// Klik dua kali lagi saat aplikasi punya jendela sendiri: munculkan jendela itu, jangan buka jendela kedua.
+async fn window_focus(State(app): S, headers: HeaderMap) -> R<AxJson<Value>> {
+    connector_auth(&app, &headers)?;
+    Ok(AxJson(json!({ "ok": app.focus_window() })))
 }
 
 /// Exe versi lain meminta aplikasi yang sedang jalan berhenti (dengan token PC ini).
@@ -319,7 +327,7 @@ async fn api_state(State(app): S, query: Q) -> R<AxJson<Value>> {
     }
     let project = query.get("project").cloned().unwrap_or_default();
     let mut out = json!({ "version": crate::VERSION, "projects": known, "places": app.hub.places(), "revision": app.hub.revision(), "dataRoot": app.store.root,
-        "notice": app.notice.lock().unwrap().clone() });
+        "notice": app.notice.lock().unwrap().clone(), "nativeWindow": app.has_window() });
     if !project.is_empty() {
         out["status"] = status_json(&app, &safe_id(&project)?)?;
     }
@@ -337,28 +345,10 @@ async fn api_sync(State(app): S, query: Q) -> R<AxJson<Value>> {
 
 async fn term_start(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
     let project = project_of(&body)?;
-    let shell = body["shell"].as_str().unwrap_or("").to_string();
-    let cwd = app.store.project_dir(&project)?.join("terminal");
-    let run_token = random_hex(24);
-    let url = app.base_url();
-    prepare_shell(&cwd, &app.exe, &url, &run_token, &app.store.config()["cliPaths"])?;
-    let env = vec![
-        ("PRONESIA_RUN_TOKEN".to_string(), run_token.clone()),
-        ("PRONESIA_BRIDGE_URL".to_string(), url),
-        ("PRONESIA_PROJECT".to_string(), project.clone()),
-    ];
-    let terminal = app.terminals.start(
-        app.hub.clone(),
-        Spawn {
-            project: &project,
-            shell: &shell,
-            cwd,
-            cols: body["cols"].as_u64().unwrap_or(100) as u16,
-            rows: body["rows"].as_u64().unwrap_or(30) as u16,
-            env,
-            run_token,
-        },
-    )?;
+    let shell = body["shell"].as_str().unwrap_or("");
+    let cols = body["cols"].as_u64().unwrap_or(100) as u16;
+    let rows = body["rows"].as_u64().unwrap_or(30) as u16;
+    let terminal = crate::terminal::open(&app, &project, shell, cols, rows)?;
     Ok(AxJson(json!({ "id": terminal.id })))
 }
 

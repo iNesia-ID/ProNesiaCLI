@@ -14,6 +14,7 @@ Pakai:
   pronesia2 install         Pasang plugin penghubung ke Roblox Studio
         [--plugins-dir DIR] folder Plugins lain
   pronesia2 token           Tampilkan folder data dan berkas token
+  pronesia2 telegram        Bot Telegram: status, token, on, off, pair, unpair, notif on|off
   pronesia2 mcp             Server MCP stdio (dipakai CLI AI di terminal ProNesia)
   pronesia2 --version
 
@@ -55,6 +56,30 @@ mod win {
         fn MessageBoxW(window: *mut c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
     }
 
+    #[link(name = "user32")]
+    extern "system" {
+        fn AllowSetForegroundWindow(process: u32) -> i32;
+    }
+
+    /// Klik dua kali lagi: izinkan aplikasi yang sudah jalan memajukan jendelanya.
+    pub fn allow_foreground() {
+        unsafe {
+            AllowSetForegroundWindow(u32::MAX);
+        }
+    }
+
+    /// Tanya sebelum menutup jendela saat masih ada terminal (claude, codex, dll.) yang berjalan.
+    pub fn confirm_close(window: &tao::window::Window, terminals: usize) -> bool {
+        use tao::platform::windows::WindowExtWindows;
+        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        let text = wide(&format!(
+            "Masih ada {terminals} terminal yang berjalan. Menutup jendela menghentikan ProNesia CLI 2, menutup terminal itu, dan memutus Studio.\n\nTutup sekarang?"
+        ));
+        let caption = wide("ProNesia CLI 2");
+        // MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2; IDYES = 6.
+        unsafe { MessageBoxW(window.hwnd() as *mut c_void, text.as_ptr(), caption.as_ptr(), 0x4 | 0x30 | 0x100) == 6 }
+    }
+
     /// Perintah teks (help, install, token) menulis ke konsol yang menjalankannya.
     pub fn attach_console() {
         unsafe {
@@ -75,6 +100,7 @@ mod win {
 #[cfg(not(windows))]
 mod win {
     pub fn attach_console() {}
+    pub fn allow_foreground() {}
     pub fn message(text: &str, _error: bool) {
         eprintln!("{text}");
     }
@@ -130,10 +156,32 @@ fn run(command: &str, args: &[String], gui: bool) -> anyhow::Result<()> {
             println!("Folder data: {}\nToken: {}", store.root.display(), store.root.join("connection-token.txt").display());
             Ok(())
         }
+        "telegram" => pronesia2::telegram::cli(&args[1..]),
         "" | "start" | "serve" => {
             let open_window = command != "serve" && !args.iter().any(|a| a == "--no-window");
             let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
-            runtime.block_on(start(open_window, gui))
+            match runtime.block_on(start(open_window, gui))? {
+                Started::Handled => Ok(()),
+                // Aplikasi lain (versi sama) sudah jalan tanpa jendela sendiri: jendela ini hanya tampilan.
+                Started::Client { url, port } => {
+                    show_window(&url, port, None);
+                    Ok(())
+                }
+                Started::Server { app, url, server } => {
+                    if open_window {
+                        let stopped = {
+                            let app = app.clone();
+                            async move { wait_stopped(&app, server, gui).await }
+                        };
+                        show_window(&url, app.port(), Some((app.clone(), &runtime, Box::pin(stopped))));
+                    } else {
+                        println!("Buka jendela: {url}");
+                        runtime.block_on(wait_stopped(&app, server, gui));
+                    }
+                    app.terminals.close_all();
+                    Ok(())
+                }
+            }
         }
         other => {
             eprintln!("Perintah tidak dikenal: {other}\n\n{HELP}");
@@ -142,14 +190,24 @@ fn run(command: &str, args: &[String], gui: bool) -> anyhow::Result<()> {
     }
 }
 
+/// Hasil menyalakan aplikasi.
+enum Started {
+    /// Aplikasi yang sudah jalan menangani klik dua kali ini (memunculkan jendelanya, atau mencetak alamat).
+    Handled,
+    /// Aplikasi versi sama sudah jalan tanpa jendela sendiri: buka jendela untuk alamat ini saja.
+    Client { url: String, port: u16 },
+    /// Server baru berjalan di proses ini.
+    Server { app: std::sync::Arc<App>, url: String, server: tokio::task::JoinHandle<()> },
+}
+
 /// Aplikasi lain di port ini? Kalau ProNesia CLI 2 versi lain, minta berhenti (pembaruan); kalau versi sama,
-/// minta jendela baru. Ok(true) = sudah ditangani, tidak perlu menjalankan server sendiri.
-async fn existing_instance(port: u16, token: &str, open_window: bool) -> anyhow::Result<bool> {
+/// munculkan jendelanya atau minta alamat jendela baru. Ok(None) = jalankan server sendiri.
+async fn existing_instance(port: u16, token: &str, open_window: bool) -> anyhow::Result<Option<Started>> {
     let http = reqwest::Client::builder().timeout(Duration::from_secs(5)).no_proxy().build()?;
     let base = format!("http://127.0.0.1:{port}");
     let health: serde_json::Value = match http.get(format!("{base}/health")).send().await {
         Ok(response) => response.json().await.unwrap_or_default(),
-        Err(_) => return Ok(false),
+        Err(_) => return Ok(None),
     };
     if health["name"] != "ProNesia CLI 2" {
         anyhow::bail!("Port {port} sedang dipakai program lain. Tutup program itu, lalu buka pronesia2.exe lagi.");
@@ -158,28 +216,100 @@ async fn existing_instance(port: u16, token: &str, open_window: bool) -> anyhow:
         let quit = http.post(format!("{base}/quit")).bearer_auth(token).send().await;
         if quit.map(|r| r.status().is_success()).unwrap_or(false) {
             log(&format!("Menghentikan ProNesia CLI 2 versi {} untuk diganti {}", health["version"], pronesia2::VERSION));
-            return Ok(false);
+            return Ok(None);
         }
         anyhow::bail!(
             "ProNesia CLI 2 versi lama ({}) masih berjalan. Tutup jendela PowerShell atau konsol yang menjalankannya, lalu buka pronesia2.exe lagi.",
             health["version"].as_str().unwrap_or("?")
         );
     }
+    if open_window {
+        // Proses yang diklik pengguna boleh memberi izin jendela lain maju ke depan (aturan foreground Windows).
+        win::allow_foreground();
+        let focused: serde_json::Value = match http.post(format!("{base}/window/focus")).bearer_auth(token).send().await {
+            Ok(response) => response.json().await.unwrap_or_default(),
+            Err(_) => serde_json::Value::Null,
+        };
+        if focused["ok"] == true {
+            return Ok(Some(Started::Handled));
+        }
+    }
     let body: serde_json::Value = http.post(format!("{base}/launch")).bearer_auth(token).send().await?.json().await?;
     match body["url"].as_str() {
+        Some(url) if open_window => Ok(Some(Started::Client { url: url.to_string(), port })),
         Some(url) => {
-            if open_window {
-                window::open(url);
-            } else {
-                println!("ProNesia CLI 2 sudah berjalan. Buka jendela: {url}");
-            }
-            Ok(true)
+            println!("ProNesia CLI 2 sudah berjalan. Buka jendela: {url}");
+            Ok(Some(Started::Handled))
         }
         None => anyhow::bail!("ProNesia CLI 2 lain sudah berjalan tapi menolak membuka jendela (token beda?)."),
     }
 }
 
-async fn start(open_window: bool, gui: bool) -> anyhow::Result<()> {
+type StopFuture<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>>;
+
+/// Tampilkan ProNesia CLI 2 di jendela sendiri (WebView2), atau di browser kalau tidak bisa.
+/// `owner` = aplikasi ini pemilik server: menutup jendela menghentikan aplikasi, dan berhentinya aplikasi (tombol
+/// Keluar, versi baru) menutup jendela. Tanpa `owner`, menutup jendela hanya menutup tampilan ini.
+#[cfg(windows)]
+fn show_window(url: &str, port: u16, owner: Option<(std::sync::Arc<App>, &tokio::runtime::Runtime, StopFuture<'static>)>) {
+    let data_dir = store::default_root().join("webview2");
+    let native = match window::Native::create(url, port, &data_dir) {
+        Ok(native) => native,
+        Err(reason) => {
+            log(&format!("Jendela sendiri tidak bisa dibuka, pakai browser: {reason}"));
+            window::open(url);
+            if let Some((_, runtime, stopped)) = owner {
+                runtime.block_on(stopped);
+            }
+            return;
+        }
+    };
+    log("Jendela ProNesia CLI 2 dibuka (WebView2).");
+    let app = owner.map(|(app, runtime, stopped)| {
+        let control = native.control();
+        let focus = control.clone();
+        *app.window_focus.lock().unwrap() = Some(std::sync::Arc::new(move || focus.focus()));
+        runtime.spawn(async move {
+            stopped.await;
+            control.close();
+        });
+        app
+    });
+    native.run(|window| {
+        let Some(app) = &app else { return true };
+        let open = app.terminals.alive_count();
+        open == 0 || win::confirm_close(window, open)
+    });
+    if let Some(app) = app {
+        *app.window_focus.lock().unwrap() = None;
+        log("Jendela ditutup, aplikasi berhenti.");
+    }
+}
+
+#[cfg(not(windows))]
+fn show_window(url: &str, _port: u16, owner: Option<(std::sync::Arc<App>, &tokio::runtime::Runtime, StopFuture<'static>)>) {
+    window::open(url);
+    if let Some((_, runtime, stopped)) = owner {
+        runtime.block_on(stopped);
+    }
+}
+
+/// Tunggu sampai aplikasi berhenti: server mati, tombol Keluar atau /quit, atau Ctrl+C di konsol.
+async fn wait_stopped(app: &App, server: tokio::task::JoinHandle<()>, gui: bool) {
+    let ctrl_c = async {
+        // Tanpa konsol, ctrl_c bisa gagal; jangan sampai itu menutup aplikasi.
+        if gui || tokio::signal::ctrl_c().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    tokio::select! {
+        _ = server => log("Server berhenti."),
+        _ = app.shutdown.notified() => log("Keluar dari aplikasi."),
+        _ = ctrl_c => {}
+    }
+}
+
+async fn start(open_window: bool, gui: bool) -> anyhow::Result<Started> {
     let port: u16 = std::env::var("PRONESIA2_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(pronesia2::app::DEFAULT_PORT);
     let root = store::default_root();
     let store = store::Store::open(&root).map_err(|e| anyhow::anyhow!("Folder data {} tidak bisa dipakai: {e}", root.display()))?;
@@ -191,8 +321,10 @@ async fn start(open_window: bool, gui: bool) -> anyhow::Result<()> {
             Ok(started) => break started,
             Err(error) => {
                 attempt += 1;
-                if attempt == 1 && existing_instance(port, &token, open_window).await? {
-                    return Ok(());
+                if attempt == 1 {
+                    if let Some(handled) = existing_instance(port, &token, open_window).await? {
+                        return Ok(handled);
+                    }
                 }
                 if attempt >= 20 {
                     anyhow::bail!("Port {port} masih dipakai ({error}). Tutup program yang memakainya, lalu buka pronesia2.exe lagi.");
@@ -223,22 +355,5 @@ async fn start(open_window: bool, gui: bool) -> anyhow::Result<()> {
         }
     }
     let url = app.launch_url();
-    if open_window {
-        window::open(&url);
-    } else {
-        println!("Buka jendela: {url}");
-    }
-    let ctrl_c = async {
-        // Tanpa konsol, ctrl_c bisa gagal; jangan sampai itu menutup aplikasi.
-        if gui || tokio::signal::ctrl_c().await.is_err() {
-            std::future::pending::<()>().await;
-        }
-    };
-    tokio::select! {
-        _ = server => log("Server berhenti."),
-        _ = app.shutdown.notified() => log("Keluar dari aplikasi."),
-        _ = ctrl_c => {}
-    }
-    app.terminals.close_all();
-    Ok(())
+    Ok(Started::Server { app, url, server })
 }
