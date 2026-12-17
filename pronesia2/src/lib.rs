@@ -11,6 +11,7 @@ pub mod skills;
 pub mod store;
 pub mod studio;
 pub mod studio_mcp;
+pub mod telegram;
 pub mod terminal;
 pub mod tools;
 pub mod util;
@@ -37,5 +38,7 @@ pub async fn serve(app: Arc<app::App>, port: u16) -> anyhow::Result<(u16, tokio:
     let handle = tokio::spawn(async move {
         let _ = axum::serve(listener, router).await;
     });
+    // Bot Telegram (kalau dinyalakan di Pengaturan) berjalan selama server berjalan.
+    telegram::start(&app);
     Ok((port, handle))
 }

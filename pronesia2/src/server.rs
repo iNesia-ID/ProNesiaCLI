@@ -6,7 +6,6 @@ use crate::ai::{self, SendOptions};
 use crate::app::App;
 use crate::providers;
 use crate::skills;
-use crate::terminal::{prepare_shell, Spawn};
 use crate::tools::{self, ToolCtx};
 use crate::util::*;
 use axum::body::Body;
@@ -89,6 +88,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/settings", get(settings_get).post(settings_save))
         .route("/api/plugin/install", post(plugin_install))
         .route("/api/quit", post(api_quit))
+        .merge(crate::telegram::ui_routes())
         .route_layer(middleware::from_fn_with_state(app.clone(), ui_guard));
 
     Router::new()
@@ -103,6 +103,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/window/focus", post(window_focus))
         .route("/quit", post(quit))
         .route("/rpc", post(rpc))
+        .merge(crate::telegram::cli_routes())
         .route("/open", get(open))
         .route("/", get(index))
         .route("/assets/:file", get(asset))
@@ -339,28 +340,10 @@ async fn api_sync(State(app): S, query: Q) -> R<AxJson<Value>> {
 
 async fn term_start(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
     let project = project_of(&body)?;
-    let shell = body["shell"].as_str().unwrap_or("").to_string();
-    let cwd = app.store.project_dir(&project)?.join("terminal");
-    let run_token = random_hex(24);
-    let url = app.base_url();
-    prepare_shell(&cwd, &app.exe, &url, &run_token, &app.store.config()["cliPaths"])?;
-    let env = vec![
-        ("PRONESIA_RUN_TOKEN".to_string(), run_token.clone()),
-        ("PRONESIA_BRIDGE_URL".to_string(), url),
-        ("PRONESIA_PROJECT".to_string(), project.clone()),
-    ];
-    let terminal = app.terminals.start(
-        app.hub.clone(),
-        Spawn {
-            project: &project,
-            shell: &shell,
-            cwd,
-            cols: body["cols"].as_u64().unwrap_or(100) as u16,
-            rows: body["rows"].as_u64().unwrap_or(30) as u16,
-            env,
-            run_token,
-        },
-    )?;
+    let shell = body["shell"].as_str().unwrap_or("");
+    let cols = body["cols"].as_u64().unwrap_or(100) as u16;
+    let rows = body["rows"].as_u64().unwrap_or(30) as u16;
+    let terminal = crate::terminal::open(&app, &project, shell, cols, rows)?;
     Ok(AxJson(json!({ "id": terminal.id })))
 }
 

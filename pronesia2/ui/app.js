@@ -111,7 +111,7 @@ async function refreshTab() {
     case "explorer": return S.exLoaded ? null : loadExplorer();
     case "logs": return loadLogs();
     case "skills": return loadSkills();
-    case "settings": return loadSettings();
+    case "settings": return Promise.all([loadSettings(), loadTelegram()]);
   }
 }
 
@@ -568,6 +568,45 @@ $("set-save").addEventListener("click", guard(async () => {
   const cliPaths = {}; for (const n of ["claude", "codex", "gemini", "devin"]) cliPaths[n] = $("cli-" + n).value;
   await api("/api/settings", { cliPaths }); $("set-status").textContent = "Disimpan. Berlaku untuk terminal baru.";
 }));
+
+// ---------- Telegram ----------
+let tgEnabled = false;
+function showTelegram(t) {
+  tgEnabled = !!t.enabled;
+  const lines = [
+    "Bot: " + (t.enabled ? (t.running ? "menyala" + (t.bot ? " (" + t.bot + ")" : "") : "menyala, belum tersambung ke Telegram") : "mati"),
+    "Token: " + (t.hasToken ? "sudah diisi" : "belum diisi"),
+    "HP: " + (t.paired ? "terpasang" + (t.userName ? " (" + t.userName + ")" : "") : "belum dipasangkan"),
+  ];
+  if (t.lastError) lines.push("Galat terakhir: " + t.lastError);
+  if (t.v1Enabled && t.enabled) lines.push("Bot Telegram di ProNesiaCLI v1 juga menyala. Satu bot hanya bisa dipakai satu program: matikan di v1 dengan pronesia telegram off.");
+  $("tg-status").textContent = lines.join("\n");
+  $("tg-enable").textContent = t.enabled ? "Matikan" : "Nyalakan";
+  $("tg-enable").disabled = !t.hasToken && !t.enabled;
+  $("tg-pair").disabled = !t.enabled || !t.hasToken;
+  $("tg-unpair").disabled = !t.paired;
+  $("tg-notify").checked = !!t.notify;
+  if (t.paired) $("tg-code").textContent = "";
+}
+async function loadTelegram() { showTelegram(await api("/api/telegram")); }
+$("tg-token-save").addEventListener("click", guard(async () => {
+  const token = $("tg-token").value.trim();
+  if (!token) return toast("Tempel token bot dari BotFather dulu.", true);
+  showTelegram(await api("/api/telegram/token", { token })); $("tg-token").value = ""; toast("Token disimpan.");
+}));
+$("tg-enable").addEventListener("click", guard(async () => {
+  showTelegram(await api("/api/telegram/enable", { enabled: !tgEnabled }));
+  setTimeout(() => loadTelegram().catch(() => {}), 2500);
+}));
+$("tg-pair").addEventListener("click", guard(async () => {
+  const r = await api("/api/telegram/pair", {});
+  $("tg-code").textContent = "Kirim pesan ini ke bot dari HP dalam 10 menit: /pair " + r.code + " (kode hanya berlaku sekali, jangan dibagikan).";
+}));
+$("tg-unpair").addEventListener("click", guard(async () => {
+  if (!confirm("Lepas HP yang terpasang? Bot tidak menerima perintah sampai dipasangkan lagi.")) return;
+  showTelegram(await api("/api/telegram/unpair", {}));
+}));
+$("tg-notify").addEventListener("change", guard(async () => { showTelegram(await api("/api/telegram/notify", { enabled: $("tg-notify").checked })); }));
 
 $("notice-close").addEventListener("click", () => { localStorage.setItem("pn2.notice", $("notice-text").textContent); $("notice").classList.add("hidden"); });
 $("quit").addEventListener("click", guard(async () => {
