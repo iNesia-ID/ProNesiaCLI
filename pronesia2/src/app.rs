@@ -32,6 +32,8 @@ pub struct App {
     pub shutdown: tokio::sync::Notify,
     /// Pesan sekali untuk jendela UI, misalnya plugin penghubung baru dipasang.
     pub notice: Mutex<Option<String>>,
+    /// Ada kalau aplikasi ini punya jendela sendiri (WebView2): memunculkan jendela itu ke depan.
+    pub window_focus: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 impl App {
@@ -50,6 +52,7 @@ impl App {
             exe: std::env::current_exe().unwrap_or_else(|_| PathBuf::from("pronesia2")),
             shutdown: tokio::sync::Notify::new(),
             notice: Mutex::new(None),
+            window_focus: Mutex::new(None),
         })
     }
 
@@ -84,6 +87,22 @@ impl App {
 
     pub fn quit(&self) {
         self.shutdown.notify_one();
+    }
+
+    pub fn has_window(&self) -> bool {
+        self.window_focus.lock().unwrap().is_some()
+    }
+
+    /// Munculkan jendela sendiri ke depan. false kalau aplikasi ini tidak punya jendela sendiri.
+    pub fn focus_window(&self) -> bool {
+        let focus = self.window_focus.lock().unwrap().clone();
+        match focus {
+            Some(focus) => {
+                focus();
+                true
+            }
+            None => false,
+        }
     }
 
     pub fn launch_url(&self) -> String {
