@@ -454,7 +454,7 @@ async fn term_list(State(app): S, query: Q) -> R<AxJson<Value>> {
 
 async fn term_screen(State(app): S, query: Q) -> R<AxJson<Value>> {
     let terminal = app.terminals.get(q(&query, "id")?)?;
-    let scroll = query.get("scroll").and_then(|v| v.parse().ok()).unwrap_or(0usize).min(2000);
+    let scroll = query.get("scroll").and_then(|v| v.parse().ok()).unwrap_or(0usize).min(5000);
     Ok(AxJson(terminal.screen(scroll)))
 }
 
