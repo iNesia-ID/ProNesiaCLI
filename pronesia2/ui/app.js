@@ -161,15 +161,22 @@ function color(c) {
   if (c < 232) { const n = c - 16, s = [0, 95, 135, 175, 215, 255]; return `rgb(${s[Math.floor(n / 36)]},${s[Math.floor(n / 6) % 6]},${s[n % 6]})`; }
   const g = 8 + (c - 232) * 10; return `rgb(${g},${g},${g})`;
 }
-let termScroll = 0, rendering = false;
+let termScroll = 0, rendering = false, renderAgain = false, termInfo = {};
 async function renderScreen() {
-  if (!S.term || rendering) return;
-  rendering = true;
+  if (!S.term) return;
+  if (rendering) { renderAgain = true; return; }
+  rendering = true; renderAgain = false;
   try {
     const id = S.term;
     const scr = await api("/api/terminal/screen?" + qs({ id, scroll: termScroll }));
     if (id !== S.term) return;
     S.termVersions[id] = scr.version;
+    termInfo = scr;
+    // Riwayat bisa lebih pendek dari yang diminta: jangan menggulir melewati baris pertama.
+    if (termScroll > (scr.history || 0)) termScroll = scr.history || 0;
+    const badge = $("term-scrolled");
+    badge.classList.toggle("hidden", !scr.scrollback);
+    badge.textContent = "↑ " + scr.scrollback + " baris ke atas · gulir ke bawah atau ketik untuk kembali";
     if (window.getSelection().toString() && document.activeElement !== $("term-wrap")) return;
     const pre = $("term-screen"); const frag = document.createDocumentFragment();
     scr.lines.forEach((runs, row) => {
@@ -197,7 +204,7 @@ async function renderScreen() {
     });
     pre.textContent = ""; pre.append(frag);
     document.title = scr.title ? scr.title + " · ProNesia CLI 2" : "ProNesia CLI 2";
-  } catch (e) { /* terminal mungkin sudah ditutup */ } finally { rendering = false; }
+  } catch (e) { /* terminal mungkin sudah ditutup */ } finally { rendering = false; if (renderAgain) renderScreen(); }
 }
 
 function termSize() {
@@ -222,7 +229,8 @@ window.addEventListener("resize", fitTerminal);
 let inputQueue = "", sending = false;
 function sendInput(data) {
   if (!S.term || !data) return;
-  termScroll = 0; inputQueue += data; flushInput();
+  if (termScroll) { termScroll = 0; renderScreen(); }
+  inputQueue += data; flushInput();
 }
 async function flushInput() {
   if (sending || !inputQueue) return;
@@ -240,6 +248,12 @@ $("term-wrap").addEventListener("keydown", (e) => {
     navigator.clipboard.writeText(window.getSelection().toString()); window.getSelection().removeAllRanges(); e.preventDefault(); return;
   }
   if (e.ctrlKey && !e.altKey && (k === "v" || k === "V")) return; // biarkan event paste
+  // Shift+PageUp/PageDown dan Shift+Home/End menggulir riwayat, seperti terminal lain.
+  if (e.shiftKey && !e.ctrlKey && !e.altKey && (k === "PageUp" || k === "PageDown" || k === "Home" || k === "End")) {
+    const page = Math.max(1, (termInfo.rows || 24) - 2);
+    e.preventDefault();
+    scrollTerm(k === "PageUp" ? page : k === "PageDown" ? -page : k === "Home" ? 5000 : -5000); return;
+  }
   let data = null;
   if (k === "Tab" && e.shiftKey) data = "\x1b[Z";
   else if (KEYS[k]) data = (e.altKey ? "\x1b" : "") + KEYS[k];
@@ -250,9 +264,43 @@ $("term-wrap").addEventListener("keydown", (e) => {
   if (data !== null) { e.preventDefault(); sendInput(data); }
 });
 $("term-wrap").addEventListener("paste", (e) => { e.preventDefault(); sendInput((e.clipboardData.getData("text") || "").replace(/\r?\n/g, "\r")); });
+// Gulir riwayat. Touchpad mengirim delta kecil, jadi dikumpulkan dulu.
+let wheelRest = 0;
+function scrollTerm(lines) {
+  if (!S.term || !lines) return;
+  const max = termInfo.history === undefined ? 5000 : termInfo.history;
+  const next = Math.max(0, Math.min(max, termScroll + lines));
+  if (next === termScroll) return;
+  termScroll = next; renderScreen();
+}
+// Program layar penuh (mis. sebagian CLI AI) tidak punya riwayat di terminal: gulir diteruskan ke programnya,
+// sebagai gulir mouse kalau programnya meminta mouse, atau sebagai panah atas/bawah seperti terminal lain.
+function wheelToApp(up, count, e) {
+  let data = "";
+  if (termInfo.mouse) {
+    const box = $("term-screen").getBoundingClientRect();
+    const cw = box.width / Math.max(1, termInfo.cols), ch = box.height / Math.max(1, termInfo.rows);
+    const col = Math.max(1, Math.min(termInfo.cols, Math.floor((e.clientX - box.left) / cw) + 1));
+    const row = Math.max(1, Math.min(termInfo.rows, Math.floor((e.clientY - box.top) / ch) + 1));
+    const button = up ? 64 : 65;
+    const one = termInfo.sgrMouse ? "\x1b[<" + button + ";" + col + ";" + row + "M"
+      : "\x1b[M" + String.fromCharCode(32 + button, 32 + Math.min(col, 223), 32 + Math.min(row, 223));
+    data = one.repeat(count);
+  } else {
+    data = (termInfo.appCursor ? (up ? "\x1bOA" : "\x1bOB") : (up ? "\x1b[A" : "\x1b[B")).repeat(count);
+  }
+  inputQueue += data; flushInput();
+}
 $("term-wrap").addEventListener("wheel", (e) => {
   if (!S.term) return; e.preventDefault();
-  termScroll = Math.max(0, Math.min(2000, termScroll + (e.deltaY < 0 ? 3 : -3))); renderScreen();
+  const px = e.deltaMode === 1 ? e.deltaY * 17 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+  // Sekitar 3 baris per takik roda (100 piksel).
+  wheelRest += px;
+  const lines = Math.trunc(wheelRest / 33);
+  if (!lines) return;
+  wheelRest -= lines * 33;
+  if (termInfo.altScreen && !termScroll) wheelToApp(lines < 0, Math.max(1, Math.round(Math.abs(lines) / 3)), e);
+  else scrollTerm(-lines);
 }, { passive: false });
 
 // ---------- AI ----------

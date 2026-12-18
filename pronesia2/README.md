@@ -57,7 +57,9 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 
 ## Fitur di versi ini
 
-- **Terminal**: PowerShell, PowerShell 7 atau cmd di dalam jendela (ConPTY), banyak tab, warna, riwayat gulir.
+- **Terminal**: PowerShell, PowerShell 7 atau cmd di dalam jendela (ConPTY), banyak tab, warna, riwayat gulir 5000 baris
+  (roda mouse, touchpad, atau Shift+PageUp/PageDown; tanda di pojok kanan atas menunjukkan sedang melihat riwayat).
+  Di program layar penuh, gulir diteruskan ke programnya seperti di Windows Terminal.
   `claude`, `codex`, `gemini` dan `devin` otomatis memakai tool ProNesia lewat MCP dengan token khusus terminal itu
   (Devin CLI lewat `.devin/mcp_config.local.json`). Kalau server MCP Roblox Studio sudah diaktifkan, keempatnya juga
   mendapat `Roblox_Studio`. Skill yang menyala ditulis ke `.claude/skills` dan `.devin/skills` supaya Claude Code dan

@@ -11,13 +11,16 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+/// Baris riwayat yang disimpan tiap terminal untuk digulir ke atas.
+const SCROLLBACK: usize = 5000;
+
 pub struct Terminal {
     pub id: String,
     pub project: String,
     pub shell: String,
     pub run_token: String,
     pub created_at: String,
-    parser: Mutex<vt100::Parser>,
+    parser: Mutex<vt100::Parser<Title>>,
     writer: Mutex<Box<dyn Write + Send>>,
     master: Mutex<Box<dyn MasterPty + Send>>,
     child: Mutex<Box<dyn Child + Send + Sync>>,
@@ -25,6 +28,16 @@ pub struct Terminal {
     pub alive: AtomicBool,
     history: Mutex<Vec<String>>,
     line: Mutex<String>,
+}
+
+/// Judul jendela yang diatur program lewat OSC 0/2 (vt100 0.16 melaporkannya lewat callback).
+#[derive(Default)]
+pub struct Title(String);
+
+impl vt100::Callbacks for Title {
+    fn set_window_title(&mut self, _: &mut vt100::Screen, title: &[u8]) {
+        self.0 = String::from_utf8_lossy(title).into_owned();
+    }
 }
 
 pub struct Spawn<'a> {
@@ -114,7 +127,7 @@ impl Terminals {
             shell: spec.shell.to_string(),
             run_token: spec.run_token,
             created_at: now_iso(),
-            parser: Mutex::new(vt100::Parser::new(rows, cols, 2000)),
+            parser: Mutex::new(vt100::Parser::new_with_callbacks(rows, cols, SCROLLBACK, Title::default())),
             writer: Mutex::new(writer),
             master: Mutex::new(pair.master),
             child: Mutex::new(child),
@@ -249,7 +262,7 @@ impl Terminal {
     pub fn resize(&self, cols: u16, rows: u16) -> R<()> {
         let (cols, rows) = clamp_size(cols, rows);
         self.master.lock().unwrap().resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 }).map_err(|e| ApiError::bad(e.to_string()))?;
-        self.parser.lock().unwrap().set_size(rows, cols);
+        self.parser.lock().unwrap().screen_mut().set_size(rows, cols);
         self.version.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
@@ -263,7 +276,10 @@ impl Terminal {
     /// Warna: -1 default, 0..255 indeks, >= 0x1000000 berarti RGB (nilai - 0x1000000).
     pub fn screen(&self, scrollback: usize) -> Value {
         let mut parser = self.parser.lock().unwrap();
-        parser.set_scrollback(scrollback);
+        // Panjang riwayat yang bisa digulir: vt100 membatasi offset ke panjang riwayat.
+        parser.screen_mut().set_scrollback(usize::MAX);
+        let history = parser.screen().scrollback();
+        parser.screen_mut().set_scrollback(scrollback);
         let screen = parser.screen();
         let (rows, cols) = screen.size();
         let color = |c: vt100::Color| -> i64 {
@@ -308,12 +324,19 @@ impl Terminal {
         }
         let (cursor_row, cursor_col) = screen.cursor_position();
         let scrolled = screen.scrollback();
-        parser.set_scrollback(0);
+        // Program layar penuh (layar alternatif) tidak punya riwayat: gulir mouse diteruskan ke programnya.
+        let alt = screen.alternate_screen();
+        let mouse = screen.mouse_protocol_mode() != vt100::MouseProtocolMode::None;
+        let sgr = screen.mouse_protocol_encoding() == vt100::MouseProtocolEncoding::Sgr;
+        let app_cursor = screen.application_cursor();
+        let hidden = screen.hide_cursor();
+        parser.screen_mut().set_scrollback(0);
         json!({
             "id": self.id, "rows": rows, "cols": cols, "lines": lines,
-            "cursor": { "row": cursor_row, "col": cursor_col, "visible": !screen_hidden(&parser) && scrolled == 0 },
-            "scrollback": scrolled, "alive": self.alive.load(Ordering::Relaxed),
-            "version": self.version.load(Ordering::Relaxed), "title": parser.screen().title(),
+            "cursor": { "row": cursor_row, "col": cursor_col, "visible": !hidden && scrolled == 0 },
+            "scrollback": scrolled, "history": history, "altScreen": alt, "mouse": mouse, "sgrMouse": sgr, "appCursor": app_cursor,
+            "alive": self.alive.load(Ordering::Relaxed),
+            "version": self.version.load(Ordering::Relaxed), "title": parser.callbacks().0.clone(),
         })
     }
 
@@ -321,10 +344,6 @@ impl Terminal {
     pub fn text(&self) -> String {
         self.parser.lock().unwrap().screen().contents()
     }
-}
-
-fn screen_hidden(parser: &vt100::Parser) -> bool {
-    parser.screen().hide_cursor()
 }
 
 fn ps_quote(value: &str) -> String {
@@ -554,6 +573,48 @@ mod tests {
         assert_eq!(terminals.list("p").len(), 1);
         terminals.close(&terminal.id).unwrap();
         assert!(terminals.get(&terminal.id).is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn scrolls_far_back_and_reports_full_screen_programs() {
+        let hub = Arc::new(Hub::new());
+        let terminals = Terminals::default();
+        let dir = std::env::temp_dir().join(format!("pn2-scroll-{}", new_id()));
+        let terminal =
+            terminals.start(hub, Spawn { project: "p", shell: "sh", cwd: dir.clone(), cols: 80, rows: 24, env: vec![], run_token: "t".into() }).unwrap();
+        let wait = |needle: &str| {
+            for _ in 0..100 {
+                if terminal.text().contains(needle) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            panic!("{needle} tidak muncul: {}", terminal.text());
+        };
+        terminal.write("i=0; while [ $i -lt 120 ]; do echo baris-$i; i=$((i+1)); done; echo selesai-$((1+1))\r").unwrap();
+        wait("selesai-2");
+        let row0 = |screen: &Value| screen["lines"][0].as_array().unwrap().iter().map(|run| run[0].as_str().unwrap()).collect::<String>();
+        let now = terminal.screen(0);
+        assert!(now["history"].as_u64().unwrap() >= 90, "riwayat tersimpan: {}", now["history"]);
+        assert_eq!(now["altScreen"], false);
+        // Menggulir lebih jauh dari satu layar (dulu membuat vt100 panik).
+        let far = terminal.screen(60);
+        assert_eq!(far["scrollback"], 60);
+        assert!(row0(&far).starts_with("baris-"), "baris lama tampil: {}", row0(&far));
+        let top = terminal.screen(5000);
+        assert_eq!(top["scrollback"], top["history"], "gulir dibatasi panjang riwayat");
+        assert!(top["lines"].as_array().unwrap().iter().any(|l| l.to_string().contains("baris-0\"")), "baris pertama bisa dicapai");
+        assert_eq!(terminal.screen(0)["scrollback"], 0, "posisi gulir tidak tertinggal");
+
+        terminal.write("printf '\\033[?1049h\\033[?1000h\\033[?1006hlayar-penuh'\r").unwrap();
+        wait("layar-penuh");
+        let full = terminal.screen(0);
+        assert_eq!(full["altScreen"], true);
+        assert_eq!(full["mouse"], true);
+        assert_eq!(full["sgrMouse"], true);
+        terminals.close(&terminal.id).unwrap();
         let _ = std::fs::remove_dir_all(dir);
     }
 
