@@ -221,7 +221,9 @@ async fn health(State(app): S) -> impl IntoResponse {
 async fn connect(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
     connector_auth(&app, &headers)?;
     let project = project_of(&body)?;
-    let result = app.hub.connect(&project, body["session"].as_str().unwrap_or(""), body["label"].as_str().unwrap_or(""))?;
+    let session = body["session"].as_str().unwrap_or("");
+    let result = app.hub.connect(&project, session, body["label"].as_str().unwrap_or(""))?;
+    app.hub.set_connector(&project, session, body["connector"].as_str().unwrap_or(""));
     app.store.project_dir(&project)?;
     Ok(AxJson(result))
 }
@@ -406,6 +408,8 @@ fn status_json(app: &App, project: &str) -> R<Value> {
         "revision": app.hub.revision(),
         "places": app.hub.places(),
         "connected": app.hub.is_connected(project),
+        // Studio tersambung, tapi masih menjalankan plugin yang lebih lama dari yang terpasang (tetap berfungsi).
+        "pluginOutdated": app.hub.connector(project).is_some_and(|build| build != crate::install::connector_build()),
         "pending": app.pending_count(project),
         "terminals": app.terminals.versions(project),
     }))
@@ -1094,5 +1098,10 @@ async fn animator_remove() -> R<AxJson<Value>> {
 async fn plugin_install(State(app): S) -> R<AxJson<Value>> {
     let path = crate::install::install(&app.store, None)?;
     *app.notice.lock().unwrap() = None;
-    Ok(AxJson(json!({ "path": path, "message": "Plugin penghubung terpasang. Buka ulang place di Roblox Studio." })))
+    let message = if app.hub.places().is_empty() {
+        "Plugin penghubung terpasang. Studio yang sudah terbuka memuat plugin baru saat place dibuka lagi; setelah itu plugin menyambung sendiri setiap kali aplikasi atau Studio dibuka."
+    } else {
+        "Plugin penghubung diperbarui. Studio tetap tersambung dengan plugin yang sedang berjalan; versi baru dipakai saat Studio memuat ulang plugin."
+    };
+    Ok(AxJson(json!({ "path": path, "message": message })))
 }

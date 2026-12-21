@@ -367,7 +367,7 @@ async fn start(open_window: bool, gui: bool) -> anyhow::Result<Started> {
             match install::ensure(&app.store, None) {
                 Ok(Some(path)) => {
                     log(&format!("Plugin penghubung diperbarui: {}", path.display()));
-                    app.set_notice("Plugin penghubung Roblox Studio sudah diperbarui. Kalau Studio sedang terbuka, tutup lalu buka lagi place-nya.");
+                    app.set_notice("Plugin penghubung Roblox Studio sudah diperbarui. Studio yang sedang terbuka tetap tersambung dengan plugin lama; versi baru dipakai saat Studio memuat ulang plugin.");
                 }
                 Ok(None) => {}
                 Err(error) => log(&format!("Plugin penghubung gagal diperbarui: {}", error.message)),

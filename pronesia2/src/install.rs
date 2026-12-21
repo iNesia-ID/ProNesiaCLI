@@ -27,12 +27,24 @@ pub fn plugins_dir() -> Option<PathBuf> {
     None
 }
 
+/// Sidik isi plugin penghubung (FNV-1a 64 bit dari templatnya). Plugin mengirimkannya saat menyambung, jadi
+/// aplikasi tahu apakah Studio sudah memuat plugin terbaru atau masih menjalankan yang lama.
+pub fn connector_build() -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in TEMPLATE.bytes() {
+        hash ^= byte as u64;
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
 /// Isi plugin dengan token tertanam.
 pub fn plugin_xml(token: &str) -> R<String> {
     check(token.len() >= 32 && token.chars().all(|c| c.is_ascii_hexdigit()), "Connection token is invalid")?;
     check(TEMPLATE.matches(MARKER).count() == 1, "Connector template is damaged")?;
     let config = format!(
-        "<Item class=\"ModuleScript\" referent=\"PNC2_Config\"><Properties><string name=\"Name\">Config</string><ProtectedString name=\"Source\">-- Dibuat oleh pronesia2 install. Token ini hanya untuk PC ini; jangan dibagikan.\nreturn {{ token = \"{token}\" }}\n</ProtectedString></Properties></Item>"
+        "<Item class=\"ModuleScript\" referent=\"PNC2_Config\"><Properties><string name=\"Name\">Config</string><ProtectedString name=\"Source\">-- Dibuat oleh pronesia2 install. Token ini hanya untuk PC ini; jangan dibagikan.\nreturn {{ token = \"{token}\", build = \"{build}\" }}\n</ProtectedString></Properties></Item>",
+        build = connector_build()
     );
     Ok(TEMPLATE.replacen(MARKER, &config, 1))
 }
@@ -115,6 +127,8 @@ mod tests {
         for module in ["Bridge", "StudioTools", "Extras", "LogForwarder", "Animation", "Attach", "Version"] {
             assert!(xml.contains(&format!("<string name=\"Name\">{module}</string>")), "{module} ada di plugin");
         }
+        assert!(xml.contains(&format!("build = \"{}\"", connector_build())), "sidik plugin ikut tertanam");
+        assert_eq!(connector_build().len(), 16);
         assert!(plugin_xml("not-hex").is_err());
     }
 

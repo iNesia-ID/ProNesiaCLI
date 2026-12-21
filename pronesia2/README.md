@@ -19,7 +19,7 @@ menjadi `.exe`.)
 Saat dibuka, aplikasi:
 
 - memasang atau memperbarui plugin penghubung di `%LOCALAPPDATA%\Roblox\Plugins\ProNesiaConnector.rbxmx` dengan token
-  PC ini, lalu memberi tahu di jendela kalau Studio perlu membuka ulang place-nya;
+  PC ini, lalu memberi tahu di jendela kalau plugin diperbarui;
 - membuka ProNesia CLI 2 di **jendela sendiri** (WebView2 bawaan Windows 10/11), tanpa Chrome atau browser lain, tanpa
   tab dan tanpa ekstensi. Kalau WebView2 Runtime tidak ada, aplikasi terbuka di browser bawaan seperti sebelumnya, dan
   alasannya dicatat di `pronesia2.log`;
@@ -34,7 +34,10 @@ mencoba lagi sendiri kalau aplikasi belum dibuka. Plugin ini tidak punya tombol 
 Kalau belum tersambung, Output menuliskan alasannya (aplikasi belum dibuka, token tidak cocok, place masih tercatat
 di jendela Studio yang baru ditutup, atau galat lain dari Studio). Aplikasi otomatis pindah ke place yang baru
 tersambung kalau place yang sedang dipilih tidak tersambung, dan Studio yang membuka ulang place yang sama tersambung
-lagi dalam beberapa detik.
+lagi dalam beberapa detik. Studio tidak perlu ditutup untuk menyambung: plugin terus mencari aplikasi selama Studio
+terbuka (aplikasi dibuka belakangan, dibuka ulang, atau sambungan putus). Setelah plugin diperbarui, Studio yang sedang
+terbuka tetap tersambung dengan plugin lamanya, dan lencana menulis "plugin versi lama" sampai Studio memuat plugin
+baru (otomatis kalau pengaturan Studio "Reload plugin on file changes" menyala, atau saat place dibuka lagi).
 
 Kalau ada yang gagal, aplikasi menampilkan kotak pesan dan mencatatnya di `pronesia2.log` di folder data. Membuka exe
 versi baru saat versi lama masih jalan menghentikan versi lama lebih dulu.

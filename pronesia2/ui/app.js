@@ -71,7 +71,11 @@ async function loadState() {
 function applyStatus(st) {
   S.status = st;
   const conn = $("conn");
-  conn.textContent = st.connected ? "Studio terhubung" : st.places.length ? "Studio terhubung ke place lain (pilih di daftar place)" : "Studio belum terhubung";
+  conn.textContent = st.connected ? (st.pluginOutdated ? "Studio terhubung (plugin versi lama)" : "Studio terhubung")
+    : st.places.length ? "Studio terhubung ke place lain (pilih di daftar place)" : "Studio belum terhubung";
+  conn.title = st.connected && st.pluginOutdated
+    ? "Studio masih menjalankan plugin penghubung yang lama. Semuanya tetap berfungsi; versi baru dipakai saat Studio memuat ulang plugin (misalnya saat place dibuka lagi)."
+    : "Plugin di Studio mencari aplikasi ini terus-menerus dan menyambung sendiri.";
   conn.className = "badge " + (st.connected ? "on" : "off");
   const pend = $("pending");
   pend.textContent = st.pending + " usulan menunggu"; pend.classList.toggle("hidden", !st.pending);
