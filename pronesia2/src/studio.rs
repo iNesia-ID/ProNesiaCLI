@@ -23,6 +23,8 @@ struct Session {
     seen: Instant,
     polling: usize,
     connected_at: String,
+    /// Sidik plugin yang dikirim saat menyambung (kosong untuk plugin lama yang belum mengirimnya).
+    connector: String,
 }
 
 struct Command {
@@ -105,7 +107,10 @@ impl Hub {
             let released = previous.polling == 0 && age > TAKEOVER;
             check(released || age > LEASE, "This map is still registered to another Studio window. Close it there or use a different project key.")?;
         }
-        inner.sessions.insert(project.to_string(), Session { id: session.to_string(), label, seen: Instant::now(), polling: 0, connected_at: now_iso() });
+        inner.sessions.insert(
+            project.to_string(),
+            Session { id: session.to_string(), label, seen: Instant::now(), polling: 0, connected_at: now_iso(), connector: String::new() },
+        );
         // Perintah untuk sesi lama dikirim ulang ke sesi baru.
         for command in inner.commands.iter_mut().filter(|c| c.project == project) {
             command.sent = None;
@@ -113,6 +118,22 @@ impl Hub {
         drop(inner);
         self.wake();
         Ok(json!({ "connected": true, "project": project, "version": crate::VERSION }))
+    }
+
+    /// Catat sidik plugin yang dipakai sesi aktif place ini.
+    pub fn set_connector(&self, project: &str, session: &str, build: &str) {
+        let mut inner = self.inner.lock().unwrap();
+        if let Some(active) = inner.sessions.get_mut(project) {
+            if active.id == session {
+                active.connector = clip(build, 64);
+            }
+        }
+    }
+
+    /// Sidik plugin sesi aktif place ini, kalau Studio tersambung.
+    pub fn connector(&self, project: &str) -> Option<String> {
+        let inner = self.inner.lock().unwrap();
+        inner.sessions.get(project).filter(|s| s.seen.elapsed() < LEASE).map(|s| s.connector.clone())
     }
 
     /// Sesi ini harus sesi aktif place tersebut.
@@ -149,7 +170,7 @@ impl Hub {
             .sessions
             .iter()
             .filter(|(_, s)| s.seen.elapsed() < LEASE)
-            .map(|(project, s)| json!({ "project": project, "name": s.label, "connectedAt": s.connected_at }))
+            .map(|(project, s)| json!({ "project": project, "name": s.label, "connectedAt": s.connected_at, "connector": s.connector }))
             .collect();
         rows.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
         rows

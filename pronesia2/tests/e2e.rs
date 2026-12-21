@@ -257,6 +257,20 @@ async fn studio_explorer_docs_and_proposal_apply() {
     let state = env.get(&format!("/api/state?project={project}")).await;
     assert_eq!(state["status"]["connected"], true);
     assert_eq!(state["places"][0]["name"], "Kampung Nelayan");
+    assert_eq!(state["status"]["pluginOutdated"], true, "plugin tanpa sidik dianggap versi lama, tetap tersambung");
+    // Plugin terbaru mengirim sidiknya saat menyambung ulang dengan sesi yang sama.
+    let reconnect = env
+        .http
+        .post(format!("{}/connect", env.base))
+        .bearer_auth(&env.app.store.token)
+        .json(&json!({ "project": project, "session": "studio-1", "label": "Kampung Nelayan", "connector": pronesia2::install::connector_build() }))
+        .send()
+        .await
+        .unwrap();
+    assert!(reconnect.status().is_success());
+    let state = env.get(&format!("/api/state?project={project}")).await;
+    assert_eq!(state["status"]["pluginOutdated"], false);
+    assert_eq!(state["places"][0]["connector"], pronesia2::install::connector_build());
 
     let tree = env.post_ok("/api/studio/command", json!({ "project": project, "name": "explorer_children", "args": { "path": [] } })).await;
     assert_eq!(tree["children"][0]["name"], "Workspace");

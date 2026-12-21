@@ -17,13 +17,16 @@ local alive = true
 local logConnection = nil
 local bridge = nil
 local hosted = nil
+-- Diganti di bawah: apakah salinan plugin ini masih pemilik sesi di jendela Studio ini.
+local stillOwner = function() return true end
 plugin.Unloading:Connect(function()
 	alive = false
 	-- Plugin hosted yang sedang terbuka dibersihkan (panel, koneksi) seperti di v1.
 	if hosted then pcall(function() hosted:destroy() end) end
 	if logConnection then logConnection:Disconnect() end
 	-- Jangan menahan Studio saat plugin dimuat ulang atau Studio ditutup.
-	if bridge and bridge.connected then task.spawn(function() pcall(function() bridge:disconnect() end) end) end
+	-- Salinan yang sudah digantikan salinan baru tidak melepas sesi yang kini dipakai salinan baru.
+	if bridge and bridge.connected and stillOwner() then task.spawn(function() pcall(function() bridge:disconnect() end) end) end
 end)
 
 -- Biarkan Studio selesai memuat jendela dan plugin lain dulu.
@@ -33,11 +36,30 @@ if not alive then return end
 local LogService = game:GetService("LogService")
 local Bridge = require(script.Bridge)
 bridge = Bridge.new(plugin)
+-- Sidik plugin ini (ditanam pronesia2 install di modul Config), dikirim ke aplikasi saat menyambung supaya
+-- aplikasi tahu apakah Studio sudah memakai plugin terbaru.
+local build = ""
+pcall(function()
+	local config = script:FindFirstChild("Config")
+	local values = if config then require(config) else nil
+	if type(values) == "table" and type(values.build) == "string" then build = values.build end
+end)
+local baseRequest = bridge.request
+function bridge:request(endpoint, body)
+	body = body or {}
+	if endpoint == "/connect" then body.connector = build end
+	return baseRequest(self, endpoint, body)
+end
+
 -- Satu sesi per jendela Studio: kalau plugin dimuat ulang (misalnya setelah dipasang ulang) di jendela yang sama,
 -- pakai lagi sesi yang sama supaya aplikasi langsung menerimanya, tanpa menunggu sesi lama dilepas.
+-- Salinan terbaru menjadi pemilik; salinan lama yang masih berjalan berhenti sendiri.
+local HttpService = game:GetService("HttpService")
+local instanceId = HttpService:GenerateGUID(false)
+local holder = nil
 pcall(function()
 	local core = game:GetService("CoreGui")
-	local holder = core:FindFirstChild("ProNesiaConnectorSession")
+	holder = core:FindFirstChild("ProNesiaConnectorSession")
 	if holder and holder:IsA("StringValue") and string.match(holder.Value, "^[%w%-]+$") then
 		bridge.session = holder.Value
 	else
@@ -47,7 +69,13 @@ pcall(function()
 		holder.Value = bridge.session
 		holder.Parent = core
 	end
+	holder:SetAttribute("Owner", instanceId)
 end)
+stillOwner = function()
+	if not holder then return true end
+	local ok, owner = pcall(function() return holder:GetAttribute("Owner") end)
+	return not ok or owner == nil or owner == instanceId
+end
 local status = ""
 local tools = nil
 
@@ -134,38 +162,52 @@ local function connectFailure(err, failures)
 	return math.min(10, 2 + failures)
 end
 
+-- Satu putaran: sambung kalau perlu, lalu satu long-poll. Mengembalikan jeda sebelum putaran berikutnya.
+local failures = 0
+local function step()
+	if bridge.token == "" then
+		setStatus("Token belum ada. Pasang ulang plugin dari ProNesia CLI 2 (Pengaturan).")
+		return 30
+	end
+	if not bridge.connected then
+		local ok, err = pcall(function() bridge:connect(bridge.token, bridge.project) end)
+		if not ok then
+			failures += 1
+			return connectFailure(err, failures)
+		end
+		failures = 0
+		setStatus("Tersambung ke ProNesia CLI 2 (place " .. bridge.project .. ").")
+		watchOutput()
+	end
+	local ok, result = pcall(function() return bridge:sync({ wait = 8000 }) end)
+	if ok then
+		-- Salinan lama yang sudah digantikan tidak menjalankan perintah: aplikasi mengirim ulang ke salinan baru.
+		if stillOwner() and type(result) == "table" then bridge:handleCommands(result.commands, dispatch) end
+		return 0
+	end
+	if string.find(tostring(result), "slowing down", 1, true) then return 2 end
+	bridge.connected = false
+	setStatus("Sambungan ke ProNesia CLI 2 terputus. Menyambung lagi…")
+	return 1
+end
+
+-- Plugin terus mencari aplikasi selama Studio terbuka: aplikasi dibuka belakangan, ditutup lalu dibuka lagi,
+-- atau sambungan putus, semuanya tersambung lagi sendiri tanpa membuka ulang Studio. Galat tak terduga di satu
+-- putaran tidak menghentikan pencarian.
 task.spawn(function()
-	local failures = 0
 	while alive do
-		if bridge.token == "" then
-			setStatus("Token belum ada. Pasang ulang plugin dari ProNesia CLI 2 (Pengaturan).")
-			task.wait(30)
-			continue
+		if not stillOwner() then
+			-- Plugin dimuat ulang di jendela ini: salinan baru yang menyambung.
+			alive = false
+			break
 		end
-		if not bridge.connected then
-			local ok, err = pcall(function() bridge:connect(bridge.token, bridge.project) end)
-			if ok then
-				failures = 0
-				setStatus("Tersambung ke ProNesia CLI 2 (place " .. bridge.project .. ").")
-				watchOutput()
-			else
-				failures += 1
-				task.wait(connectFailure(err, failures))
-				continue
-			end
+		local ok, delay = pcall(step)
+		if not ok then
+			setStatus("Galat di plugin penghubung, mencoba lagi: " .. string.sub(tostring(delay), 1, 200))
+			bridge.connected = false
+			delay = 5
 		end
-		local ok, result = pcall(function() return bridge:sync({ wait = 8000 }) end)
-		if ok then
-			bridge:handleCommands(result.commands, dispatch)
-		else
-			if not string.find(tostring(result), "slowing down", 1, true) then
-				bridge.connected = false
-				setStatus("Sambungan ke ProNesia CLI 2 terputus. Menyambung lagi…")
-				task.wait(1)
-			else
-				task.wait(2)
-			end
-		end
+		if delay and delay &gt; 0 then task.wait(delay) end
 	end
 end)
 </ProtectedString></Properties><Item class="ModuleScript" referent="PNC2_Animation"><Properties><string name="Name">Animation</string><ProtectedString name="Source">-- Keyframe animation core shared by the Animate tab and the AI tools: rig joints, pose evaluation with easing, and
