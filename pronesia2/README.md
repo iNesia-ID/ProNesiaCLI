@@ -31,6 +31,10 @@ Saat dibuka, aplikasi:
 Buka place di Roblox Studio. Di Output muncul `[ProNesia CLI 2] Tersambung ke ProNesia CLI 2.` dan di aplikasi lencana
 berubah menjadi **Studio terhubung**. Plugin menunggu sekitar 5 detik setelah Studio terbuka, lalu menyambung dan
 mencoba lagi sendiri kalau aplikasi belum dibuka. Plugin ini tidak punya tombol toolbar.
+Kalau belum tersambung, Output menuliskan alasannya (aplikasi belum dibuka, token tidak cocok, place masih tercatat
+di jendela Studio yang baru ditutup, atau galat lain dari Studio). Aplikasi otomatis pindah ke place yang baru
+tersambung kalau place yang sedang dipilih tidak tersambung, dan Studio yang membuka ulang place yang sama tersambung
+lagi dalam beberapa detik.
 
 Kalau ada yang gagal, aplikasi menampilkan kotak pesan dan mencatatnya di `pronesia2.log` di folder data. Membuka exe
 versi baru saat versi lama masih jalan menghentikan versi lama lebih dulu.

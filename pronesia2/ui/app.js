@@ -58,6 +58,7 @@ async function loadState() {
     $("notice").classList.remove("hidden");
   }
   const connected = new Map(st.places.map((p) => [p.project, p.name]));
+  S.seenPlaces = S.seenPlaces || new Set(st.places.map((p) => p.project));
   const all = [...new Set([...st.places.map((p) => p.project), ...st.projects])];
   const saved = localStorage.getItem("pn2.project");
   if (!S.project) S.project = (st.places[0] && st.places[0].project) || (all.includes(saved) ? saved : all[0]) || "default";
@@ -70,11 +71,23 @@ async function loadState() {
 function applyStatus(st) {
   S.status = st;
   const conn = $("conn");
-  conn.textContent = st.connected ? "Studio terhubung" : "Studio belum terhubung";
+  conn.textContent = st.connected ? "Studio terhubung" : st.places.length ? "Studio terhubung ke place lain (pilih di daftar place)" : "Studio belum terhubung";
   conn.className = "badge " + (st.connected ? "on" : "off");
   const pend = $("pending");
   pend.textContent = st.pending + " usulan menunggu"; pend.classList.toggle("hidden", !st.pending);
   const names = new Set([...$("place").options].map((o) => o.value));
+  // Studio baru tersambung ke place lain sementara place yang dipilih tidak tersambung (misalnya aplikasi dibuka
+  // sebelum Studio, atau map yang belum disimpan mendapat kunci baru): pindah ke place itu, kecuali AI sedang berjalan.
+  const seen = S.seenPlaces || new Set();
+  const fresh = st.places.filter((p) => !seen.has(p.project));
+  S.seenPlaces = new Set(st.places.map((p) => p.project));
+  if (!st.connected && fresh.length && !S.run) {
+    const place = fresh[0];
+    S.project = place.project; localStorage.setItem("pn2.project", S.project);
+    toast("Studio tersambung: pindah ke " + (place.name || place.project) + ".");
+    loadState().then(resetProject).catch(() => {});
+    return;
+  }
   if (st.places.some((p) => !names.has(p.project))) loadState().catch(() => {});
 }
 

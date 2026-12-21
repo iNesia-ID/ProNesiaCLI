@@ -9,7 +9,10 @@ use std::time::{Duration, Instant};
 use tokio::sync::{oneshot, watch};
 
 pub const LEASE: Duration = Duration::from_secs(45);
-pub const TAKEOVER: Duration = Duration::from_secs(15);
+/// Jendela lama yang tidak sedang long-poll dan diam selama ini dianggap sudah tertutup, sehingga Studio yang
+/// membuka ulang place yang sama tidak menunggu sewa 45 detik habis. Sesi hidup selalu kembali long-poll dalam
+/// beberapa detik, jadi 8 detik masih aman.
+pub const TAKEOVER: Duration = Duration::from_secs(8);
 pub const REDELIVER: Duration = Duration::from_secs(5);
 pub const COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
 const LOG_KEEP: usize = 3000;
@@ -306,6 +309,24 @@ mod tests {
         assert!(hub.touch("place_1", "b").is_err());
         hub.disconnect("place_1", "a");
         assert!(hub.connect("place_1", "b", "Map").is_ok());
+    }
+
+    #[test]
+    fn closed_window_is_taken_over_quickly() {
+        let hub = Hub::new();
+        hub.connect("place_1", "a", "Map").unwrap();
+        // Jendela lama tertutup tanpa /disconnect: diam lebih lama dari TAKEOVER dan tidak sedang long-poll.
+        hub.inner.lock().unwrap().sessions.get_mut("place_1").unwrap().seen = Instant::now() - TAKEOVER - Duration::from_secs(1);
+        assert!(hub.connect("place_1", "b", "Map").is_ok(), "Studio yang membuka ulang place tidak menunggu sewa 45 detik");
+        assert!(hub.touch("place_1", "a").is_err());
+        // Sesi yang sedang long-poll tetap dilindungi walau lama.
+        {
+            let mut inner = hub.inner.lock().unwrap();
+            let s = inner.sessions.get_mut("place_1").unwrap();
+            s.polling = 1;
+            s.seen = Instant::now() - TAKEOVER - Duration::from_secs(1);
+        }
+        assert!(hub.connect("place_1", "c", "Map").is_err());
     }
 
     #[tokio::test]

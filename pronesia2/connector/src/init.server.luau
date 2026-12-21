@@ -33,6 +33,21 @@ if not alive then return end
 local LogService = game:GetService("LogService")
 local Bridge = require(script.Bridge)
 bridge = Bridge.new(plugin)
+-- Satu sesi per jendela Studio: kalau plugin dimuat ulang (misalnya setelah dipasang ulang) di jendela yang sama,
+-- pakai lagi sesi yang sama supaya aplikasi langsung menerimanya, tanpa menunggu sesi lama dilepas.
+pcall(function()
+	local core = game:GetService("CoreGui")
+	local holder = core:FindFirstChild("ProNesiaConnectorSession")
+	if holder and holder:IsA("StringValue") and string.match(holder.Value, "^[%w%-]+$") then
+		bridge.session = holder.Value
+	else
+		holder = Instance.new("StringValue")
+		holder.Name = "ProNesiaConnectorSession"
+		holder.Archivable = false
+		holder.Value = bridge.session
+		holder.Parent = core
+	end
+end)
 local status = ""
 local tools = nil
 
@@ -97,6 +112,28 @@ local function watchOutput()
 end
 
 -- Sambung, lalu long-poll /sync. Gagal = coba lagi dengan jeda, tanpa mengganggu Studio.
+-- Alasan gagal ditulis di Output (sekali tiap alasan berubah) supaya terlihat kenapa belum tersambung.
+local function connectFailure(err, failures)
+	local message = tostring(err)
+	if bridge.unauthorized then
+		setStatus("Token tidak cocok. Pasang ulang plugin dari ProNesia CLI 2 (Pengaturan).")
+		return 10
+	end
+	if string.find(message, "another Studio window", 1, true) then
+		-- Jendela Studio lama untuk place ini baru saja ditutup: aplikasi melepasnya dalam beberapa detik.
+		setStatus("Place ini masih tercatat di jendela Studio lain. Mencoba lagi sebentar lagi…")
+		return 3
+	end
+	if string.find(message, "is not running", 1, true) then
+		setStatus("Menunggu ProNesia CLI 2 dibuka.")
+	elseif Bridge.isBlockedAddress(message) then
+		setStatus("Studio menolak alamat localhost:38475. " .. string.sub(message, 1, 200))
+	else
+		setStatus("Belum tersambung: " .. string.sub(message, 1, 200))
+	end
+	return math.min(10, 2 + failures)
+end
+
 task.spawn(function()
 	local failures = 0
 	while alive do
@@ -113,12 +150,7 @@ task.spawn(function()
 				watchOutput()
 			else
 				failures += 1
-				if bridge.unauthorized then
-					setStatus("Token tidak cocok. Pasang ulang plugin dari ProNesia CLI 2 (Pengaturan).")
-				elseif failures == 1 then
-					setStatus("Menunggu ProNesia CLI 2 dibuka.")
-				end
-				task.wait(math.min(20, 3 + failures))
+				task.wait(connectFailure(err, failures))
 				continue
 			end
 		end
@@ -128,8 +160,11 @@ task.spawn(function()
 		else
 			if not string.find(tostring(result), "slowing down", 1, true) then
 				bridge.connected = false
+				setStatus("Sambungan ke ProNesia CLI 2 terputus. Menyambung lagi…")
+				task.wait(1)
+			else
+				task.wait(2)
 			end
-			task.wait(2)
 		end
 	end
 end)
