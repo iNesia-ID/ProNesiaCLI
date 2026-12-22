@@ -33,7 +33,7 @@ def call(name, args):
     if name == "get_console_output":
         return text("\n".join(log))
     if name == "screen_capture":
-        return {"content": [{"type": "text", "text": "viewport"}, {"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgo="}]}
+        return {"content": [{"type": "text", "text": "viewport"}, {"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGP4z8AARAAI/gH/xp559wAAAABJRU5ErkJggg=="}]}
     if name == "execute_luau":
         return text("ran: " + args.get("code", ""))
     if name == "script_read":

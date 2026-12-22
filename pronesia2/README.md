@@ -84,7 +84,10 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   CLI di terminal membangun lewat `run_luau` ProNesia.
 - **Uji dan lihat (baru)**: AI dan CLI di terminal bisa menekan Play/Stop (`playtest`, termasuk `test`: main beberapa
   detik, baca Output, lalu berhenti), membaca Output Studio (`studio_output`) dan mengambil screenshot viewport
-  (`studio_screenshot`, tampil di tab AI dan dilihat model). Semua tool bawaan Roblox Studio ikut tersedia sebagai
+  (`studio_screenshot`, tampil di tab AI dan dilihat model). Dengan `views` (misalnya `["all"]` = depan, kanan, atas,
+  miring) dan `model`, kamera viewport diarahkan ke model dari tiap sudut, semua gambar digabung menjadi satu lembar,
+  lalu kamera dikembalikan ke posisi semula. AI memakainya sesudah membangun model 3D untuk membandingkan hasil dengan
+  permintaan atau gambar referensi (mode edit). Semua tool bawaan Roblox Studio ikut tersedia sebagai
   `roblox_*` (yang mengubah place memakai kartu persetujuan). Ini memakai server MCP bawaan Studio, bukan plugin
   penghubung, jadi plugin tetap ringan. Aktifkan sekali di Studio: Assistant > ... > Manage MCP Servers >
   **Enable Studio as MCP server**. Tanpa itu, screenshot memakai gambar jendela Studio.
