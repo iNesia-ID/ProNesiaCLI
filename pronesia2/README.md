@@ -69,8 +69,8 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   Di program layar penuh, gulir diteruskan ke programnya seperti di Windows Terminal.
   `claude`, `codex`, `gemini` dan `devin` otomatis memakai tool ProNesia lewat MCP dengan token khusus terminal itu
   (Devin CLI lewat `.devin/mcp_config.local.json`). Kalau server MCP Roblox Studio sudah diaktifkan, keempatnya juga
-  mendapat `Roblox_Studio`. Skill yang menyala ditulis ke `.claude/skills` dan `.devin/skills` supaya Claude Code dan
-  Devin CLI memakainya langsung.
+  mendapat `Roblox_Studio`. Skill yang menyala ditulis ke `.claude/skills`, `.devin/skills` dan `.agents/skills` supaya
+  Claude Code, Devin CLI, Codex CLI dan Gemini CLI memakainya langsung (dimuat sendiri saat tugasnya cocok).
 - **AI**: chat dengan OpenAI, Anthropic, Gemini, OpenRouter, Groq, DeepSeek, Mistral, xAI, 9router, Ollama, LM Studio
   dan provider custom. Mode Tinjau, Langsung dan Rencana, effort, daftar model, tugas AI, kartu persetujuan untuk
   `run_luau`, `anim_build` dan `anim_nesia` (sekali, untuk chat ini, atau tolak).

@@ -440,11 +440,15 @@ pub fn refresh_context(app: &crate::app::App, project: &str, all: bool) {
     }
 }
 
-/// Skill yang menyala ditulis ke .claude/skills dan .devin/skills (sama dengan writeNativeSkills v1). Skill yang mati
-/// atau dihapus juga hilang dari sana.
+/// Skill yang menyala ditulis ke .claude/skills dan .devin/skills (sama dengan writeNativeSkills v1), dan ke
+/// .agents/skills yang dibaca Codex CLI dan Gemini CLI (tambahan v2). Skill yang mati atau dihapus juga hilang dari sana.
+/// Folder skill bawaan CLI: Claude Code (.claude), Devin CLI (.devin), Codex CLI dan Gemini CLI (.agents). Gemini juga
+/// membaca .gemini/skills, tapi tidak ditulis supaya skill yang sama tidak muncul dua kali.
+pub const NATIVE_SKILL_DIRS: [&str; 3] = [".claude", ".devin", ".agents"];
+
 pub fn write_native_skills(store: &crate::store::Store, project: &str, cwd: &Path) -> R<()> {
     let enabled: Vec<Value> = crate::skills::list(store, project)?.into_iter().filter(|s| s["enabled"] == true).collect();
-    for config in [".claude", ".devin"] {
+    for config in NATIVE_SKILL_DIRS {
         let root = cwd.join(config).join("skills");
         std::fs::create_dir_all(&root)?;
         let wanted: Vec<&str> = enabled.iter().filter_map(|s| s["id"].as_str()).collect();
@@ -654,7 +658,7 @@ mod tests {
         crate::skills::save_local(&store, "p", &json!({ "name": "Pet follow", "description": "Use for pets", "instructions": "Ikuti pemain." }), "user")
             .unwrap();
         write_native_skills(&store, "p", &cwd).unwrap();
-        for config in [".claude", ".devin"] {
+        for config in NATIVE_SKILL_DIRS {
             let root = cwd.join(config).join("skills");
             assert!(std::fs::read_to_string(root.join("pet-follow").join("SKILL.md")).unwrap().contains("Ikuti pemain."));
             assert!(root.join("roblox-ui-studio").join("SKILL.md").is_file(), "skill bawaan yang menyala ikut");
@@ -665,6 +669,7 @@ mod tests {
         crate::skills::toggle(&store, "p", "pet-follow", false).unwrap();
         write_native_skills(&store, "p", &cwd).unwrap();
         assert!(!cwd.join(".devin").join("skills").join("pet-follow").exists(), "skill yang dimatikan hilang dari folder CLI");
+        assert!(!cwd.join(".agents").join("skills").join("pet-follow").exists(), "juga dari folder Codex/Gemini");
         let _ = std::fs::remove_dir_all(dir);
     }
 
