@@ -100,6 +100,11 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   dengan namanya, dan persetujuan tetap ditanyakan ke kamu. Buat, matikan atau hapus sub-agen sendiri di tab Skill;
   file `agents/*.md` dan `agents.json` dipakai bersama v1.
 - **Aturan global** dari `global-rules.md` ikut dibaca AI.
+- **Tidak mengarang, tidak dobel, tidak tambal sulam**: AI di tab AI, sub-agen dan CLI di terminal diminta memeriksa API,
+  path dan nama script dengan tool sebelum memakainya, mencari script, modul, fungsi atau RemoteEvent yang sudah ada dan
+  memakai ulang atau melengkapinya (bukan membuat versi kedua), lalu memperbaiki akar masalah tanpa script penimpa,
+  `pcall` yang menelan galat, atau tambalan di atas tambalan. Kalau perbaikan yang benar lebih besar dari permintaan,
+  AI menjelaskan dan bertanya dulu.
 - **Snapshot dan batalkan jawaban** (sama seperti v1, filenya dipakai bersama): tab Perubahan menyimpan salinan semua
   script (tanpa AI) dan memulihkannya sebagai satu langkah Undo Studio. Mode Langsung menyimpan snapshot otomatis
   sebelum AI bekerja. Setiap jawaban AI yang mengubah place mendapat tombol "Batalkan jawaban ini" yang mengembalikan

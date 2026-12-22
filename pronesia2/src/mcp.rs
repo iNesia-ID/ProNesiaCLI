@@ -8,7 +8,7 @@ pub const INSTRUCTIONS: &str = "Before project work, read get_context (section \
 
 /// Petunjuk lengkap untuk klien MCP: INSTRUCTIONS plus aturan membangun model 3D (sama dengan server.mjs v1).
 pub fn instructions() -> String {
-    format!("{INSTRUCTIONS} {}", crate::buildkit::rules("run_luau"))
+    format!("{INSTRUCTIONS} {} {}", crate::ai::GROUNDING_RULE, crate::buildkit::rules("run_luau"))
 }
 
 pub fn run() -> anyhow::Result<()> {

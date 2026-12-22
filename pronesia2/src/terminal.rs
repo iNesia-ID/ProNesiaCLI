@@ -379,6 +379,7 @@ pub fn context_text(store: &crate::store::Store, project: &str, studio: bool) ->
         String::new(),
         "## How to work".to_string(),
         format!("- {}", crate::mcp::INSTRUCTIONS),
+        format!("- {}", crate::ai::GROUNDING_RULE),
         "- For each new project task, refresh memory with get_context (section \"work\"); do not rely on the copy below. Save verified progress with remember_work.".to_string(),
         format!("- Building models: pronesia run_luau, big builds in stages (structure first, then details), each checked with the Build.finish report or inspect_build and a screenshot. {}", crate::buildkit::rules("pronesia run_luau")),
         "- Reply style (default): work silently, then report only the result in 1-3 short lines: what was made or changed and where. Explain or show code only when the user asks.".to_string(),
@@ -679,7 +680,10 @@ mod tests {
             assert!(text.contains("Selalu pakai --!strict."), "{file} berisi aturan global");
             assert!(text.contains("roblox-luau:"), "{file} berisi daftar skill");
             assert!(text.contains("get_context"));
+            assert!(text.contains(crate::ai::GROUNDING_RULE), "{file} berisi aturan jangan mengarang");
+            assert!(text.contains("Build with pronesia run_luau."), "{file} berisi aturan model 3D");
         }
+        assert!(crate::mcp::instructions().contains(crate::ai::GROUNDING_RULE));
         assert!(cwd.join(".claude").join("skills").join("roblox-luau").join("SKILL.md").is_file());
         assert!(!std::fs::read_to_string(cwd.join("AGENTS.md")).unwrap().contains("Roblox_Studio tools"));
         assert!(context_text(&store, "p", true).contains("Roblox_Studio tools"));
