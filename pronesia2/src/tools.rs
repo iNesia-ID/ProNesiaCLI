@@ -8,6 +8,7 @@ use crate::rbxui;
 use crate::skills;
 use crate::studio_mcp::{self, Image};
 use crate::util::*;
+use crate::views;
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Duration;
@@ -111,8 +112,11 @@ pub fn definitions() -> Vec<Value> {
         tool("playtest", "Start or stop a playtest in Roblox Studio (like pressing Play / Stop). action \"test\" starts Play, waits `seconds` (default 6), returns the Output and stops again: use it to verify scripts after a change. Uses Studio's built-in MCP server.", json!({
             "action": { "type": "string", "enum": ["start", "stop", "test"] }, "seconds": { "type": "integer", "minimum": 1, "maximum": 60, "description": "test only: how long to play before reading the Output" },
         }), &["action"]),
-        tool("studio_screenshot", "Take a screenshot of the Roblox Studio viewport (edit or Play mode) and look at it. Use it when the user asks you to look, check how something looks, or after building something visual.", json!({
+        tool("studio_screenshot", "Take a screenshot of the Roblox Studio viewport (edit or Play mode) and look at it. Use it when the user asks you to look, check how something looks, or after building something visual. With views (edit mode), the camera frames one model from each angle and you get one sheet with all angles, then the camera goes back: use it after a 3D build to compare the model with the request or the reference image, part by part.", json!({
             "target": { "type": "string", "enum": ["viewport", "window"], "description": "viewport (default) or the whole Studio window" },
+            "views": { "type": "array", "items": { "type": "string", "enum": ["front", "back", "left", "right", "top", "iso", "all"] }, "maxItems": 6,
+                "description": "Optional angles: front = the model's -Z side (a part's front face), right = +X, top = from above with the front at the bottom, iso = front-right from above; all = front, right, top, iso" },
+            "model": path_schema("With views: the model or part to frame, e.g. [\"Workspace\",\"Rumah\"]; omitted = the one selected in Studio"),
         }), &[]),
         tool("save_checkpoint", "Save a short checkpoint of where the work stands (replaces the previous one).", json!({ "text": s("What is done, what is next") }), &["text"]),
         tool("remember_work", "Save a short handoff note for the next session (kept: last 20 notes).", json!({ "note": s("Short note") }), &["note"]),
@@ -269,6 +273,54 @@ impl ToolCtx {
                 None => e.message,
             })),
         }
+    }
+
+    /// Satu gambar (viewport, atau jendela Studio kalau viewport tidak bisa) dan catatannya.
+    async fn capture_one(&self, target: &str) -> R<(String, Image)> {
+        let mut value = self.screenshot(target).await?;
+        let image = take_images(&mut value).into_iter().next().ok_or_else(|| ApiError::bad("Studio returned no image"))?;
+        Ok((value["result"].as_str().unwrap_or("").to_string(), image))
+    }
+
+    /// Model dari beberapa sudut dalam satu lembar kisi; kamera dikembalikan ke posisi semula, juga kalau gagal.
+    async fn screenshot_views(&self, model: &[String], list: &[String], target: &str) -> R<Value> {
+        let saved = self.luau_returned(views::save_code()).await?;
+        let saved = saved.as_str().map(String::from).unwrap_or_else(|| saved.to_string());
+        let mut images = Vec::new();
+        let mut info = String::new();
+        let mut note = String::new();
+        let outcome: R<()> = async {
+            for view in list {
+                let framed = self.luau_returned(&views::view_code(model, view)).await?;
+                if info.is_empty() {
+                    info = framed.as_str().map(String::from).unwrap_or_else(|| framed.to_string());
+                }
+                // Beri Studio waktu menggambar ulang viewport dari posisi kamera yang baru.
+                tokio::time::sleep(Duration::from_millis(350)).await;
+                let (text, image) = self.capture_one(target).await?;
+                if note.is_empty() && text.starts_with("Viewport capture was not available") {
+                    note = format!(" {text}");
+                }
+                images.push(image);
+            }
+            Ok(())
+        }
+        .await;
+        let restored = match views::restore_code(&saved) {
+            Some(code) => self.luau_returned(&code).await.is_ok(),
+            None => false,
+        };
+        outcome?;
+        let sheet = views::stitch(&images)?;
+        let camera = if restored { "The camera is back where it was." } else { "The camera could not be put back; tell the user." };
+        Ok(with_images(
+            format!(
+                "{} view(s) of {info}, in one sheet left to right, top to bottom: {}. Compare it part by part with the request or the reference (silhouette, proportions, counts, colours, gaps, floating parts). {camera}{note}",
+                images.len(),
+                list.join(", ")
+            ),
+            vec![sheet],
+        ))
     }
 
     async fn studio(&self, name: &str, args: Value) -> R<Value> {
@@ -629,7 +681,15 @@ impl ToolCtx {
                 }
                 _ => Err(ApiError::bad("playtest needs action: start, stop or test")),
             },
-            "studio_screenshot" => self.screenshot(args["target"].as_str().unwrap_or("viewport")).await,
+            "studio_screenshot" => {
+                let target = args["target"].as_str().unwrap_or("viewport");
+                let views = views::parse_views(&args["views"])?;
+                if views.is_empty() {
+                    self.screenshot(target).await
+                } else {
+                    self.screenshot_views(&studio_path(&args, "model").unwrap_or_default(), &views, target).await
+                }
+            }
             "draw_flow" => {
                 let board = flow::draw_on_board(store, project, &args)?;
                 let (nodes, links) = (board["flow"]["nodes"].as_array().map_or(0, |n| n.len()), board["flow"]["edges"].as_array().map_or(0, |n| n.len()));

@@ -60,11 +60,68 @@ async fn studio_mcp_tools() {
 
     // Tool Studio lain diteruskan; mode plan menolak yang mengubah place.
     assert_eq!(ctx.execute("roblox_execute_luau", &json!({ "code": "print(1)" })).await.unwrap(), json!("ran: print(1)"));
+    // Build kit juga dimuat untuk execute_luau milik Studio.
+    let built = ctx.execute("roblox_execute_luau", &json!({ "code": "return Build.finish(m)" })).await.unwrap();
+    assert_eq!(built, json!(format!("ran: {} return Build.finish(m)", pronesia2::buildkit::kit())));
+
+    // Screenshot beberapa sudut: kamera disimpan, diarahkan per sudut lewat plugin penghubung, lalu dikembalikan.
+    let luau = fake_plugin(&app, "place_42").await;
+    let mut sheet = ctx.execute("studio_screenshot", &json!({ "views": ["front", "top"], "model": ["Workspace", "Rumah"] })).await.unwrap();
+    let images = tools::take_images(&mut sheet);
+    assert_eq!((images.len(), images[0].mime.as_str()), (1, "image/jpeg"), "satu lembar kisi");
+    let text = sheet["result"].as_str().unwrap();
+    assert!(text.starts_with("2 view(s) of Rumah: 10.00 x 8.00 x 12.00 studs") && text.contains("front, top") && text.contains("back where it was"), "{text}");
+    let codes = luau.lock().unwrap().clone();
+    assert_eq!(codes.len(), 4, "simpan, depan, atas, kembalikan");
+    assert!(codes[0].contains("GetComponents") && codes[1].contains("Vector3.new(0, 0, -1)") && codes[2].contains("Vector3.new(0, 1, 0)"));
+    assert!(codes[3].starts_with("local cam = workspace.CurrentCamera cam.CFrame = CFrame.new(1, 0,"));
+    assert!(ctx.execute("studio_screenshot", &json!({ "views": ["side"] })).await.is_err());
     let plan = tools::ToolCtx { app: app.clone(), project: "place_42".into(), mode: "plan".into(), chat: None };
     assert!(plan.execute("roblox_execute_luau", &json!({ "code": "x" })).await.is_err());
     assert_eq!(plan.execute("roblox_script_read", &json!({ "path": "a" })).await.unwrap(), json!("print('hi')"));
     assert!(plan.execute("playtest", &json!({ "action": "start" })).await.is_err());
     let _ = std::fs::remove_dir_all(root);
+}
+
+/// Plugin penghubung tiruan yang hanya menjawab execute_luau (kamera untuk screenshot beberapa sudut). Kode yang
+/// diterima dicatat.
+async fn fake_plugin(app: &std::sync::Arc<App>, project: &str) -> std::sync::Arc<std::sync::Mutex<Vec<String>>> {
+    let (port, _) = pronesia2::serve(app.clone(), 0).await.unwrap();
+    let base = format!("http://127.0.0.1:{port}");
+    let token = app.store.token.clone();
+    let codes = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = codes.clone();
+    let project = project.to_string();
+    let http = reqwest::Client::new();
+    let post = move |path: &str, body: Value| http.post(format!("{base}{path}")).bearer_auth(&token).json(&body).send();
+    post("/connect", json!({ "project": project, "session": "s1", "label": "Rumah" })).await.unwrap();
+    tokio::spawn(async move {
+        loop {
+            let Ok(r) = post("/sync", json!({ "project": project, "session": "s1", "wait": 2000 })).await else { break };
+            let Ok(body) = r.json::<Value>().await else { break };
+            for command in body["commands"].as_array().cloned().unwrap_or_default() {
+                let code = command["args"]["code"].as_str().unwrap_or("").to_string();
+                seen.lock().unwrap().push(code.clone());
+                let returned = if code.contains("GetComponents") {
+                    json!("1,0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,1")
+                } else if code.contains("GetBoundingBox") {
+                    json!("Rumah: 10.00 x 8.00 x 12.00 studs")
+                } else {
+                    json!(true)
+                };
+                post("/results", json!({ "project": project, "session": "s1", "id": command["id"], "ok": true, "data": { "returned": returned } }))
+                    .await
+                    .unwrap();
+            }
+        }
+    });
+    for _ in 0..50 {
+        if app.hub.is_connected("place_42") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    codes
 }
 
 #[test]

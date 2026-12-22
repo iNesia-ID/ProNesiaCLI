@@ -27,6 +27,7 @@ pub mod telegram;
 pub mod terminal;
 pub mod tools;
 pub mod util;
+pub mod views;
 pub mod window;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
