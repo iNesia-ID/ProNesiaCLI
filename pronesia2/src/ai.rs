@@ -175,10 +175,12 @@ fn system_prompt(ctx: &ToolCtx) -> String {
          - For jobs with 3+ stages, keep update_tasks current. Load a matching skill with read_skill before specialised work.\n\
          - Keep client and server responsibilities separate; validate everything the client sends to the server.\n\
          - Reference files: the user can attach images (shown to you), PDFs and text/code files (inside <attached_file> tags; call read_attachment for parts that were cut off). For files, follow what they specify. Never say you cannot see an attached image that was shown to you.\n\
+         - {build_rule}\n\
          - After the work, save a short handoff with remember_work.{agents_rule}\n\n\
          Enabled skills (id: when to use):\n{skills}{rules}",
         project = ctx.project,
         docs_rule = crate::robloxdocs::DOCS_RULE,
+        build_rule = crate::buildkit::rules("run_luau"),
         plugin_rule = crate::plugins::PLUGIN_RULE
     )
 }
@@ -885,6 +887,10 @@ async fn run_subagent(app: &Arc<App>, run: &Arc<Run>, ctx: &ToolCtx, options: &S
     parts.extend(crate::memory::rules(&app.store, &run.project));
     if tools.iter().any(|t| t["name"] == "read_roblox_doc" || t["name"] == "search_roblox_docs") {
         parts.push(crate::robloxdocs::DOCS_RULE.to_string());
+    }
+    if tools.iter().any(|t| t["name"] == "run_luau" || t["name"] == "roblox_execute_luau") {
+        let tool = if tools.iter().any(|t| t["name"] == "run_luau") { "run_luau" } else { "roblox_execute_luau" };
+        parts.push(crate::buildkit::rules(tool));
     }
     if tools.iter().any(|t| t["name"] == "manage_hosted_plugin" || t["name"] == "list_hosted_plugins") {
         parts.push(crate::plugins::PLUGIN_RULE.to_string());

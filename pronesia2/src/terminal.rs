@@ -380,10 +380,11 @@ pub fn context_text(store: &crate::store::Store, project: &str, studio: bool) ->
         "## How to work".to_string(),
         format!("- {}", crate::mcp::INSTRUCTIONS),
         "- For each new project task, refresh memory with get_context (section \"work\"); do not rely on the copy below. Save verified progress with remember_work.".to_string(),
+        format!("- Building models: pronesia run_luau, big builds in stages (structure first, then details), each checked with the Build.finish report or inspect_build and a screenshot. {}", crate::buildkit::rules("pronesia run_luau")),
         "- Reply style (default): work silently, then report only the result in 1-3 short lines: what was made or changed and where. Explain or show code only when the user asks.".to_string(),
     ];
     if studio {
-        lines.push("- Roblox_Studio tools (execute_luau, insert_asset, generate_procedural_model…) are also connected. For builds use pronesia run_luau (it has the Build kit); use insert_asset only for marketplace items.".into());
+        lines.push("- Roblox_Studio tools (execute_luau, insert_asset, generate_procedural_model…) are also connected. For builds use pronesia run_luau: it preloads the Build kit and returns its quality report (Roblox_Studio execute_luau does not have the kit); use insert_asset only for marketplace items.".into());
     } else {
         lines.push(
             "- Tip for the user: enabling Roblox Studio as MCP server (Assistant > ... > Manage MCP Servers) adds asset, mesh and playtest tools here.".into(),
