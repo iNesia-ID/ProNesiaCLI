@@ -136,6 +136,13 @@ pub fn rename_chat(app: &App, project: &str, id: &str, title: &str) -> R<()> {
     save_chat(app, project, &chat)
 }
 
+/// Jangan mengarang, pakai ulang yang sudah ada, perbaiki akar masalah (permintaan Nesia 22 Des 2026). Dipakai di prompt
+/// tab AI, sub-agen, petunjuk MCP dan berkas konteks terminal.
+pub const GROUNDING_RULE: &str = "No guessing, no duplicates, no patches: \
+(1) Never invent engine APIs, instance paths, script or module names, remotes, settings or results. Check them first with project_tree, search_scripts, read_script or read_roblox_doc, and say plainly what you could not verify. Never say something works or was tested unless a tool result showed it. \
+(2) Before you write a new script, module, function, RemoteEvent or system, search the place for one that already does the job: search_scripts with the feature's key words and likely names, and project_tree of ServerScriptService, ReplicatedStorage, StarterPlayer and StarterGui. If one exists, reuse or extend it instead of making a second version, and tell the user which one you used. \
+(3) Fix the root cause in the code that owns the behaviour. Do not hide a problem with a workaround: no extra script that undoes or overrides another script, no pcall or wait loop that swallows an error, no second handler for the same event, no hard-coded special case, no fix stacked on an earlier fix. If the right fix is bigger than what was asked, explain it and ask before doing it.";
+
 fn system_prompt(ctx: &ToolCtx) -> String {
     let mode = match ctx.mode.as_str() {
         "plan" => "PLAN mode: read and analyse only. Do not change anything; end with a clear step-by-step plan the user can approve.",
@@ -164,6 +171,7 @@ fn system_prompt(ctx: &ToolCtx) -> String {
          Rules:\n\
          - Reply in the user's language (often Indonesian). Be concise and concrete.\n\
          - Before project work, call get_context (section \"work\") and check the live map with project_tree. Never guess paths: search_scripts or project_tree first.\n\
+         - {grounding_rule}\n\
          - Read a script with read_script before changing it, and pass its full original source as expectedSource.\n\
          - Use propose_change for script/instance/document edits; use run_luau only for builds or inspections the user asked for.\n\
          - GUI work (ScreenGui, HUD, shop, inventory, menu, popup, loading screen, buttons, any interface): use the RbxUI pipeline, never hand-written Instance.new UI code. read_skill(\"roblox-ui-studio\") once per chat; write the whole screen as one rbxui document; ui_check it; ui_install it (needs the user's approval). Existing GUI: ui_pull first, edit that JSON, install again. ui_examples has complete templates: start from the full JSON and adapt names, texts, colours and content instead of writing a thinner version. A finished screen looks like a hit game, never a bare box: styled header, real content (cards with icon, name, price and a button), the player's currency, depth (UICorner, UIStroke, UIGradient) in one palette and one FontFace. Then screenshot the viewport (StarterGui shows in edit mode), compare with the request and the checklist, fix and install again (2-4 rounds is normal). Images: rbxassetid://… or attachment:<id> of an image the user attached (uploaded to Roblox for them); text stays in TextLabels.\n\
@@ -180,6 +188,7 @@ fn system_prompt(ctx: &ToolCtx) -> String {
          Enabled skills (id: when to use):\n{skills}{rules}",
         project = ctx.project,
         docs_rule = crate::robloxdocs::DOCS_RULE,
+        grounding_rule = GROUNDING_RULE,
         build_rule = crate::buildkit::rules("run_luau"),
         plugin_rule = crate::plugins::PLUGIN_RULE
     )
@@ -880,6 +889,7 @@ async fn run_subagent(app: &Arc<App>, run: &Arc<Run>, ctx: &ToolCtx, options: &S
         mode_rule.to_string(),
         "The ProNesiaCLI folder (ReplicatedStorage/ServerStorage) is the plugin's data, not game code: never edit it.".to_string(),
         format!("## Your instructions\n{}{skill_text}", agent.body),
+        GROUNDING_RULE.to_string(),
     ];
     if !docs.is_empty() {
         parts.push(format!("Project documents: {} (read with read_doc when the task touches their topic).", docs.join(", ")));

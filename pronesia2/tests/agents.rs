@@ -145,6 +145,11 @@ async fn main_agent_delegates_to_a_sub_agent() {
         assert!(!sub_tools.contains(&hidden.to_string()), "Penjelajah hanya membaca: {hidden} tidak ditawarkan");
     }
     assert_eq!(all[1]["messages"][1]["content"], "Petakan semua script di place ini.", "sub-agen tidak melihat chat");
+    // Aturan jangan mengarang / pakai ulang / tanpa tambal sulam ada di prompt utama dan sub-agen.
+    let system = |i: usize| all[i]["messages"][0]["content"].as_str().unwrap().to_string();
+    assert!(system(0).contains(pronesia2::ai::GROUNDING_RULE) && system(1).contains(pronesia2::ai::GROUNDING_RULE));
+    assert!(system(0).contains("Build with run_luau."), "aturan model 3D di prompt utama");
+    assert!(!system(1).contains("Build with"), "Penjelajah tanpa tool Luau tidak mendapat aturan membangun");
     let report = all[3]["messages"].as_array().unwrap().iter().find(|m| m["role"] == "tool").unwrap()["content"].as_str().unwrap().to_string();
     assert!(report.starts_with("Report from the Penjelajah sub-agent (1 tool call)"), "{report}");
     assert!(report.contains("ServerScriptService.Main"));
