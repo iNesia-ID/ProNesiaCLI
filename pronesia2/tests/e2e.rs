@@ -174,6 +174,34 @@ async fn animator_editor_from_window_and_tool() {
 }
 
 #[tokio::test]
+async fn build_kit_is_preloaded_for_run_luau_and_inspect_build() {
+    let env = start().await;
+    let project = "place-build";
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    fake_studio(&env, project, sent.clone());
+    for _ in 0..50 {
+        if env.app.hub.is_connected(project) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let ctx = pronesia2::tools::ToolCtx { app: env.app.clone(), project: project.into(), mode: "direct".into(), chat: None };
+    let codes = || sent.lock().unwrap().iter().filter_map(|v| v["execute_luau"].as_str().map(String::from)).collect::<Vec<_>>();
+    // Kode yang memakai Build. mendapat Build kit di depannya; kode lain dikirim apa adanya (sama dengan v1).
+    ctx.execute("run_luau", &json!({ "code": "local m = Build.model(\"Kursi\") return Build.finish(m)" })).await.unwrap();
+    ctx.execute("run_luau", &json!({ "code": "print(1)" })).await.unwrap();
+    let sent_codes = codes();
+    assert_eq!(sent_codes[0], format!("{} local m = Build.model(\"Kursi\") return Build.finish(m)", pronesia2::buildkit::kit()));
+    assert_eq!(sent_codes[1], "print(1)");
+    // inspect_build hanya membaca: laporan dari Build.report, hasilnya nilai yang dikembalikan.
+    let report = ctx.execute("inspect_build", &json!({ "path": ["Workspace", "Kursi"] })).await.unwrap();
+    assert_eq!(report, json!(3));
+    assert!(codes()[2].ends_with("return Build.report(target)") && codes()[2].contains("\"Kursi\""));
+    assert!(!pronesia2::tools::CHANGING.contains(&"inspect_build"));
+    let _ = std::fs::remove_dir_all(&env.root);
+}
+
+#[tokio::test]
 async fn custom_commands_and_hosted_plugins() {
     let env = start().await;
     let project = "place-plug";

@@ -77,6 +77,11 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 - **Tool Studio untuk AI dan CLI**: struktur place, cari dan baca script, seleksi, usul perubahan script/instance/dokumen,
   status perubahan, jalankan Luau, baca rig dan bangun animasi, Output Studio, checkpoint dan catatan kerja, dokumen,
   skill.
+- **Build kit 3D** (sama seperti v1): kode `run_luau` yang memakai `Build.` otomatis mendapat pustaka Build kit
+  (`bridge/buildkit.luau`): dinding 0,5 stud dengan lubang pintu dan jendela yang pas, atap, silinder, cermin, grup per
+  bagian, dan `Build.finish` yang mengembalikan laporan mutu. `inspect_build` membaca laporan yang sama untuk model mana
+  pun (bagian melayang, bertumpuk, tidak di-anchor, terlalu tipis). Juga berlaku untuk `roblox_execute_luau` di tab AI;
+  CLI di terminal membangun lewat `run_luau` ProNesia.
 - **Uji dan lihat (baru)**: AI dan CLI di terminal bisa menekan Play/Stop (`playtest`, termasuk `test`: main beberapa
   detik, baca Output, lalu berhenti), membaca Output Studio (`studio_output`) dan mengambil screenshot viewport
   (`studio_screenshot`, tampil di tab AI dan dilihat model). Semua tool bawaan Roblox Studio ikut tersedia sebagai

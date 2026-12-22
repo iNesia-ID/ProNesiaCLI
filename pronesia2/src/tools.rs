@@ -1,6 +1,7 @@
 //! Tool yang bisa dipakai AI (tab AI) dan CLI luar lewat MCP (`pronesia2 mcp`).
 //! Nama dan argumen mengikuti tools.mjs v1 supaya prompt dan kebiasaan model tetap sama.
 use crate::app::App;
+use crate::buildkit;
 use crate::changes::{normalize_path, validate};
 use crate::flow;
 use crate::rbxui;
@@ -75,7 +76,9 @@ pub fn definitions() -> Vec<Value> {
         tool("update_tasks", "Show the user a live task checklist for the current job. Send the full list each time a task starts (active) or finishes (done).", json!({ "tasks": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": { "title": s("Short task title"), "status": { "type": "string", "enum": ["pending", "active", "done"] } }, "required": ["title", "status"] } } }), &["tasks"]),
         draw_flow_definition(),
         tool("read_flow", "List flow boards, or read one board (nodes and links) before editing it with draw_flow mode \"merge\".", json!({ "board": s("Board name or id; omit to list boards") }), &[]),
-        tool("run_luau", "Run Luau in the Studio edit DataModel to build or inspect things (one Undo step). print() output is returned. Needs the user's approval.", json!({ "code": s("Luau code") }), &["code"]),
+        tool("run_luau", "Run Luau in the Studio edit DataModel to build or inspect things (one Undo step). print() output and the returned value come back. The Build kit for 3D models is preloaded when the code uses Build. (API: read_skill(\"roblox-3d-modeling\")). Needs the user's approval.", json!({ "code": s("Luau code") }), &["code"]),
+        tool("inspect_build", "Quality report of a 3D model in Studio: size in studs, part count, groups, materials, and issues to fix (floating parts, duplicates/z-fighting, walls not 0.5 thick, unanchored, tiny parts). Read-only. path = the model; omitted = the model selected in Studio.",
+            json!({ "path": path_schema("Model path, e.g. [\"Workspace\",\"Rumah\"]") }), &[]),
         // GUI (pipeline RbxUI Studio): layar ditulis sebagai dokumen rbxui, pohon JSON Instance Roblox asli. Sama dengan v1.
         tool("ui_install", "Build a GUI in Studio from an rbxui document (format in read_skill(\"roblox-ui-studio\")): checks it against the Roblox API, uploads attached images, creates the ScreenGuis in StarterGui (old ones of the same name go to ServerStorage.RbxUI_Backup) and installs the RbxUINative LocalScript (auto-scale, open/close interactions, button effects). One Undo step. Image values: rbxassetid://… or attachment:<id> of an image the user attached (uploaded to Roblox automatically). After it, take a screenshot and compare with the request and the checklist. Needs the user's approval.",
             json!({ "rbxui": s("The rbxui document as valid JSON text (double quotes, commas between items): {\"format\":\"rbxui\",\"version\":1,\"name\":…,\"screens\":[ScreenGui…]} (a bare ScreenGui also works)") }), &["rbxui"]),
@@ -417,6 +420,13 @@ impl ToolCtx {
                 ));
             }
             let original = tool["name"].as_str().unwrap_or(original).to_string();
+            let mut args = args;
+            // Build kit juga untuk execute_luau milik Studio, supaya model bisa dibangun dengan Build.* (sama dengan v1).
+            if original == "execute_luau" {
+                if let Some(code) = args["code"].as_str() {
+                    args["code"] = json!(buildkit::with_build_kit(code));
+                }
+            }
             let result = self.studio_tool(&original, args, 180).await?;
             return Ok(if result.images.is_empty() { json!(result.text) } else { with_images(result.text, result.images) });
         }
@@ -500,8 +510,13 @@ impl ToolCtx {
                 Ok(json!({ "ok": true, "tasks": tasks.len() }))
             }
             "run_luau" => {
-                let code = text_arg(&args, "code", 600_000)?;
+                // Build kit dimuat di depan kode yang memakai Build. (sama dengan withBuildKit v1).
+                let code = buildkit::with_build_kit(&text_arg(&args, "code", 600_000)?);
                 self.app.hub.command_with_timeout(project, "execute_luau", json!({ "code": code }), Duration::from_secs(120)).await
+            }
+            "inspect_build" => {
+                let path = studio_path(&args, "path").unwrap_or_default();
+                self.luau_returned(&buildkit::inspect_code(&path)).await
             }
             "ui_examples" => match args["id"].as_str().filter(|id| !id.trim().is_empty()) {
                 Some(id) => Ok(json!(rbxui::read_example(id)?)),
