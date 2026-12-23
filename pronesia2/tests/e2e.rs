@@ -351,6 +351,16 @@ async fn studio_explorer_docs_and_proposal_apply() {
         .await;
     let logs = env.get(&format!("/api/logs?project={project}")).await;
     assert!(logs["entries"].to_string().contains("Halo dari Studio"));
+    // Galat yang menyebut script diberi lokasi mode edit (bisa diklik di tab Output) dan masuk ringkasan.
+    env.plugin("/logs/push", json!({ "project": project, "session": "studio-1", "entries": [{ "message": "Players.Ana.PlayerScripts.UI:7: attempt to call a nil value", "type": "MessageError", "source": "client" }] }))
+        .await;
+    let logs = env.get(&format!("/api/logs?project={project}")).await;
+    let error = logs["entries"].as_array().unwrap().iter().find(|e| e["type"] == "MessageError").unwrap().clone();
+    assert_eq!(error["location"], json!({ "script": ["StarterPlayer", "StarterPlayerScripts", "UI"], "line": 7 }));
+    let plain = logs["entries"].as_array().unwrap().iter().find(|e| e["message"] == "Halo dari Studio").unwrap().clone();
+    assert!(plain.get("location").is_none(), "biasa tanpa lokasi: {plain}");
+    let problems = env.get(&format!("/api/logs/problems?project={project}")).await;
+    assert_eq!(problems["errors"], 1);
     let history = env.get(&format!("/api/history?project={project}")).await;
     assert!(history["history"].as_array().unwrap().iter().any(|e| e["kind"] == "change" && e["status"] == "applied"));
     let _ = std::fs::remove_dir_all(&env.root);

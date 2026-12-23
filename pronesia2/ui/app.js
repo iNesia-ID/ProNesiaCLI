@@ -826,12 +826,33 @@ async function loadLogs() {
     S.logsAfter = Math.max(S.logsAfter, e.seq || 0);
     const type = String(e.type || e.messageType || "").toLowerCase();
     const cls = type.includes("error") ? "log-error" : type.includes("warn") ? "log-warn" : type.includes("info") ? "log-info" : "";
-    box.append(el("span", { class: cls }, (e.source ? "[" + e.source + "] " : "") + (e.message || e.text || "") + "\n"));
+    const line = el("span", { class: cls }, (e.source ? "[" + e.source + "] " : "") + (e.message || e.text || ""));
+    if (e.location) {
+      // Script dan baris yang disebut galat: buka di Studio, atau minta AI memperbaikinya.
+      line.append(" ", el("a", { class: "log-link", href: "#", title: "Buka " + pathText(e.location.script) + " baris " + e.location.line + " di Studio",
+        onclick: guard(async (ev) => { ev.preventDefault(); await studio("open_script", { path: e.location.script, line: e.location.line }); }) }, "buka " + e.location.script[e.location.script.length - 1] + ":" + e.location.line));
+      if (cls === "log-error") line.append(" ", el("a", { class: "log-link", href: "#", onclick: guard(async (ev) => { ev.preventDefault(); await fixWithAi([e]); }) }, "perbaiki dengan AI"));
+    }
+    box.append(line, "\n");
   }
   while (box.childNodes.length > 3000) box.firstChild.remove();
   if ($("logs-follow").checked) box.scrollTop = box.scrollHeight;
 }
 $("logs-clear").addEventListener("click", guard(async () => { await api("/api/logs/clear", { project: S.project }); $("logs").textContent = ""; }));
+// Chat baru berisi galat (dan script serta barisnya), dikirim ke AI untuk dicari akar masalahnya dan diperbaiki.
+async function fixWithAi(errors) {
+  const lines = errors.map((e) => "- " + (e.message || "") + (e.location ? " (script " + pathText(e.location.script) + ", baris " + e.location.line + ")" : (e.script ? " (script " + pathText(e.script) + ", baris " + e.line + ")" : "")) + (e.count > 1 ? " ×" + e.count : ""));
+  showTab("ai");
+  const c = await api("/api/ai/chats", { project: S.project }); S.chat = c.id; await loadChats();
+  $("ai-input").value = "Perbaiki galat dari Output Studio ini:\n" + lines.join("\n") + "\nBaca script yang disebut di barisnya, cari akar masalahnya, lalu perbaiki dengan edit_script. Setelah itu uji dengan playtest kalau tersedia.";
+  await sendAi();
+}
+$("logs-fix").addEventListener("click", guard(async () => {
+  const r = await api("/api/logs/problems?" + P());
+  const errors = (r.problems || []).filter((p) => p.kind === "error");
+  if (!errors.length) { toast("Tidak ada galat di Output."); return; }
+  await fixWithAi(errors);
+}));
 
 // ---------- Skill ----------
 async function loadSkills() {

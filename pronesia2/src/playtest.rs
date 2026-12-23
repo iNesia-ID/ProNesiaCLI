@@ -59,6 +59,15 @@ pub fn edit_path(running: &str) -> (Vec<String>, &'static str) {
     (parts, side)
 }
 
+/// Script (path mode edit) dan baris yang disebut satu baris Output: galat "Script:12: …" atau jejak "Script '…', Line 12".
+pub fn location(message: &str) -> Option<(Vec<String>, u64)> {
+    let (running, line) = match located(message) {
+        Some((script, line, _)) => (script, line),
+        None => stack_line(message)?,
+    };
+    Some((edit_path(&running).0, line))
+}
+
 struct Problem {
     kind: &'static str,
     message: String,
@@ -183,6 +192,13 @@ mod tests {
         assert_eq!(out["errors"], 1, "{out}");
         assert_eq!(out["problems"][0]["line"], 3);
         assert_eq!(problems(&[], Some("all good")).get("verdict").unwrap(), "No errors or warnings in the Output.");
+    }
+
+    #[test]
+    fn single_lines_are_located() {
+        assert_eq!(location("Players.Ana.PlayerGui.Shop.Buy:4: oops"), Some((vec!["StarterGui".into(), "Shop".into(), "Buy".into()], 4)));
+        assert_eq!(location("Script 'ServerScriptService.Main', Line 9"), Some((vec!["ServerScriptService".into(), "Main".into()], 9)));
+        assert_eq!(location("Hello world"), None);
     }
 
     #[test]
