@@ -29,6 +29,7 @@ def call(name, args):
         log.append("Play started" if playing else "Play stopped")
         if playing:
             log.append("Server: hello from playtest")
+            log.append("Server: ServerScriptService.Main:3: attempt to index nil with 'Coins'")
         return text("Playtest started" if playing else "Playtest stopped")
     if name == "get_console_output":
         return text("\n".join(log))

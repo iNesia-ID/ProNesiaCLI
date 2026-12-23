@@ -137,7 +137,7 @@ pub fn definitions() -> Vec<Value> {
         tool("save_custom_plugin", "Create or update a reusable Luau command in Custom Plugins. Saving does not execute code. Commands run in Studio edit mode with ordinary Studio permissions, not a sandbox. Use finite commands, not persistent event listeners. For updates read the existing version first.", json!({ "id": s("Existing plugin id"), "name": s("Title"), "description": s("Purpose"), "code": s("Complete Luau command"), "expectedVersion": { "type": "integer" } }), &["name", "code"]),
         tool("run_custom_plugin", "Execute an enabled custom command in Studio. May modify the place; recorded through the existing Undo mechanism.", json!({ "id": s("Plugin id") }), &["id"]),
         tool("studio_output", "Read the Roblox Studio Output / console (edit and Play mode), newest last: prints, warnings and errors. Use it after a playtest or a change to check for errors.", json!({ "limit": { "type": "integer", "minimum": 1, "maximum": 300 }, "errorsOnly": { "type": "boolean" } }), &[]),
-        tool("playtest", "Start or stop a playtest in Roblox Studio (like pressing Play / Stop). action \"test\" starts Play, waits `seconds` (default 6), returns the Output and stops again: use it to verify scripts after a change. Uses Studio's built-in MCP server.", json!({
+        tool("playtest", "Start or stop a playtest in Roblox Studio (like pressing Play / Stop). action \"test\" starts Play, waits `seconds` (default 6), returns the Output and stops again: use it to verify scripts after a change. Its summary lists each distinct error and warning once, with the edit-mode script path and line to read (copies running under Players are mapped back to StarterPlayerScripts, StarterGui or StarterPack). Uses Studio's built-in MCP server.", json!({
             "action": { "type": "string", "enum": ["start", "stop", "test"] }, "seconds": { "type": "integer", "minimum": 1, "maximum": 60, "description": "test only: how long to play before reading the Output" },
         }), &["action"]),
         tool("studio_screenshot", "Take a screenshot of the Roblox Studio viewport (edit or Play mode) and look at it. Use it when the user asks you to look, check how something looks, or after building something visual. With views (edit mode), the camera frames one model from each angle and you get one sheet with all angles, then the camera goes back: use it after a 3D build to compare the model with the request or the reference image, part by part.", json!({
@@ -793,7 +793,12 @@ impl ToolCtx {
                 }
                 let start = rows.len().saturating_sub(limit);
                 let mut out = json!({ "entries": rows[start..].iter().map(|r| json!({ "type": r["type"], "source": r["source"], "message": r["message"] })).collect::<Vec<_>>() });
-                if let Some(console) = self.console_text().await.filter(|t| !t.trim().is_empty()) {
+                let console = self.console_text().await.filter(|t| !t.trim().is_empty());
+                let summary = crate::playtest::problems(&rows[start..], console.as_deref());
+                if summary["errors"].as_u64().unwrap_or(0) + summary["warnings"].as_u64().unwrap_or(0) > 0 {
+                    out["summary"] = summary;
+                }
+                if let Some(console) = console {
                     let lines: Vec<&str> = console.lines().collect();
                     let tail = lines[lines.len().saturating_sub(limit)..].join("\n");
                     out["studioConsole"] = json!(clip(&tail, 12_000));
@@ -822,7 +827,8 @@ impl ToolCtx {
                         .map(|r| json!({ "type": r["type"], "source": r["source"], "message": r["message"] }))
                         .collect();
                     let start_at = new_rows.len().saturating_sub(150);
-                    let mut out = json!({ "started": started, "played_seconds": seconds, "entries": new_rows[start_at..] });
+                    let summary = crate::playtest::problems(&new_rows, console.as_deref());
+                    let mut out = json!({ "summary": summary, "started": started, "played_seconds": seconds, "entries": new_rows[start_at..] });
                     if let Some(console) = console {
                         let lines: Vec<&str> = console.lines().collect();
                         out["studioConsole"] = json!(clip(&lines[lines.len().saturating_sub(150)..].join("\n"), 12_000));

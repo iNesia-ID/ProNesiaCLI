@@ -81,6 +81,8 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   peringatan kesalahan Roblox yang umum), usul perubahan script/instance/dokumen,
   status perubahan, jalankan Luau, baca rig dan bangun animasi, Output Studio, checkpoint dan catatan kerja, dokumen,
   skill.
+- **Ringkasan galat playtest**: `playtest test` dan `studio_output` menyebut setiap galat/peringatan sekali, dengan script
+  dan baris di mode edit (salinan di Players dipetakan kembali ke StarterPlayerScripts, StarterGui atau StarterPack).
 - **Cek rencana bangunan**: `inspect_build` dengan `expect` (ukuran W x H x D studs, jumlah part, letak dasar) membandingkan
   model dengan rencana yang ditulis AI sebelum membangun dan menyebut yang harus diperbaiki (terlalu besar/kecil, terputar,
   melayang atau terbenam).

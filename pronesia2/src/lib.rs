@@ -14,6 +14,7 @@ pub mod install;
 pub mod luaucheck;
 pub mod mcp;
 pub mod memory;
+pub mod playtest;
 pub mod plugins;
 pub mod providers;
 pub mod rbxui;
