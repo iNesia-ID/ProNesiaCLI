@@ -81,6 +81,9 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   peringatan kesalahan Roblox yang umum), usul perubahan script/instance/dokumen,
   status perubahan, jalankan Luau, baca rig dan bangun animasi, Output Studio, checkpoint dan catatan kerja, dokumen,
   skill.
+- **Peta proyek**: `project_map` mendaftar semua script (server, client, modul) dengan fungsi yang diekspor, modul yang di-require
+  dan siapa yang me-require-nya, RemoteEvent yang dipakai, dan kemungkinan masalah (remote dikirim tapi tidak ditangani,
+  dua modul bernama sama). AI membacanya sebelum menulis kode; `edit_script` pada modul menyebut script yang memakainya.
 - **Output yang bisa diklik**: baris galat di tab Output yang menyebut script punya tautan **buka** (membuka script di baris itu
   di Studio) dan **perbaiki dengan AI** (chat baru berisi galat, script dan barisnya). Tombol **Perbaiki galat dengan AI**
   mengirim semua galat berbeda sekaligus.

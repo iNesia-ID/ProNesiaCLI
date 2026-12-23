@@ -172,7 +172,7 @@ fn system_prompt(ctx: &ToolCtx) -> String {
          Place (project): {project}. {connected}\n{mode}\n\n\
          Rules:\n\
          - Reply in the user's language (often Indonesian). Be concise and concrete.\n\
-         - Before project work, call get_context (section \"work\") and check the live map with project_tree. Never guess paths: search_scripts or project_tree first.\n\
+         - Before project work, call get_context (section \"work\") and project_map (every script, module, remote and who uses what), then project_tree for the area you work on. Never guess paths: search_scripts or project_tree first.\n\
          - {grounding_rule}\n\
          - {modern_rule}\n\
          - Read a script with read_script before changing it. To change part of a script, use edit_script with the exact lines to replace (it fills in expectedSource for you); use propose_change update_script with the full original source as expectedSource only to rewrite most of a script. Both compile the new code in Studio first and refuse code that does not compile; fix any warnings they return that are real mistakes (check_luau checks code without changing anything).\n\

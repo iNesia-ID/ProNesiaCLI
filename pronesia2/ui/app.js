@@ -388,7 +388,7 @@ let searchTimer;
 $("chat-search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => guard(loadChats)(), 300); });
 $("chat-new").addEventListener("click", guard(async () => { const c = await api("/api/ai/chats", { project: S.project }); S.chat = c.id; await loadChats(); $("ai-input").focus(); }));
 
-const TOOL_NAMES = { get_context: "Baca konteks", project_tree: "Lihat struktur", search_scripts: "Cari script", read_script: "Baca script", get_selection: "Lihat seleksi",
+const TOOL_NAMES = { get_context: "Baca konteks", project_tree: "Lihat struktur", search_scripts: "Cari script", read_script: "Baca script", get_selection: "Lihat seleksi", project_map: "Peta proyek",
   list_docs: "Daftar dokumen", read_doc: "Baca dokumen", read_skill: "Baca skill", read_skill_file: "Baca berkas skill", save_skill: "Simpan skill", propose_change: "Usulkan perubahan", edit_script: "Sunting script", check_luau: "Cek Luau",
   change_status: "Cek status perubahan", update_tasks: "Perbarui tugas", run_luau: "Jalankan Luau", inspect_build: "Cek model 3D", anim_rig: "Baca rig", anim_build: "Bangun animasi", anim_nesia: "Editor animasi", hosted_plugin_example: "Contoh plugin", list_hosted_plugins: "Daftar plugin", read_hosted_plugin: "Baca plugin", manage_hosted_plugin: "Kelola plugin", custom_plugin_reference: "Panduan plugin", check_custom_plugin: "Cek perintah kustom", list_custom_plugins: "Daftar perintah kustom", save_custom_plugin: "Simpan perintah kustom", run_custom_plugin: "Jalankan perintah kustom", studio_output: "Baca Output",
   save_checkpoint: "Simpan checkpoint", remember_work: "Catat pekerjaan", playtest: "Playtest", studio_screenshot: "Screenshot Studio", delegate: "Sub-agen",
