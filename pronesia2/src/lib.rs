@@ -10,6 +10,7 @@ pub mod chatctx;
 pub mod flow;
 pub mod hooks;
 pub mod install;
+pub mod luaucheck;
 pub mod mcp;
 pub mod memory;
 pub mod plugins;
