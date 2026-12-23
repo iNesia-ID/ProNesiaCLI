@@ -263,6 +263,16 @@
       <span id="set-install-status" class="muted"></span>
     </div>
     <div class="card">
+      <h3>Cek tipe Luau (luau-lsp)</h3>
+      <p class="muted">Sebelum script diusulkan, ProNesia mengecek nama property dan method dengan definisi tipe Roblox, misalnya <code>humanoid.Healt</code> atau <code>tween:Paly()</code>. Memakai luau-lsp (open source, MIT, sekitar 18 MB) yang diunduh dari rilis resminya di GitHub saat kamu menekan tombol di bawah; definisi tipe Roblox diperbarui tiap minggu.</p>
+      <p id="lsp-status" class="muted"></p>
+      <div class="row">
+        <button id="lsp-install" class="primary">Unduh dan pasang luau-lsp</button>
+        <label class="muted"><input type="checkbox" id="lsp-enabled"> nyalakan cek tipe</label>
+        <button id="lsp-remove">Hapus</button>
+      </div>
+    </div>
+    <div class="card">
       <h3>Editor animasi (ProNesia Animator)</h3>
       <p class="muted">Editor animasi Nesia dari ProNesiaCLI v1, dengan Masukkan Karakter dan Weld Cepat, sebagai plugin Studio terpisah (sekitar 11 MB) supaya plugin penghubung tetap ringan. Setelah terpasang, animasi buatan AI langsung terbuka di editor, dan tombolnya juga ada di toolbar Studio. Jangan aktifkan bersamaan dengan editor animasi di plugin ProNesiaCLI v1.</p>
       <p id="anim-plugin" class="muted"></p>

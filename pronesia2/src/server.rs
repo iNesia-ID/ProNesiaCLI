@@ -109,6 +109,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/logs/clear", post(logs_clear))
         .route("/api/logs/problems", get(logs_problems))
         .route("/api/audit", post(audit_run))
+        .route("/api/luau-lsp/install", post(luau_lsp_install))
+        .route("/api/luau-lsp/remove", post(luau_lsp_remove))
+        .route("/api/luau-lsp/enable", post(luau_lsp_enable))
         .route("/api/skills", get(skills_list))
         .route("/api/skill", get(skill_read))
         .route("/api/skill/source", get(skill_source))
@@ -898,6 +901,20 @@ async fn logs_list(State(app): S, query: Q) -> R<AxJson<Value>> {
     Ok(AxJson(json!({ "entries": entries })))
 }
 
+/// luau-lsp (cek tipe): diunduh hanya saat pengguna menekan tombolnya di Pengaturan.
+async fn luau_lsp_install(State(app): S) -> R<AxJson<Value>> {
+    Ok(AxJson(crate::luaulsp::install(&app.store).await?))
+}
+
+async fn luau_lsp_remove(State(app): S) -> R<AxJson<Value>> {
+    Ok(AxJson(crate::luaulsp::remove(&app.store)?))
+}
+
+async fn luau_lsp_enable(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    crate::luaulsp::set_enabled(&app.store, body["enabled"].as_bool().unwrap_or(true))?;
+    Ok(AxJson(crate::luaulsp::status(&app.store)))
+}
+
 /// Audit keamanan dan performa dari tab Output (hanya membaca di Studio).
 async fn audit_run(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
     let project = project_of(&body)?;
@@ -1028,6 +1045,7 @@ async fn settings_get(State(app): S) -> R<AxJson<Value>> {
         "version": crate::VERSION, "dataRoot": app.store.root, "port": app.port(),
         "cliPaths": app.store.config()["cliPaths"], "pluginsDir": plugins, "pluginInstalled": installed,
         "animatorInstalled": crate::install::animator_installed(None),
+        "luauLsp": crate::luaulsp::status(&app.store),
         "exe": app.exe,
     })))
 }
