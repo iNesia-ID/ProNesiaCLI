@@ -27,6 +27,32 @@ pub fn plugins_dir() -> Option<PathBuf> {
     None
 }
 
+/// Setelan Studio "Reload plugin on file changes" (Studio Settings > tab Studio; `Studio.ReloadLocalPluginsOnChange`).
+/// Kalau menyala, Studio memuat ulang plugin lokal sendiri begitu berkasnya berubah, jadi plugin baru yang ditulis
+/// aplikasi langsung dipakai tanpa menutup Studio. Plugin tidak bisa membaca setelan ini (keamanan mesin), jadi
+/// dibaca dari GlobalSettings_*.xml milik Studio. Hanya dibaca, tidak pernah diubah. None = tidak diketahui.
+pub fn studio_reloads_plugins() -> Option<bool> {
+    let dir = plugins_dir()?.parent()?.to_path_buf();
+    reload_setting_in(&dir)
+}
+
+/// Baca setelan dari GlobalSettings_*.xml terbaru di `dir` (folder Roblox).
+pub fn reload_setting_in(dir: &Path) -> Option<bool> {
+    let newest = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            name.starts_with("GlobalSettings_") && name.ends_with(".xml")
+        })
+        .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())?;
+    let text = std::fs::read_to_string(newest.path()).ok()?;
+    let key = "name=\"ReloadLocalPluginsOnChange\">";
+    let at = text.find(key)? + key.len();
+    let value = text[at..].split('<').next()?.trim();
+    Some(value.eq_ignore_ascii_case("true"))
+}
+
 /// Sidik isi plugin penghubung (FNV-1a 64 bit dari templatnya). Plugin mengirimkannya saat menyambung, jadi
 /// aplikasi tahu apakah Studio sudah memuat plugin terbaru atau masih menjalankan yang lama.
 pub fn connector_build() -> String {
@@ -115,6 +141,27 @@ pub fn remove_animator(dir: Option<PathBuf>) -> R<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_studio_reload_setting_without_changing_it() {
+        let dir = std::env::temp_dir().join(format!("pn2-gs-{}", crate::util::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(reload_setting_in(&dir), None, "tidak ada berkas setelan");
+        let file = dir.join("GlobalSettings_13.xml");
+        std::fs::write(
+            &file,
+            "<roblox><Item class=\"Studio\"><Properties><bool name=\"ReloadBuiltinPluginsOnChange\">true</bool></Properties></Item></roblox>",
+        )
+        .unwrap();
+        assert_eq!(reload_setting_in(&dir), None, "setelan tidak ada di berkas");
+        let off = "<roblox><Item class=\"Studio\"><Properties><bool name=\"ReloadLocalPluginsOnChange\">false</bool></Properties></Item></roblox>";
+        std::fs::write(&file, off).unwrap();
+        assert_eq!(reload_setting_in(&dir), Some(false));
+        std::fs::write(&file, off.replace(">false<", ">true<")).unwrap();
+        assert_eq!(reload_setting_in(&dir), Some(true));
+        assert!(std::fs::read_to_string(&file).unwrap().contains(">true<"), "berkas tidak diubah");
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn embeds_token_once() {

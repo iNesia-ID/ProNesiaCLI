@@ -16,7 +16,7 @@ pub const TAKEOVER: Duration = Duration::from_secs(8);
 pub const REDELIVER: Duration = Duration::from_secs(5);
 pub const COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
 const LOG_KEEP: usize = 3000;
-pub const OUTDATED_HINT: &str = "Studio is still running an older ProNesia Connector: the new one loads when the place is reopened, or at once when the Studio setting \"Reload plugin on file changes\" is on";
+pub const OUTDATED_HINT: &str = "Studio is still running an older ProNesia Connector: the new one loads when the place is reopened, or at once when the Studio setting \"Reload plugin on file changes\" (File > Studio Settings, Studio tab) is on";
 
 struct Session {
     id: String,
