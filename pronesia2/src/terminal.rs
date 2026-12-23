@@ -387,6 +387,7 @@ pub fn context_text(store: &crate::store::Store, project: &str, studio: bool) ->
     ];
     if studio {
         lines.push("- Roblox_Studio tools (execute_luau, insert_asset, generate_procedural_model…) are also connected. For builds use pronesia run_luau: it preloads the Build kit and returns its quality report (Roblox_Studio execute_luau does not have the kit); use insert_asset only for marketplace items.".into());
+        lines.push(format!("- {}", crate::studio_mcp::asset_rule("", "pronesia run_luau")));
     } else {
         lines.push(
             "- Tip for the user: enabling Roblox Studio as MCP server (Assistant > ... > Manage MCP Servers) adds asset, mesh and playtest tools here.".into(),
