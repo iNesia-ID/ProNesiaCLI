@@ -340,11 +340,11 @@ async fn studio_explorer_docs_and_proposal_apply() {
         .await
         .unwrap();
     let warnings = warned["warnings"].to_string();
-    assert!(warnings.contains("wait() is deprecated") && warnings.contains("does not run in ServerScriptService"), "{warnings}");
+    assert!(warnings.contains("`wait` is deprecated") && warnings.contains("does not run in ServerScriptService"), "{warnings}");
     env.post_ok("/api/changes/decide", json!({ "project": project, "id": warned["id"], "decision": "reject" })).await;
     let checked = ctx.execute("check_luau", &json!({ "code": "spawn(f)" })).await.unwrap();
     assert_eq!(checked["compiles"], true);
-    assert!(checked["warnings"][0].as_str().unwrap().contains("spawn() is deprecated"));
+    assert!(checked["warnings"][0].as_str().unwrap().contains("`spawn` is deprecated"));
     assert_eq!(ctx.execute("check_luau", &json!({ "code": "syntax error" })).await.unwrap()["compiles"], false);
     assert_eq!(applied.lock().unwrap()[0]["name"], "Hujan");
     env.plugin("/logs/push", json!({ "project": project, "session": "studio-1", "entries": [{ "message": "Halo dari Studio", "type": "MessageOutput" }] }))

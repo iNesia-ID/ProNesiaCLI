@@ -81,6 +81,11 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   peringatan kesalahan Roblox yang umum), usul perubahan script/instance/dokumen,
   status perubahan, jalankan Luau, baca rig dan bangun animasi, Output Studio, checkpoint dan catatan kerja, dokumen,
   skill.
+- **API Roblox yang usang**: daftar resmi dari referensi API Roblox (repo Roblox/creator-docs: 52 class, 573 member,
+  12 global, 171 enum bertanda Deprecated) tertanam di aplikasi. Script yang diusulkan, `check_luau` dan `run_luau`
+  memberi peringatan per baris dengan pengganti dari dokumentasi resmi (misalnya `BodyVelocity` → `LinearVelocity`,
+  `FindPartOnRay` → `Raycast`), dan AI diberi aturan memakai API modern. Perbarui datanya dengan
+  `python3 pronesia2/tools/gen_deprecated.py <checkout creator-docs>`.
 - **Ringkasan galat playtest**: `playtest test` dan `studio_output` menyebut setiap galat/peringatan sekali, dengan script
   dan baris di mode edit (salinan di Players dipetakan kembali ke StarterPlayerScripts, StarterGui atau StarterPack).
 - **Cek rencana bangunan**: `inspect_build` dengan `expect` (ukuran W x H x D studs, jumlah part, letak dasar) membandingkan

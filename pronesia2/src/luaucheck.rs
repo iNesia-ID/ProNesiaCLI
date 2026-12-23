@@ -89,27 +89,6 @@ fn is_ident(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-/// Baris (mulai 1) setiap kemunculan `word(` sebagai panggilan global (bukan `x.word(`, `x:word(` atau `myword(`).
-fn bare_calls(code: &str, word: &str) -> Vec<usize> {
-    let mut lines = Vec::new();
-    for (number, line) in code.lines().enumerate() {
-        let mut from = 0;
-        while let Some(found) = line[from..].find(word) {
-            let at = from + found;
-            let before = line[..at].chars().rev().find(|c| !c.is_whitespace());
-            let prev = line[..at].chars().last();
-            let after = line[at + word.len()..].trim_start();
-            let global = !matches!(before, Some('.') | Some(':')) && !prev.map(is_ident).unwrap_or(false) && after.starts_with('(');
-            let local_def = line[..at].trim_end().ends_with("function") || line[..at].trim_end().ends_with("local");
-            if global && !local_def {
-                lines.push(number + 1);
-            }
-            from = at + word.len();
-        }
-    }
-    lines
-}
-
 fn lines_of(code: &str, needle: &str) -> Vec<usize> {
     code.lines().enumerate().filter(|(_, l)| l.contains(needle)).map(|(n, _)| n + 1).collect()
 }
@@ -135,14 +114,8 @@ const SERVER_ROOTS: &[&str] = &["ServerScriptService", "ServerStorage"];
 pub fn lint(source: &str, at: &Where) -> Vec<String> {
     let code = code_only(source);
     let mut out = Vec::new();
-    // `wait`, `spawn` dan `delay` global yang sudah usang; pengganti task.* lebih tepat waktu.
-    let defined = |name: &str| code.contains(&format!("function {name}(")) || code.contains(&format!("local {name} ="));
-    for (old, new) in [("wait", "task.wait"), ("spawn", "task.spawn"), ("delay", "task.delay")] {
-        let lines = bare_calls(&code, old);
-        if !lines.is_empty() && !defined(old) {
-            out.push(format!("{}: {old}() is deprecated; use {new}() instead.", at_lines(&lines)));
-        }
-    }
+    // API usang menurut referensi resmi Roblox (wait/spawn/delay, Body movers, FindPartOnRay, …) beserta penggantinya.
+    out.extend(crate::deprecated::scan(source, &code));
     let lower_connect = lines_of(&code, ":connect(");
     if !lower_connect.is_empty() {
         out.push(format!("{}: :connect() is deprecated; use :Connect().", at_lines(&lower_connect)));
@@ -252,9 +225,9 @@ mod tests {
             &Where::default(),
         );
         let text = warnings.join("\n");
-        assert!(text.contains("line 1: wait() is deprecated"), "{text}");
-        assert!(text.contains("line 2: spawn() is deprecated"), "{text}");
-        assert!(!text.contains("delay() is deprecated"), "obj:delay is a method: {text}");
+        assert!(text.contains("line 1: `wait` is deprecated") && text.contains("task.wait()"), "{text}");
+        assert!(text.contains("line 2: `spawn` is deprecated") && text.contains("task.spawn()"), "{text}");
+        assert!(!text.contains("`delay`"), "obj:delay is a method: {text}");
         assert!(text.contains("line 7: :connect() is deprecated"), "{text}");
         assert!(lint("local function wait(t) return t end\nwait(1)", &Where::default()).is_empty(), "own wait function");
     }

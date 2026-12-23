@@ -546,7 +546,8 @@ impl ToolCtx {
             Err(note) => json!({ "compiles": Value::Null, "note": note }),
         };
         out["warnings"] = json!(warnings);
-        out["checked"] = json!("Syntax with Studio's Luau compiler plus common Roblox mistakes. Types and engine APIs are not checked: verify APIs with read_roblox_doc and behaviour with playtest.");
+        out["deprecatedList"] = json!(crate::deprecated::version());
+        out["checked"] = json!("Syntax with Studio's Luau compiler plus common Roblox mistakes and the official list of deprecated APIs. Types and engine APIs are not checked: verify APIs with read_roblox_doc and behaviour with playtest.");
         Ok(out)
     }
 
@@ -706,8 +707,15 @@ impl ToolCtx {
             }
             "run_luau" => {
                 // Build kit dimuat di depan kode yang memakai Build. (sama dengan withBuildKit v1).
-                let code = buildkit::with_build_kit(&text_arg(&args, "code", 600_000)?);
-                self.app.hub.command_with_timeout(project, "execute_luau", json!({ "code": code }), Duration::from_secs(120)).await
+                let written = text_arg(&args, "code", 600_000)?;
+                let code = buildkit::with_build_kit(&written);
+                let mut result = self.app.hub.command_with_timeout(project, "execute_luau", json!({ "code": code }), Duration::from_secs(120)).await?;
+                // API usang di kode yang ditulis AI (bukan Build kit): disebut supaya tidak terbawa ke script.
+                let old_api = crate::deprecated::scan(&written, &luaucheck::code_only(&written));
+                if !old_api.is_empty() && result.is_object() {
+                    result["deprecated"] = json!(old_api);
+                }
+                Ok(result)
             }
             "inspect_build" => {
                 let path = studio_path(&args, "path").unwrap_or_default();

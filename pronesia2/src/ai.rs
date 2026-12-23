@@ -172,6 +172,7 @@ fn system_prompt(ctx: &ToolCtx) -> String {
          - Reply in the user's language (often Indonesian). Be concise and concrete.\n\
          - Before project work, call get_context (section \"work\") and check the live map with project_tree. Never guess paths: search_scripts or project_tree first.\n\
          - {grounding_rule}\n\
+         - {modern_rule}\n\
          - Read a script with read_script before changing it. To change part of a script, use edit_script with the exact lines to replace (it fills in expectedSource for you); use propose_change update_script with the full original source as expectedSource only to rewrite most of a script. Both compile the new code in Studio first and refuse code that does not compile; fix any warnings they return that are real mistakes (check_luau checks code without changing anything).\n\
          - Use edit_script or propose_change for script/instance/document edits; use run_luau only for builds or inspections the user asked for.\n\
          - GUI work (ScreenGui, HUD, shop, inventory, menu, popup, loading screen, buttons, any interface): use the RbxUI pipeline, never hand-written Instance.new UI code. read_skill(\"roblox-ui-studio\") once per chat; write the whole screen as one rbxui document; ui_check it; ui_install it (needs the user's approval). Existing GUI: ui_pull first, edit that JSON, install again. ui_examples has complete templates: start from the full JSON and adapt names, texts, colours and content instead of writing a thinner version. A finished screen looks like a hit game, never a bare box: styled header, real content (cards with icon, name, price and a button), the player's currency, depth (UICorner, UIStroke, UIGradient) in one palette and one FontFace. Then screenshot the viewport (StarterGui shows in edit mode), compare with the request and the checklist, fix and install again (2-4 rounds is normal). Images: rbxassetid://… or attachment:<id> of an image the user attached (uploaded to Roblox for them); text stays in TextLabels.\n\
@@ -189,6 +190,7 @@ fn system_prompt(ctx: &ToolCtx) -> String {
         project = ctx.project,
         docs_rule = crate::robloxdocs::DOCS_RULE,
         grounding_rule = GROUNDING_RULE,
+        modern_rule = crate::deprecated::MODERN_RULE,
         build_rule = crate::buildkit::rules("run_luau"),
         plugin_rule = crate::plugins::PLUGIN_RULE
     )
@@ -890,6 +892,7 @@ async fn run_subagent(app: &Arc<App>, run: &Arc<Run>, ctx: &ToolCtx, options: &S
         "The ProNesiaCLI folder (ReplicatedStorage/ServerStorage) is the plugin's data, not game code: never edit it.".to_string(),
         format!("## Your instructions\n{}{skill_text}", agent.body),
         GROUNDING_RULE.to_string(),
+        crate::deprecated::MODERN_RULE.to_string(),
     ];
     if !docs.is_empty() {
         parts.push(format!("Project documents: {} (read with read_doc when the task touches their topic).", docs.join(", ")));
