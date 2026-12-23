@@ -5,6 +5,7 @@ use crate::buildkit;
 use crate::changes::{normalize_path, validate};
 use crate::flow;
 use crate::rbxui;
+use crate::scriptedit;
 use crate::skills;
 use crate::studio_mcp::{self, Image};
 use crate::util::*;
@@ -35,6 +36,7 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
 /// Tool yang mengubah sesuatu; diblokir di mode plan.
 pub const CHANGING: &[&str] = &[
     "propose_change",
+    "edit_script",
     "run_luau",
     "ui_install",
     "anim_build",
@@ -48,6 +50,8 @@ pub const CHANGING: &[&str] = &[
     "playtest",
     "draw_flow",
 ];
+/// Tool yang hanya menaruh usulan di tab Perubahan (mode review) atau langsung menerapkannya (mode direct).
+pub const PROPOSALS: &[&str] = &["propose_change", "edit_script"];
 /// Tool yang perlu persetujuan pengguna di tab AI (kecuali sudah diizinkan untuk chat ini).
 pub const NEEDS_APPROVAL: &[&str] = &["run_luau", "ui_install", "anim_build", "anim_nesia", "manage_hosted_plugin", "run_custom_plugin"];
 
@@ -73,6 +77,13 @@ pub fn definitions() -> Vec<Value> {
             "name": s("New instance name"), "className": s("Folder, Model, Part, RemoteEvent, RemoteFunction, BindableEvent, BindableFunction, Script, LocalScript, ModuleScript, ScreenGui, Frame, TextLabel or TextButton"),
             "source": s("Full proposed source"), "expectedSource": s("Full original source"), "reason": s("Explain the change"),
         }), &["kind", "reason"]),
+        tool("edit_script", "Change part of an existing script by exact text replacement: the preferred way to edit a script, because you send only the lines that change. Each edit replaces oldText with newText; oldText is copied exactly from read_script (same indentation, without line numbers) and must match one place in the script (add a neighbouring line to make it unique, or set replaceAll). Edits apply in order; if one does not match, nothing is applied. The current source is read from Studio and the result goes through the same review/direct flow as propose_change, with expectedSource filled in for you. Use propose_change update_script only to rewrite most of a script.", json!({
+            "path": path_schema("Script path, e.g. [\"ServerScriptService\",\"Main\"]"),
+            "edits": { "type": "array", "minItems": 1, "maxItems": 50, "items": { "type": "object", "properties": {
+                "oldText": s("Exact current text to replace (one or more whole lines is safest)"), "newText": s("Replacement text (\"\" deletes)"),
+                "replaceAll": { "type": "boolean", "description": "Replace every match instead of requiring exactly one" } }, "required": ["oldText", "newText"] } },
+            "reason": s("Explain the change"),
+        }), &["path", "edits", "reason"]),
         tool("change_status", "Status of a proposal you staged (pending, applying, applied, rejected, failed).", json!({ "id": s("Proposal id") }), &["id"]),
         tool("update_tasks", "Show the user a live task checklist for the current job. Send the full list each time a task starts (active) or finishes (done).", json!({ "tasks": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": { "title": s("Short task title"), "status": { "type": "string", "enum": ["pending", "active", "done"] } }, "required": ["title", "status"] } } }), &["tasks"]),
         draw_flow_definition(),
@@ -415,6 +426,40 @@ impl ToolCtx {
         Ok((name, format!("rbxassetid://{asset}")))
     }
 
+    /// Taruh usulan di tab Perubahan; di mode direct langsung diterapkan (dipakai propose_change dan edit_script).
+    async fn stage_change(&self, args: &Value) -> R<Value> {
+        let project = self.project.as_str();
+        let change = validate(args)?;
+        let change = self.app.add_proposal(project, change, self.chat.as_deref())?;
+        let id = change["id"].as_str().unwrap_or("").to_string();
+        if self.mode == "direct" {
+            let result = self.app.apply_proposal(project, &id).await?;
+            return Ok(json!({ "id": id, "status": result["status"], "result": result["result"],
+                "message": if result["status"] == "applied" { "Applied. The user can undo it in Studio (Ctrl+Z)." } else { "Not applied: read the result, re-read the source and try again." } }));
+        }
+        Ok(
+            json!({ "id": id, "status": "pending", "message": "User must apply this change in the Changes tab. Continue other analysis; do not poll repeatedly or claim it is applied." }),
+        )
+    }
+
+    /// Isi script utuh dari Studio, dibaca per 200 baris dengan read_script (perintah plugin yang sudah ada).
+    async fn full_source(&self, path: &[String]) -> R<String> {
+        scriptedit::read_full(|start| self.studio("read_script", json!({ "path": path, "startLine": start, "lineCount": 200 }))).await
+    }
+
+    /// edit_script: baca script, terapkan suntingan teks persis, lalu usulkan sebagai update_script biasa.
+    async fn edit_script(&self, args: &Value) -> R<Value> {
+        let path = crate::changes::validate_path(&args["path"])?;
+        let reason = text_arg(args, "reason", 2000)?;
+        let current = self.full_source(&path).await?;
+        let edited = scriptedit::apply_edits(&current, &args["edits"])?;
+        let staged =
+            self.stage_change(&json!({ "kind": "update_script", "path": path, "source": edited.source, "expectedSource": current, "reason": reason })).await?;
+        let mut out = staged;
+        out["edits"] = json!(edited.summary);
+        Ok(out)
+    }
+
     pub fn context(&self, section: &str) -> R<Value> {
         let store = &self.app.store;
         let state = store.state(&self.project)?;
@@ -539,19 +584,8 @@ impl ToolCtx {
                 self.app.hub.wake();
                 Ok(json!({ "saved": entry["id"], "message": "Saved in the Skills tab." }))
             }
-            "propose_change" => {
-                let change = validate(&args)?;
-                let change = self.app.add_proposal(project, change, self.chat.as_deref())?;
-                let id = change["id"].as_str().unwrap_or("").to_string();
-                if self.mode == "direct" {
-                    let result = self.app.apply_proposal(project, &id).await?;
-                    return Ok(json!({ "id": id, "status": result["status"], "result": result["result"],
-                        "message": if result["status"] == "applied" { "Applied. The user can undo it in Studio (Ctrl+Z)." } else { "Not applied: read the result, re-read the source and try again." } }));
-                }
-                Ok(
-                    json!({ "id": id, "status": "pending", "message": "User must apply this change in the Changes tab. Continue other analysis; do not poll repeatedly or claim it is applied." }),
-                )
-            }
+            "propose_change" => self.stage_change(&args).await,
+            "edit_script" => self.edit_script(&args).await,
             "change_status" => {
                 let p = self.app.proposal(project, args["id"].as_str().unwrap_or(""))?;
                 Ok(json!({ "id": p["id"], "status": p["status"], "result": p["result"] }))

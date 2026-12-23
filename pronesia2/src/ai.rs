@@ -147,9 +147,9 @@ fn system_prompt(ctx: &ToolCtx) -> String {
     let mode = match ctx.mode.as_str() {
         "plan" => "PLAN mode: read and analyse only. Do not change anything; end with a clear step-by-step plan the user can approve.",
         "direct" => {
-            "DIRECT mode: propose_change is applied at once (the user can undo in Studio). Still read before you edit and keep changes small and correct."
+            "DIRECT mode: propose_change and edit_script are applied at once (the user can undo in Studio). Still read before you edit and keep changes small and correct."
         }
-        _ => "REVIEW mode: propose_change only stages changes; the user applies them in the Changes tab. Never claim a pending change has been applied.",
+        _ => "REVIEW mode: propose_change and edit_script only stage changes; the user applies them in the Changes tab. Never claim a pending change has been applied.",
     };
     let connected = if ctx.app.hub.is_connected(&ctx.project) {
         "Roblox Studio is connected for this place."
@@ -172,8 +172,8 @@ fn system_prompt(ctx: &ToolCtx) -> String {
          - Reply in the user's language (often Indonesian). Be concise and concrete.\n\
          - Before project work, call get_context (section \"work\") and check the live map with project_tree. Never guess paths: search_scripts or project_tree first.\n\
          - {grounding_rule}\n\
-         - Read a script with read_script before changing it, and pass its full original source as expectedSource.\n\
-         - Use propose_change for script/instance/document edits; use run_luau only for builds or inspections the user asked for.\n\
+         - Read a script with read_script before changing it. To change part of a script, use edit_script with the exact lines to replace (it fills in expectedSource for you); use propose_change update_script with the full original source as expectedSource only to rewrite most of a script.\n\
+         - Use edit_script or propose_change for script/instance/document edits; use run_luau only for builds or inspections the user asked for.\n\
          - GUI work (ScreenGui, HUD, shop, inventory, menu, popup, loading screen, buttons, any interface): use the RbxUI pipeline, never hand-written Instance.new UI code. read_skill(\"roblox-ui-studio\") once per chat; write the whole screen as one rbxui document; ui_check it; ui_install it (needs the user's approval). Existing GUI: ui_pull first, edit that JSON, install again. ui_examples has complete templates: start from the full JSON and adapt names, texts, colours and content instead of writing a thinner version. A finished screen looks like a hit game, never a bare box: styled header, real content (cards with icon, name, price and a button), the player's currency, depth (UICorner, UIStroke, UIGradient) in one palette and one FontFace. Then screenshot the viewport (StarterGui shows in edit mode), compare with the request and the checklist, fix and install again (2-4 rounds is normal). Images: rbxassetid://… or attachment:<id> of an image the user attached (uploaded to Roblox for them); text stays in TextLabels.\n\
          - Animation (walk, run, idle, attack, dance, emote, door/rig motions): read_skill(\"roblox-animation\") once, anim_rig to get the joint names, then anim_build with real keyframes (needs the user's approval). It saves like the Animation Editor and, when the ProNesia Animator plugin is installed, opens in its editor where the user can play, tweak and publish; anim_nesia drives that editor (status first).\n\
          - {docs_rule}\n\
@@ -320,7 +320,7 @@ pub fn send(app: &Arc<App>, project: &str, chat_id: &str, options: SendOptions) 
 
 /// Tool yang mengubah place (seperti `gated` v1): perlu persetujuan, atau propose_change.
 pub fn changes_place(name: &str, definitions: &[Value]) -> bool {
-    name == "propose_change" || tools::needs_approval(name, definitions)
+    tools::PROPOSALS.contains(&name) || tools::needs_approval(name, definitions)
 }
 
 fn headless_refusal(options: &SendOptions, name: &str, definitions: &[Value]) -> Option<String> {
@@ -545,7 +545,7 @@ fn summary(name: &str, args: &Value) -> String {
             }
         }
         "search_scripts" => format!("\"{}\"", clip(args["query"].as_str().unwrap_or(""), 60)),
-        "propose_change" => clip(args["reason"].as_str().unwrap_or(""), 100),
+        "propose_change" | "edit_script" => clip(args["reason"].as_str().unwrap_or(""), 100),
         "read_doc" => args["name"].as_str().unwrap_or("").to_string(),
         "read_skill" | "read_skill_file" => args["id"].as_str().unwrap_or("").to_string(),
         "playtest" => args["action"].as_str().unwrap_or("").to_string(),
@@ -830,7 +830,7 @@ async fn hooked(app: &Arc<App>, run: &Run, ctx: &ToolCtx, definitions: &[Value],
         )));
     }
     let result = ctx.execute(name, args).await;
-    if result.is_ok() && changing && !(name == "propose_change" && ctx.mode != "direct") {
+    if result.is_ok() && changing && !(tools::PROPOSALS.contains(&name) && ctx.mode != "direct") {
         let after = hooks::run(app, &run.project, "after_change", &hooks::Ctx { tool: name, args: Some(args), changing: true, ..Default::default() }).await;
         let text = hooks::notes_text(&after.notes);
         if !text.is_empty() {
@@ -882,7 +882,7 @@ async fn run_subagent(app: &Arc<App>, run: &Arc<Run>, ctx: &ToolCtx, options: &S
     } else if options.mode == "direct" {
         "Changes you make are applied immediately (the user can undo in Studio). Some tools first ask the user for approval; if one is declined, do not retry it."
     } else {
-        "Review mode: propose_change proposals wait for the user in the Changes tab (never say they are applied); tools that run code ask the user first, and a declined call must not be retried."
+        "Review mode: propose_change and edit_script proposals wait for the user in the Changes tab (never say they are applied); tools that run code ask the user first, and a declined call must not be retried."
     };
     let mut parts = vec![
         format!("You are \"{}\", a sub-agent of the ProNesia assistant working inside the user's open Roblox Studio place ({}). The main assistant gave you one task. You cannot talk to the user and you do not see their chat: do the task with your tools, then end with one final report for the main assistant (no tool call in that last message).", agent.name, run.project),

@@ -318,7 +318,7 @@ async fn rpc(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> 
             // CLI luar tidak punya kartu persetujuan: perubahan selalu lewat tab Changes (mode review).
             let ctx = ToolCtx { app: app.clone(), project: terminal.project.clone(), mode: "review".into(), chat: None };
             // Hook place ini juga berlaku untuk CLI luar: before_tool bisa memblokir, keluaran after_change kembali ke CLI.
-            // propose_change dari CLI hanya menaruh usulan di tab Perubahan, jadi belum dihitung sebagai perubahan.
+            // propose_change/edit_script dari CLI hanya menaruh usulan di tab Perubahan, jadi belum dihitung sebagai perubahan.
             let changing = crate::ai::changes_place(&name, &tools::all_definitions(&app).await);
             let hook_args = if args.is_object() { args.clone() } else { json!({}) };
             let hook_ctx = crate::hooks::Ctx { tool: &name, args: Some(&hook_args), changing, ..Default::default() };
@@ -329,7 +329,7 @@ async fn rpc(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> 
             }
             let mut notes = before.notes;
             let result = ctx.execute(&name, &args).await;
-            if result.is_ok() && changing && name != "propose_change" {
+            if result.is_ok() && changing && !tools::PROPOSALS.contains(&name.as_str()) {
                 let after = crate::hooks::Ctx { changing: true, ..hook_ctx };
                 notes.extend(crate::hooks::run(&app, &terminal.project, "after_change", &after).await.notes);
             }

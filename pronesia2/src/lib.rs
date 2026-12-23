@@ -17,6 +17,7 @@ pub mod providers;
 pub mod rbxui;
 pub mod robloxdocs;
 pub mod screens;
+pub mod scriptedit;
 pub mod server;
 pub mod skills;
 pub mod snapshots;
