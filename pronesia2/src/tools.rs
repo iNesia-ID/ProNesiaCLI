@@ -8,6 +8,7 @@ use crate::flow;
 use crate::luaucheck;
 use crate::projectmap;
 use crate::rbxui;
+use crate::scenario::{self, Side, Step};
 use crate::scriptedit;
 use crate::skills;
 use crate::studio_mcp::{self, Image};
@@ -51,6 +52,7 @@ pub const CHANGING: &[&str] = &[
     "save_checkpoint",
     "remember_work",
     "playtest",
+    "run_scenario",
     "draw_flow",
 ];
 /// Tool yang hanya menaruh usulan di tab Perubahan (mode review) atau langsung menerapkannya (mode direct).
@@ -65,7 +67,7 @@ pub fn names_for(name: &str) -> Vec<&str> {
     }
 }
 /// Tool yang perlu persetujuan pengguna di tab AI (kecuali sudah diizinkan untuk chat ini).
-pub const NEEDS_APPROVAL: &[&str] = &["run_luau", "ui_install", "anim_build", "anim_nesia", "manage_hosted_plugin", "run_custom_plugin"];
+pub const NEEDS_APPROVAL: &[&str] = &["run_luau", "run_scenario", "ui_install", "anim_build", "anim_nesia", "manage_hosted_plugin", "run_custom_plugin"];
 
 pub fn definitions() -> Vec<Value> {
     vec![
@@ -144,6 +146,19 @@ pub fn definitions() -> Vec<Value> {
         tool("playtest", "Start or stop a playtest in Roblox Studio (like pressing Play / Stop). action \"test\" starts Play, waits `seconds` (default 6), returns the Output and stops again: use it to verify scripts after a change. Its summary lists each distinct error and warning once, with the edit-mode script path and line to read (copies running under Players are mapped back to StarterPlayerScripts, StarterGui or StarterPack). Uses Studio's built-in MCP server.", json!({
             "action": { "type": "string", "enum": ["start", "stop", "test"] }, "seconds": { "type": "integer", "minimum": 1, "maximum": 60, "description": "test only: how long to play before reading the Output" },
         }), &["action"]),
+        tool("run_scenario", "Scenario test with a bot player: starts a playtest, waits for the player's character, runs the steps in order and stops the playtest again (the place goes back to how it was; DataStore writes and HTTP calls made by your code are real, so do not write player data). Steps: {do:\"walk_to\", target: instance path like \"Workspace.Shop.Door\" or [x,y,z]} walks the character there; {do:\"server\"|\"client\", code} runs Luau on that side (set up state, fire a remote as the player, click a button with code); {do:\"expect\", on:\"server\"|\"client\", code:\"return <condition>\"} passes when the code returns a truthy value; {do:\"wait_until\", on, code, timeout} waits for a condition; {do:\"wait\", seconds}; {do:\"studio\", tool:\"user_keyboard_input\"|\"user_mouse_input\"|\"character_navigation\"|\"get_studio_state\"|\"screen_capture\", args} sends real input through Studio (args as that Roblox Studio tool defines them); {do:\"screenshot\"}. Code is a function body: use return for a value; on the client, game.Players.LocalPlayer is the bot. Returns pass/fail for each step plus the errors in the Output. With name, the scenario is saved for this place; run_scenario with only name runs a saved one again (do that after changing the scripts it covers). Needs Studio's built-in MCP server.", json!({
+            "name": s("Optional name to save the scenario under, or the saved scenario to run"),
+            "description": s("What the scenario checks, in one line (saved with it)"),
+            "steps": { "type": "array", "maxItems": scenario::MAX_STEPS, "items": { "type": "object", "properties": {
+                "do": { "type": "string", "enum": ["walk_to", "server", "client", "expect", "wait_until", "wait", "studio", "screenshot"] },
+                "on": { "type": "string", "enum": ["server", "client"], "description": "expect and wait_until: where to run (default server)" },
+                "code": s("Luau function body"), "target": { "description": "walk_to: instance path or [x, y, z]" },
+                "seconds": { "type": "number" }, "timeout": { "type": "number", "description": "wait_until and walk_to: seconds (default 10 and 15)" },
+                "tool": s("studio: Roblox Studio tool name"), "args": { "type": "object", "description": "studio: that tool's arguments" },
+                "label": s("Short description shown in the result") }, "required": ["do"] } },
+            "save": { "type": "boolean", "description": "Save under name (default true when name and steps are given)" },
+        }), &[]),
+        tool("list_scenarios", "Saved scenario tests of this place: name, description, number of steps and the last result. Run one again with run_scenario name.", json!({}), &[]),
         tool("studio_screenshot", "Take a screenshot of the Roblox Studio viewport (edit or Play mode) and look at it. Use it when the user asks you to look, check how something looks, or after building something visual. With views (edit mode), the camera frames one model from each angle and you get one sheet with all angles, then the camera goes back: use it after a 3D build to compare the model with the request or the reference image, part by part.", json!({
             "target": { "type": "string", "enum": ["viewport", "window"], "description": "viewport (default) or the whole Studio window" },
             "views": { "type": "array", "items": { "type": "string", "enum": ["front", "back", "left", "right", "top", "iso", "all"] }, "maxItems": 6,
@@ -279,7 +294,12 @@ impl ToolCtx {
         self.app.studio_mcp.call_for(&self.hints(), name, args, Duration::from_secs(seconds)).await
     }
 
+    /// Output Studio tanpa baris hasil tes skenario (itu catatan alat, bukan milik game).
     async fn console_text(&self) -> Option<String> {
+        self.console_raw().await.map(|c| c.lines().filter(|l| !scenario::is_marker(l)).collect::<Vec<_>>().join("\n"))
+    }
+
+    async fn console_raw(&self) -> Option<String> {
         if !self.app.studio_mcp.available() || self.app.studio_mcp.cooling_down() {
             return None;
         }
@@ -376,6 +396,166 @@ impl ToolCtx {
             Value::Null => json!(""),
             returned => returned.clone(),
         })
+    }
+
+    /// Satu potong Luau di datamodel Server/Client selama playtest, hasilnya dibaca dari baris bertanda.
+    async fn scenario_luau(&self, side: &Side, code: &str, schema: Option<&Value>) -> R<scenario::Outcome> {
+        let nonce = random_hex(6);
+        let args = scenario::luau_args(schema, &scenario::wrap(code, &nonce), side);
+        let result = self.studio_tool("execute_luau", args, 40).await?;
+        if let Some(outcome) = scenario::read(&result.text, &nonce) {
+            return Ok(outcome);
+        }
+        if let Some(outcome) = self.console_raw().await.and_then(|c| scenario::read(&c, &nonce)) {
+            return Ok(outcome);
+        }
+        Err(ApiError::bad(format!("Studio ran the code but sent back no result: {}", clip(&result.text, 300))))
+    }
+
+    /// Ulangi kode sampai mengembalikan nilai truthy atau waktu habis; hasil terakhir dikembalikan.
+    async fn scenario_poll(&self, side: &Side, code: &str, timeout: f64, schema: Option<&Value>) -> R<(bool, scenario::Outcome)> {
+        let until = std::time::Instant::now() + Duration::from_secs_f64(timeout);
+        loop {
+            let outcome = self.scenario_luau(side, code, schema).await?;
+            if outcome.truthy {
+                return Ok((true, outcome));
+            }
+            if std::time::Instant::now() >= until {
+                return Ok((false, outcome));
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    }
+
+    /// Jalankan satu langkah; (status, keterangan). "error" menghentikan langkah berikutnya, "fail" tidak.
+    async fn scenario_step(&self, step: &Step, schema: Option<&Value>, images: &mut Vec<Image>) -> R<(&'static str, String)> {
+        Ok(match step {
+            Step::Wait(seconds) => {
+                tokio::time::sleep(Duration::from_secs_f64(*seconds)).await;
+                ("pass", format!("waited {seconds}s"))
+            }
+            Step::Run { side, code } => {
+                let o = self.scenario_luau(side, code, schema).await?;
+                if o.ok {
+                    ("pass", format!("returned {}", clip(&o.value, 200)))
+                } else {
+                    ("error", format!("error on the {}: {}", side.name().to_lowercase(), clip(&o.value, 300)))
+                }
+            }
+            Step::Expect { side, code } => {
+                let o = self.scenario_luau(side, code, schema).await?;
+                match (o.ok, o.truthy) {
+                    (true, true) => ("pass", format!("returned {}", clip(&o.value, 200))),
+                    (true, false) => ("fail", format!("returned {}", clip(&o.value, 200))),
+                    (false, _) => ("fail", format!("error: {}", clip(&o.value, 300))),
+                }
+            }
+            Step::WaitUntil { side, code, timeout } => match self.scenario_poll(side, code, *timeout, schema).await? {
+                (true, o) => ("pass", format!("returned {}", clip(&o.value, 200))),
+                (false, o) if o.ok => ("fail", format!("still {} after {timeout}s", clip(&o.value, 200))),
+                (false, o) => ("fail", format!("still failing after {timeout}s: {}", clip(&o.value, 300))),
+            },
+            Step::WalkTo { target, timeout } => {
+                let code = scenario::walk_code(target);
+                let until = std::time::Instant::now() + Duration::from_secs_f64(*timeout);
+                loop {
+                    let o = self.scenario_luau(&Side::Client, &code, schema).await?;
+                    if !o.ok {
+                        break ("error", format!("could not walk: {}", clip(&o.value, 300)));
+                    }
+                    let distance: f64 = o.value.parse().unwrap_or(f64::MAX);
+                    if distance <= 4.0 {
+                        break ("pass", format!("arrived ({distance} studs away)"));
+                    }
+                    if std::time::Instant::now() >= until {
+                        break ("fail", format!("still {distance} studs away after {timeout}s (blocked, too far, or the path needs a jump)"));
+                    }
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                }
+            }
+            Step::Studio { tool, args } => {
+                let result = self.studio_tool(tool, args.clone(), 60).await?;
+                images.extend(result.images);
+                ("pass", clip(&result.text, 300))
+            }
+            Step::Screenshot => {
+                let mut value = self.screenshot("viewport").await?;
+                images.extend(take_images(&mut value));
+                ("pass", "screenshot attached".into())
+            }
+        })
+    }
+
+    /// Tes skenario: Play, tunggu karakter, jalankan langkah, Stop, lalu laporan per langkah dan galat Output.
+    pub async fn run_scenario(&self, name: &str, raw_steps: &Value) -> R<Value> {
+        let steps = scenario::parse(raw_steps)?;
+        check(
+            self.app.studio_mcp.available(),
+            "Scenario tests need Studio's built-in MCP server: in Studio open the Assistant, Manage MCP Servers, and turn on \"Enable Studio as MCP server\".",
+        )?;
+        let schema = self.app.studio_mcp.schema("execute_luau").await;
+        let schema = schema.as_ref();
+        let project = self.project.as_str();
+        let before = self.app.hub.logs(project, 0, 3000).last().and_then(|r| r["seq"].as_u64()).unwrap_or(0);
+        let begun = std::time::Instant::now();
+        self.play(true).await?;
+        let mut results: Vec<Value> = Vec::new();
+        let mut images = Vec::new();
+        let ready = self.scenario_poll(&Side::Client, scenario::CHARACTER_READY, 25.0, schema).await;
+        let mut stop_reason = match ready {
+            Ok((true, _)) => None,
+            Ok((false, _)) => Some("the player's character did not spawn within 25 seconds".to_string()),
+            Err(e) => Some(format!("could not run code in the playtest: {}", e.message)),
+        };
+        for (i, step) in steps.iter().enumerate() {
+            let kind = raw_steps[i]["do"].as_str().unwrap_or("");
+            let mut row = json!({ "step": i + 1, "do": kind });
+            if let Some(label) = raw_steps[i]["label"].as_str().filter(|l| !l.trim().is_empty()) {
+                row["label"] = json!(clip(label, 120));
+            }
+            if stop_reason.is_none() && begun.elapsed() > Duration::from_secs(scenario::MAX_SECONDS) {
+                stop_reason = Some(format!("the scenario ran longer than {} seconds", scenario::MAX_SECONDS));
+            }
+            if let Some(reason) = &stop_reason {
+                row["status"] = json!("skipped");
+                row["detail"] = json!(format!("not run: {reason}"));
+            } else {
+                let (status, detail) = match self.scenario_step(step, schema, &mut images).await {
+                    Ok(done) => done,
+                    Err(e) => ("error", e.message),
+                };
+                if status == "error" {
+                    stop_reason = Some(format!("step {} failed", i + 1));
+                }
+                row["status"] = json!(status);
+                row["detail"] = json!(detail);
+            }
+            results.push(row);
+        }
+        let console = self.console_text().await;
+        let stopped = self.play(false).await;
+        let rows: Vec<Value> =
+            self.app.hub.logs(project, before, 3000).iter().map(|r| json!({ "type": r["type"], "source": r["source"], "message": r["message"] })).collect();
+        let problems = crate::playtest::problems(&rows, console.as_deref());
+        let passed = results.iter().filter(|r| r["status"] == "pass").count();
+        let failed = results.iter().filter(|r| r["status"] == "fail" || r["status"] == "error").count();
+        let mut out = json!({ "result": scenario::summary_line(name, &results), "steps": results, "output": problems });
+        if let Some(reason) = &stop_reason {
+            if passed + failed == 0 {
+                out["result"] = json!(format!("Scenario could not run: {reason}"));
+            }
+        }
+        if let Err(e) = stopped {
+            out["stopped"] = json!(format!("Could not stop the playtest: {}. Stop it with playtest action=stop.", e.message));
+        }
+        if !name.is_empty() {
+            scenario::record(&self.app.store, project, name, passed, failed, now_ms())?;
+        }
+        if !images.is_empty() {
+            let list: Vec<Value> = images.into_iter().take(2).map(|i| json!({ "mimeType": i.mime, "data": i.data })).collect();
+            out["_images"] = json!(list);
+        }
+        Ok(out)
     }
 
     /// ui_install: cek dokumen, unggah gambar lampiran sekali per place, lalu bangun GUI lewat execute_luau.
@@ -717,6 +897,28 @@ impl ToolCtx {
             }
             "get_selection" => self.studio("get_selection", json!({})).await,
             "project_map" => self.project_map(args["refresh"].as_bool().unwrap_or(false)).await,
+            "run_scenario" => {
+                let name = args["name"].as_str().unwrap_or("").trim().to_string();
+                let steps = if args["steps"].is_null() {
+                    check(!name.is_empty(), "run_scenario needs steps, or the name of a saved scenario")?;
+                    scenario::get(store, project, &name)?["steps"].clone()
+                } else {
+                    if !name.is_empty() && args["save"] != false {
+                        scenario::save(store, project, &name, args["description"].as_str().unwrap_or(""), &args["steps"])?;
+                    }
+                    args["steps"].clone()
+                };
+                let saved = !name.is_empty() && scenario::get(store, project, &name).is_ok();
+                self.run_scenario(if saved { &name } else { "" }, &steps).await
+            }
+            "list_scenarios" => {
+                let list = scenario::listing(store, project)?;
+                Ok(if list.is_empty() {
+                    json!({ "scenarios": [], "note": "No saved scenarios yet. Save one with run_scenario name + steps." })
+                } else {
+                    json!({ "scenarios": list })
+                })
+            }
             "audit_place" => Ok(self.audit().await?["text"].clone()),
             "list_docs" => Ok(json!({ "docs": store.list_docs(project)? })),
             "read_doc" => Ok(json!({ "name": args["name"], "content": store.read_doc(project, args["name"].as_str().unwrap_or(""))? })),

@@ -53,6 +53,43 @@ async fn studio_mcp_tools() {
     assert_eq!(test["summary"]["problems"][0]["line"], 3);
     assert_eq!(test["stopped"], "Playtest stopped");
 
+    // Tes skenario: Play, tunggu karakter (client), langkah-langkah, Stop; hasil per langkah dan disimpan dengan nama.
+    assert!(tools::needs_approval("run_scenario", &defs));
+    let steps = json!([
+        { "do": "walk_to", "target": "Workspace.Shop.Door", "label": "ke toko" },
+        { "do": "studio", "tool": "user_keyboard_input", "args": { "actions": [{ "type": "press", "key": "E" }] } },
+        { "do": "server", "code": "workspace:SetAttribute('Opened', true)" },
+        { "do": "expect", "on": "server", "code": "return workspace:GetAttribute('Opened')" },
+        { "do": "expect", "on": "client", "code": "return FAIL_ME" },
+        { "do": "wait", "seconds": 0.1 }
+    ]);
+    let run = ctx.execute("run_scenario", &json!({ "name": "Beli pedang", "description": "Pintu toko terbuka", "steps": steps })).await.unwrap();
+    assert_eq!(run["result"], "Scenario \"Beli pedang\": FAILED (5 passed, 1 failed)", "{run}");
+    let rows = run["steps"].as_array().unwrap();
+    assert_eq!(rows[0]["label"], "ke toko");
+    assert_eq!(rows[0]["detail"], "arrived (2.5 studs away)");
+    assert_eq!(rows[1]["detail"], "sent 1 key actions");
+    assert_eq!((rows[4]["status"].as_str(), rows[4]["detail"].as_str()), (Some("fail"), Some("returned false")));
+    assert_eq!(run["output"]["errors"], 1, "galat playtest tetap dilaporkan: {run}");
+    let console = ctx.execute("studio_output", &json!({})).await.unwrap();
+    let text = console["studioConsole"].as_str().unwrap();
+    assert!(text.contains("datamodel Client") && text.contains("datamodel Server") && text.contains("Play stopped"), "{text}");
+    assert!(text.ends_with("Play stopped"), "playtest dihentikan di akhir: {text}");
+    assert!(!text.contains("PNX_SCENARIO"), "baris hasil skenario tidak tampil di Output: {text}");
+    // Disimpan dan bisa dijalankan ulang dengan nama saja; galat di langkah server menghentikan langkah berikutnya.
+    let list = ctx.execute("list_scenarios", &json!({})).await.unwrap();
+    assert_eq!(list["scenarios"][0]["name"], "Beli pedang");
+    assert_eq!(list["scenarios"][0]["lastRun"]["failed"], 1);
+    let again = ctx.execute("run_scenario", &json!({ "name": "Beli pedang" })).await.unwrap();
+    assert_eq!(again["steps"].as_array().unwrap().len(), 6);
+    let broken =
+        ctx.execute("run_scenario", &json!({ "steps": [{ "do": "server", "code": "BOOM()" }, { "do": "expect", "code": "return true" }] })).await.unwrap();
+    assert_eq!(broken["steps"][0]["status"], "error");
+    assert!(broken["steps"][0]["detail"].as_str().unwrap().contains("BOOM"));
+    assert_eq!(broken["steps"][1]["status"], "skipped");
+    assert!(ctx.execute("run_scenario", &json!({ "name": "Tidak ada" })).await.unwrap_err().message.contains("Beli pedang"));
+    assert!(ctx.execute("run_scenario", &json!({ "steps": [{ "do": "studio", "tool": "insert_asset" }] })).await.is_err());
+
     // Screenshot: gambar dipisah dari teks.
     let mut shot = ctx.execute("studio_screenshot", &json!({})).await.unwrap();
     let images = tools::take_images(&mut shot);
@@ -84,6 +121,8 @@ async fn studio_mcp_tools() {
     assert!(plan.execute("roblox_execute_luau", &json!({ "code": "x" })).await.is_err());
     assert_eq!(plan.execute("roblox_script_read", &json!({ "path": "a" })).await.unwrap(), json!("print('hi')"));
     assert!(plan.execute("playtest", &json!({ "action": "start" })).await.is_err());
+    assert!(plan.execute("run_scenario", &json!({ "name": "Beli pedang" })).await.is_err());
+    assert!(plan.execute("list_scenarios", &json!({})).await.is_ok());
     let _ = std::fs::remove_dir_all(root);
 }
 

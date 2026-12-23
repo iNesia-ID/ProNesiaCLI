@@ -109,6 +109,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/logs/clear", post(logs_clear))
         .route("/api/logs/problems", get(logs_problems))
         .route("/api/audit", post(audit_run))
+        .route("/api/scenarios", get(scenarios_list))
+        .route("/api/scenarios/run", post(scenarios_run))
+        .route("/api/scenarios/delete", post(scenarios_delete))
         .route("/api/luau-lsp/install", post(luau_lsp_install))
         .route("/api/luau-lsp/remove", post(luau_lsp_remove))
         .route("/api/luau-lsp/enable", post(luau_lsp_enable))
@@ -920,6 +923,29 @@ async fn audit_run(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value
     let project = project_of(&body)?;
     let ctx = ToolCtx { app: app.clone(), project, mode: "review".into(), chat: None };
     Ok(AxJson(ctx.audit().await?))
+}
+
+/// Tes skenario yang tersimpan untuk place ini (tab Output).
+async fn scenarios_list(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    Ok(AxJson(json!({ "scenarios": crate::scenario::listing(&app.store, &project)? })))
+}
+
+/// Jalankan ulang satu skenario tersimpan dari tombol di tab Output.
+async fn scenarios_run(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    let name = body["name"].as_str().unwrap_or("").to_string();
+    let steps = crate::scenario::get(&app.store, &project, &name)?["steps"].clone();
+    let ctx = ToolCtx { app: app.clone(), project, mode: "review".into(), chat: None };
+    let mut result = ctx.run_scenario(name.trim(), &steps).await?;
+    let images = crate::tools::take_images(&mut result);
+    result["images"] = json!(images.iter().map(|i| format!("data:{};base64,{}", i.mime, i.data)).collect::<Vec<_>>());
+    Ok(AxJson(result))
+}
+
+async fn scenarios_delete(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    Ok(AxJson(json!({ "removed": crate::scenario::remove(&app.store, &project, body["name"].as_str().unwrap_or(""))? })))
 }
 
 /// Ringkasan galat Output untuk tombol "Perbaiki dengan AI".

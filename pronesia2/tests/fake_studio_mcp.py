@@ -1,5 +1,5 @@
 # Server MCP Studio tiruan untuk tes: meniru tool bawaan Roblox Studio yang dipakai ProNesia CLI 2.
-import json, sys
+import json, re, sys
 
 playing = False
 log = []
@@ -9,7 +9,8 @@ TOOLS = [
     {"name": "get_console_output", "inputSchema": {"type": "object", "properties": {"studio_id": {"type": "string"}}}},
     {"name": "screen_capture", "inputSchema": {"type": "object", "properties": {"studio_id": {"type": "string"}}}},
     {"name": "script_read", "description": "Read a script", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "studio_id": {"type": "string"}}, "required": ["path", "studio_id"]}},
-    {"name": "execute_luau", "description": "Run Luau", "inputSchema": {"$schema": "x", "type": "object", "properties": {"code": {"type": "string"}, "studio_id": {"type": "string"}}, "required": ["code", "studio_id"]}},
+    {"name": "execute_luau", "description": "Run Luau", "inputSchema": {"$schema": "x", "type": "object", "properties": {"code": {"type": "string"}, "datamodel_type": {"type": "string", "enum": ["Edit", "Client", "Server"]}, "studio_id": {"type": "string"}}, "required": ["code", "studio_id"]}},
+    {"name": "user_keyboard_input", "description": "Keyboard", "inputSchema": {"type": "object", "properties": {"actions": {"type": "array"}, "studio_id": {"type": "string"}}, "required": ["studio_id"]}},
 ]
 
 def text(t, error=False):
@@ -36,7 +37,31 @@ def call(name, args):
     if name == "screen_capture":
         return {"content": [{"type": "text", "text": "viewport"}, {"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGP4z8AARAAI/gH/xp559wAAAABJRU5ErkJggg=="}]}
     if name == "execute_luau":
-        return text("ran: " + args.get("code", ""))
+        code = args.get("code", "")
+        found = re.search(r'"PNX_SCENARIO (\w+) "', code)
+        if found:
+            side = args.get("datamodel_type")
+            if side not in ("Server", "Client"):
+                return text("scenario code must run on Server or Client, got %r" % side, True)
+            if not playing:
+                return text("Client and Server data models exist only during a playtest", True)
+            log.append("datamodel " + side)
+            if "BOOM" in code:
+                result = {"ok": False, "truthy": False, "value": "Script:2: BOOM"}
+            elif "FAIL_ME" in code:
+                result = {"ok": True, "truthy": False, "value": "false"}
+            elif "humanoid:MoveTo" in code:
+                result = {"ok": True, "truthy": True, "value": "2.5"}
+            else:
+                result = {"ok": True, "truthy": True, "value": "true"}
+            line = "PNX_SCENARIO %s %s" % (found.group(1), json.dumps(result))
+            log.append(line)
+            # Client: hasil hanya di Output (meniru execute_luau yang tidak menampilkan nilai kembali).
+            return text("ok" if side == "Client" else json.dumps(line))
+        return text("ran: " + code)
+    if name == "user_keyboard_input":
+        log.append("keys " + json.dumps(args.get("actions")))
+        return text("sent %d key actions" % len(args.get("actions") or []))
     if name == "script_read":
         return text("print('hi')")
     return text("unknown tool", True)

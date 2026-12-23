@@ -298,6 +298,10 @@ impl Hub {
         let mut seq = inner.log_seq;
         let mut rows = Vec::new();
         for entry in entries {
+            // Baris hasil tes skenario adalah catatan alat, bukan Output game.
+            if crate::scenario::is_marker(entry["message"].as_str().unwrap_or("")) {
+                continue;
+            }
             seq += 1;
             rows.push(json!({
                 "seq": seq,

@@ -81,6 +81,11 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   peringatan kesalahan Roblox yang umum), usul perubahan script/instance/dokumen,
   status perubahan, jalankan Luau, baca rig dan bangun animasi, Output Studio, checkpoint dan catatan kerja, dokumen,
   skill.
+- **Tes skenario dengan bot pemain**: minta AI "buat tes skenario bernama Beli pedang: jalan ke toko, beli, cek koin
+  berkurang". AI memakai `run_scenario`: playtest dimulai, karakter berjalan (`walk_to`), kode dijalankan di server atau
+  client, input keyboard/mouse dikirim lewat Studio, lalu tiap `expect` dinilai lulus atau gagal dan playtest dihentikan.
+  Skenario bernama tersimpan per place; tombol **Skenario** di tab Output menjalankannya lagi setelah perubahan. Perlu
+  server MCP bawaan Studio aktif. Penulisan DataStore dan HTTP dari kode tes tetap sungguhan.
 - **Cek tipe Luau (luau-lsp)**: di Pengaturan, tombol **Unduh dan pasang luau-lsp** mengunduh luau-lsp 1.71.0 (open source,
   MIT) dari rilis resminya (SHA-256 dicek) dan definisi tipe Roblox. Setelah itu script yang diusulkan dan `check_luau`
   juga dicek nama property/method-nya (`Part.Anchord`, `tween:Paly()`, global salah ketik). Tidak ada yang diunduh
