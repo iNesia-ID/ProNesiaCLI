@@ -388,7 +388,7 @@ let searchTimer;
 $("chat-search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => guard(loadChats)(), 300); });
 $("chat-new").addEventListener("click", guard(async () => { const c = await api("/api/ai/chats", { project: S.project }); S.chat = c.id; await loadChats(); $("ai-input").focus(); }));
 
-const TOOL_NAMES = { get_context: "Baca konteks", project_tree: "Lihat struktur", search_scripts: "Cari script", read_script: "Baca script", get_selection: "Lihat seleksi", project_map: "Peta proyek",
+const TOOL_NAMES = { get_context: "Baca konteks", project_tree: "Lihat struktur", search_scripts: "Cari script", read_script: "Baca script", get_selection: "Lihat seleksi", project_map: "Peta proyek", audit_place: "Audit place",
   list_docs: "Daftar dokumen", read_doc: "Baca dokumen", read_skill: "Baca skill", read_skill_file: "Baca berkas skill", save_skill: "Simpan skill", propose_change: "Usulkan perubahan", edit_script: "Sunting script", check_luau: "Cek Luau",
   change_status: "Cek status perubahan", update_tasks: "Perbarui tugas", run_luau: "Jalankan Luau", inspect_build: "Cek model 3D", anim_rig: "Baca rig", anim_build: "Bangun animasi", anim_nesia: "Editor animasi", hosted_plugin_example: "Contoh plugin", list_hosted_plugins: "Daftar plugin", read_hosted_plugin: "Baca plugin", manage_hosted_plugin: "Kelola plugin", custom_plugin_reference: "Panduan plugin", check_custom_plugin: "Cek perintah kustom", list_custom_plugins: "Daftar perintah kustom", save_custom_plugin: "Simpan perintah kustom", run_custom_plugin: "Jalankan perintah kustom", studio_output: "Baca Output",
   save_checkpoint: "Simpan checkpoint", remember_work: "Catat pekerjaan", playtest: "Playtest", studio_screenshot: "Screenshot Studio", delegate: "Sub-agen",
@@ -840,13 +840,31 @@ async function loadLogs() {
 }
 $("logs-clear").addEventListener("click", guard(async () => { await api("/api/logs/clear", { project: S.project }); $("logs").textContent = ""; }));
 // Chat baru berisi galat (dan script serta barisnya), dikirim ke AI untuk dicari akar masalahnya dan diperbaiki.
-async function fixWithAi(errors) {
+async function fixWithAi(errors, intro) {
   const lines = errors.map((e) => "- " + (e.message || "") + (e.location ? " (script " + pathText(e.location.script) + ", baris " + e.location.line + ")" : (e.script ? " (script " + pathText(e.script) + ", baris " + e.line + ")" : "")) + (e.count > 1 ? " ×" + e.count : ""));
   showTab("ai");
   const c = await api("/api/ai/chats", { project: S.project }); S.chat = c.id; await loadChats();
-  $("ai-input").value = "Perbaiki galat dari Output Studio ini:\n" + lines.join("\n") + "\nBaca script yang disebut di barisnya, cari akar masalahnya, lalu perbaiki dengan edit_script. Setelah itu uji dengan playtest kalau tersedia.";
+  $("ai-input").value = (intro || "Perbaiki galat dari Output Studio ini:") + "\n" + lines.join("\n") + "\nBaca script yang disebut di barisnya, cari akar masalahnya, lalu perbaiki dengan edit_script. Setelah itu uji dengan playtest kalau tersedia.";
   await sendAi();
 }
+const AUDIT_INTRO = "Periksa temuan audit ini (pola yang perlu dicek, bukan vonis). Baca tiap script di barisnya; perbaiki yang memang masalah dari akarnya, dan sebutkan yang bukan masalah:";
+// Audit: temuan ditulis di Output dengan tautan buka dan perbaiki, plus satu tautan untuk memperbaiki semuanya.
+$("logs-audit").addEventListener("click", guard(async () => {
+  toast("Audit berjalan di Studio…");
+  const r = await api("/api/audit", { project: S.project });
+  const box = $("logs");
+  const label = { high: "TINGGI", medium: "SEDANG", low: "RENDAH" };
+  box.append(el("span", { class: "log-info" }, "[audit] " + r.scanned + " script: " + r.counts.high + " tinggi, " + r.counts.medium + " sedang, " + r.counts.low + " rendah"), "\n");
+  const items = (r.findings || []).map((f) => ({ message: "[" + f.rule + "] " + f.message, location: { script: f.path, line: f.line }, severity: f.severity }));
+  for (const f of items) {
+    const line = el("span", { class: f.severity === "high" ? "log-error" : f.severity === "medium" ? "log-warn" : "" }, "[audit " + label[f.severity] + "] " + pathText(f.location.script) + ":" + f.location.line + " " + f.message);
+    line.append(" ", el("a", { class: "log-link", href: "#", onclick: guard(async (ev) => { ev.preventDefault(); await studio("open_script", { path: f.location.script, line: f.location.line }); }) }, "buka"),
+      " ", el("a", { class: "log-link", href: "#", onclick: guard(async (ev) => { ev.preventDefault(); await fixWithAi([f], AUDIT_INTRO); }) }, "perbaiki dengan AI"));
+    box.append(line, "\n");
+  }
+  if (items.length) box.append(el("a", { class: "log-link", href: "#", onclick: guard(async (ev) => { ev.preventDefault(); await fixWithAi(items, AUDIT_INTRO); }) }, "perbaiki semua temuan audit dengan AI"), "\n");
+  box.scrollTop = box.scrollHeight;
+}));
 $("logs-fix").addEventListener("click", guard(async () => {
   const r = await api("/api/logs/problems?" + P());
   const errors = (r.problems || []).filter((p) => p.kind === "error");

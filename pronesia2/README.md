@@ -81,6 +81,10 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   peringatan kesalahan Roblox yang umum), usul perubahan script/instance/dokumen,
   status perubahan, jalankan Luau, baca rig dan bangun animasi, Output Studio, checkpoint dan catatan kerja, dokumen,
   skill.
+- **Audit place sekali klik**: tombol **Audit place** di tab Output (dan tool `audit_place`) memeriksa semua script: remote
+  tanpa validasi, client yang mengirim harga atau mengubah leaderstats, backdoor model gratis (`require(id)`, `loadstring`,
+  string tersamar), DataStore tanpa pcall/BindToClose, kerja tiap frame, loop `wait()`, Touched tanpa debounce. Setiap
+  temuan punya tautan buka dan perbaiki dengan AI.
 - **Peta proyek**: `project_map` mendaftar semua script (server, client, modul) dengan fungsi yang diekspor, modul yang di-require
   dan siapa yang me-require-nya, RemoteEvent yang dipakai, dan kemungkinan masalah (remote dikirim tapi tidak ditangani,
   dua modul bernama sama). AI membacanya sebelum menulis kode; `edit_script` pada modul menyebut script yang memakainya.

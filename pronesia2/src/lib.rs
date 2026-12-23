@@ -4,6 +4,7 @@ pub mod ai;
 pub mod app;
 pub mod ask;
 pub mod attachments;
+pub mod audit;
 pub mod buildkit;
 pub mod buildspec;
 pub mod changes;

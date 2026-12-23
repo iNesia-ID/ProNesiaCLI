@@ -49,6 +49,10 @@ async fn setup(project: &str) -> (Arc<App>, Scripts, std::path::PathBuf) {
                             { "path": ["ServerScriptService", "Combat"], "class": "Script", "lines": 455, "requires": ["game.ReplicatedStorage.Damage"], "exports": [], "remoteApi": [], "mentions": [] },
                             { "path": ["ReplicatedStorage", "Damage"], "class": "ModuleScript", "lines": 3, "requires": [], "exports": ["hit"], "remoteApi": [], "mentions": [] }
                         ], "remotes": [], "truncated": false }).to_string() })),
+                    "execute_luau" if command["args"]["code"] == pronesia2::audit::CODE => {
+                        Ok(json!({ "output": "", "returned": json!({ "scanned": 1, "truncated": false,
+                        "findings": [{ "path": ["ServerScriptService", "Combat"], "line": 3, "severity": "high", "rule": "remote-validation", "message": "never checks the arguments" }] }).to_string() }))
+                    }
                     "validate_custom_plugin" => Ok(json!({ "valid": true, "executed": false })),
                     other => Err(format!("unexpected {other}")),
                 };
@@ -138,5 +142,17 @@ async fn project_map_and_module_dependents() {
         .unwrap();
     assert_eq!(staged["requiredBy"], json!(["ServerScriptService/Combat"]), "{staged}");
     assert!(pronesia2::agents::read_only(&pronesia2::tools::definitions().into_iter().find(|d| d["name"] == "project_map").unwrap()));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn audit_place_reports_findings_by_line() {
+    let project = "place_audit";
+    let (app, _scripts, root) = setup(project).await;
+    let ctx = ToolCtx { app: app.clone(), project: project.into(), mode: "plan".into(), chat: None };
+    let text = ctx.execute("audit_place", &json!({})).await.unwrap();
+    let text = text.as_str().unwrap();
+    assert!(text.starts_with("Audit of 1 scripts: 1 high, 0 medium, 0 low."), "{text}");
+    assert!(text.contains("- ServerScriptService/Combat line 3 [remote-validation]"), "{text}");
     let _ = std::fs::remove_dir_all(&root);
 }
