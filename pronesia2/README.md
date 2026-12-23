@@ -74,7 +74,8 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
 - **AI**: chat dengan OpenAI, Anthropic, Gemini, OpenRouter, Groq, DeepSeek, Mistral, xAI, 9router, Ollama, LM Studio
   dan provider custom. Mode Tinjau, Langsung dan Rencana, effort, daftar model, tugas AI, kartu persetujuan untuk
   `run_luau`, `anim_build` dan `anim_nesia` (sekali, untuk chat ini, atau tolak).
-- **Tool Studio untuk AI dan CLI**: struktur place, cari dan baca script, seleksi, sunting sebagian script (`edit_script`:
+- **Tool Studio untuk AI dan CLI**: struktur place (instance yang namanya sama dengan saudaranya diberi nomor, misalnya
+  `Workspace/Map/Pohon[2]`, supaya tetap bisa dibaca dan diubah; pesan "tidak ditemukan" menyebut anak yang ada), cari dan baca script, seleksi, sunting sebagian script (`edit_script`:
   ganti baris tertentu saja, isi script dibaca utuh dari Studio dan tetap lewat tab Perubahan), cek Luau (`check_luau`;
   script yang diusulkan selalu dikompilasi dulu dengan kompiler Luau Studio, yang gagal tidak diusulkan, ditambah
   peringatan kesalahan Roblox yang umum), usul perubahan script/instance/dokumen,

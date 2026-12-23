@@ -1324,22 +1324,12 @@ local roots = { "Workspace", "ReplicatedStorage", "ServerScriptService", "Server
 local allowedRoots = {}
 for _, name in ipairs(roots) do allowedRoots[name] = true end
 
+local Paths = require(script.Parent.Paths)
+
 local function resolve(segments)
 	assert(type(segments) == "table" and #segments &gt; 0 and #segments &lt;= 30, "Invalid instance path")
 	assert(allowedRoots[segments[1]], "Path must start with a service: " .. table.concat(roots, ", "))
-	local cursor = game:GetService(segments[1])
-	for index = 2, #segments do
-		local found = nil
-		for _, child in ipairs(cursor:GetChildren()) do
-			if child.Name == segments[index] then
-				assert(not found, "Ambiguous path: multiple instances have the same name")
-				found = child
-			end
-		end
-		assert(found, "Instance not found: " .. table.concat(segments, "/"))
-		cursor = found
-	end
-	return cursor
+	return Paths.resolve(segments, function(name) return game:GetService(name) end)
 end
 
 local function row(instance, path)
@@ -1362,12 +1352,19 @@ function Extras.explorer_children(args)
 	end
 	local parent = resolve(args.path)
 	local children = parent:GetChildren()
-	table.sort(children, function(a, b) return string.lower(a.Name) &lt; string.lower(b.Name) end)
+	-- Urut nama; kembaran tetap dalam urutan aslinya supaya Pohon[1] tampil sebelum Pohon[2].
+	local order = {}
+	for position, child in ipairs(children) do order[child] = position end
+	table.sort(children, function(a, b)
+		local left, right = string.lower(a.Name), string.lower(b.Name)
+		if left ~= right then return left &lt; right end
+		return order[a] &lt; order[b]
+	end)
 	local truncated = false
 	for index, child in ipairs(children) do
 		if index &gt; 500 then truncated = true; break end
 		local path = table.clone(args.path)
-		table.insert(path, child.Name)
+		table.insert(path, Paths.segment(child))
 		table.insert(rows, row(child, path))
 	end
 	return { children = rows, truncated = truncated }
@@ -1805,6 +1802,118 @@ function Forwarder.start(plugin)
 end
 
 return Forwarder
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="PNC2_Paths"><Properties><string name="Name">Paths</string><ProtectedString name="Source">-- Path instance untuk tool ProNesia CLI 2: daftar nama dari service, misalnya {"Workspace", "Map", "Pohon"}.
+-- Instance yang punya saudara bernama sama diberi nomor urut: "Pohon[2]" = Pohon kedua di antara anak bernama
+-- "Pohon" (urutan GetChildren), supaya instance kembar tetap bisa dibaca dan diubah. Nama tanpa nomor tetap
+-- berlaku kalau hanya ada satu yang cocok, jadi path lama tidak berubah. Nomor bisa bergeser kalau salah satu
+-- kembaran dihapus, diganti nama atau dipindah, jadi path dibaca ulang setelah struktur berubah.
+local Paths = {}
+
+local MAX_SEGMENTS = 30
+local SUGGEST = 12
+
+-- Indeks nama anak per parent, dibuat sekali per putaran kerja: project_tree dan explorer_children menghitung path
+-- untuk ratusan instance, dan GetChildren() pada folder besar mahal kalau dipanggil berulang. Indeks dikosongkan
+-- begitu thread yang memakainya berhenti sejenak (task.defer), jadi perubahan di place selalu terbaca.
+local index = {}
+local clearing = false
+-- Diganti di tes (Luau CLI tidak punya task).
+function Paths.defer(fn) task.defer(fn) end
+local function byName(parent)
+	local found = index[parent]
+	if found then return found end
+	found = {}
+	for _, child in ipairs(parent:GetChildren()) do
+		local list = found[child.Name]
+		if list then table.insert(list, child) else found[child.Name] = { child } end
+	end
+	index[parent] = found
+	if not clearing then
+		clearing = true
+		Paths.defer(function()
+			index = {}
+			clearing = false
+		end)
+	end
+	return found
+end
+
+-- Anak `parent` bernama `name`, dalam urutan GetChildren.
+local function named(parent, name)
+	return byName(parent)[name] or {}
+end
+
+-- Segmen untuk satu instance: namanya, ditambah [n] kalau ada saudara bernama sama.
+function Paths.segment(instance)
+	local parent = instance.Parent
+	if not parent then return instance.Name end
+	local same = named(parent, instance.Name)
+	if #same &lt;= 1 then return instance.Name end
+	return instance.Name .. "[" .. tostring(table.find(same, instance) or 1) .. "]"
+end
+
+-- Path instance. `rootName(instance)` memberi nama service untuk anak langsung `game` (nil = pakai Name).
+function Paths.of(instance, top, rootName)
+	local segments = {}
+	local cursor = instance
+	while cursor and cursor ~= top do
+		local root = if cursor.Parent == top then rootName(cursor) else nil
+		table.insert(segments, 1, root or Paths.segment(cursor))
+		cursor = cursor.Parent
+	end
+	return segments
+end
+
+-- Beberapa nama anak sebagai petunjuk di pesan galat.
+local function childNames(parent)
+	local names, seen = {}, {}
+	for _, child in ipairs(parent:GetChildren()) do
+		if not seen[child.Name] then
+			seen[child.Name] = true
+			table.insert(names, child.Name)
+			if #names &gt;= SUGGEST then break end
+		end
+	end
+	table.sort(names, function(a, b) return string.lower(a) &lt; string.lower(b) end)
+	return names
+end
+
+-- Satu langkah: anak `cursor` untuk segmen `segment`.
+local function step(cursor, segment, shown)
+	local exact = named(cursor, segment)
+	if #exact == 1 then return exact[1] end
+	if #exact &gt; 1 then
+		error(string.format("Ambiguous path: %d children of %s are named %q. Use %s[1] … %s[%d] (numbered in child order; project_tree shows them).",
+			#exact, shown, segment, segment, segment, #exact), 0)
+	end
+	local base, number = string.match(segment, "^(.-)%[(%d+)%]$")
+	if base and base ~= "" then
+		local same = named(cursor, base)
+		local index = tonumber(number)
+		if index and same[index] then return same[index] end
+		if #same &gt; 0 then
+			error(string.format("Instance not found: %s has %d children named %q, so %s does not exist.", shown, #same, base, segment), 0)
+		end
+	end
+	local names = childNames(cursor)
+	local hint = if #names &gt; 0 then " Children of " .. shown .. ": " .. table.concat(names, ", ") .. (if #cursor:GetChildren() &gt; #names then ", …" else "") .. "." else " " .. shown .. " has no children."
+	error("Instance not found: " .. segment .. " in " .. shown .. "." .. hint, 0)
+end
+
+-- Instance dari path. `service(name)` memberi service untuk segmen pertama (sudah divalidasi pemanggil).
+function Paths.resolve(segments, service)
+	assert(type(segments) == "table" and #segments &gt; 0 and #segments &lt;= MAX_SEGMENTS, "Invalid instance path")
+	local cursor = service(segments[1])
+	local shown = segments[1]
+	for index = 2, #segments do
+		local segment = tostring(segments[index])
+		cursor = step(cursor, segment, shown)
+		shown ..= "/" .. segment
+	end
+	return cursor
+end
+
+return Paths
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="PNC2_ScriptIndex"><Properties><string name="Name">ScriptIndex</string><ProtectedString name="Source">-- Shared helpers for every script in the place: listing, paths, sources and which side (client/server) runs them.
 local ScriptEditorService = game:GetService("ScriptEditorService")
 
@@ -2027,32 +2136,15 @@ local function sourceOf(instance)
 	return ScriptEditorService:GetEditorSource(instance)
 end
 
+local Paths = require(script.Parent.Paths)
 local function pathOf(instance)
-	local segments = {}
-	local cursor = instance
-	while cursor and cursor ~= game do
-		table.insert(segments, 1, if cursor.Parent == game and allowedRoots[cursor.ClassName] then cursor.ClassName else cursor.Name)
-		cursor = cursor.Parent
-	end
-	return segments
+	return Paths.of(instance, game, function(service) return if allowedRoots[service.ClassName] then service.ClassName else nil end)
 end
 
 local function resolve(segments)
 	assert(type(segments) == "table" and #segments &gt; 0 and #segments &lt;= 30, "Invalid instance path")
 	assert(allowedRoots[segments[1]], "Path must start with a service: " .. table.concat(roots, ", "))
-	local cursor = game:GetService(segments[1])
-	for index = 2, #segments do
-		local found = nil
-		for _, child in ipairs(cursor:GetChildren()) do
-			if child.Name == segments[index] then
-				assert(not found, "Ambiguous path: multiple instances have the same name")
-				found = child
-			end
-		end
-		assert(found, "Instance not found: " .. table.concat(segments, "/"))
-		cursor = found
-	end
-	return cursor
+	return Paths.resolve(segments, function(name) return game:GetService(name) end)
 end
 
 local function snapshot(instance)

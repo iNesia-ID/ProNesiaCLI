@@ -83,13 +83,34 @@ pub fn inspect_code(path: &[String]) -> String {
     let find = if path.is_empty() {
         "local target = game:GetService(\"Selection\"):Get()[1] or error(\"Select a model in Studio or pass path\")".to_string()
     } else {
-        let names: Vec<String> = path.iter().map(|n| luau_string(n)).collect();
-        format!(
-            "local target = game for _, name in ipairs({{{}}}) do target = target:FindFirstChild(name) or error(\"Not found: \" .. name) end",
-            names.join(", ")
-        )
+        find_by_path(path)
     };
     format!("{} {find} return Build.report(target)", kit())
+}
+
+/// `Nama[n]` = instance ke-n bernama "Nama" di antara saudaranya (path dari project_tree untuk instance kembar).
+fn numbered(segment: &str) -> bool {
+    segment
+        .strip_suffix(']')
+        .and_then(|s| s.rsplit_once('['))
+        .map(|(base, n)| !base.is_empty() && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        .unwrap_or(false)
+}
+
+/// Luau yang mengisi `target` dari path nama (mulai dari game). Path dengan nomor kembar (`Pohon[2]`) dicari seperti
+/// modul Paths di plugin; path biasa memakai kode v1 apa adanya.
+pub fn find_by_path(path: &[String]) -> String {
+    let names: Vec<String> = path.iter().map(|n| luau_string(n)).collect();
+    if path.iter().any(|segment| numbered(segment)) {
+        return format!(
+            "local target = game for _, name in ipairs({{{}}}) do local found = target:FindFirstChild(name) \
+             if not found then local base, n = string.match(name, \"^(.-)%[(%d+)%]$\") if base and base ~= \"\" then local want, k = tonumber(n), 0 \
+             for _, c in ipairs(target:GetChildren()) do if c.Name == base then k += 1 if k == want then found = c break end end end end end \
+             target = found or error(\"Not found: \" .. name) end",
+            names.join(", ")
+        );
+    }
+    format!("local target = game for _, name in ipairs({{{}}}) do target = target:FindFirstChild(name) or error(\"Not found: \" .. name) end", names.join(", "))
 }
 
 /// Cara semua agen (AI bawaan dan CLI) membangun model 3D, sama dengan BUILD_RULES v1. `tool` = nama tool Luau-nya.
@@ -107,6 +128,15 @@ pub fn rules(tool: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn numbered_paths_get_the_numbered_lookup() {
+        assert!(super::numbered("Pohon[2]") && !super::numbered("Pohon") && !super::numbered("[2]") && !super::numbered("Pohon[x]"));
+        let plain = super::find_by_path(&["Workspace".into(), "Map".into()]);
+        assert!(!plain.contains("GetChildren"), "plain paths keep the v1 code");
+        let code = super::find_by_path(&["Workspace".into(), "Pohon[2]".into()]);
+        assert!(code.contains("GetChildren") && code.contains("\"Pohon[2]\""));
+    }
+
     use super::*;
 
     #[test]

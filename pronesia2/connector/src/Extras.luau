@@ -6,22 +6,12 @@ local roots = { "Workspace", "ReplicatedStorage", "ServerScriptService", "Server
 local allowedRoots = {}
 for _, name in ipairs(roots) do allowedRoots[name] = true end
 
+local Paths = require(script.Parent.Paths)
+
 local function resolve(segments)
 	assert(type(segments) == "table" and #segments > 0 and #segments <= 30, "Invalid instance path")
 	assert(allowedRoots[segments[1]], "Path must start with a service: " .. table.concat(roots, ", "))
-	local cursor = game:GetService(segments[1])
-	for index = 2, #segments do
-		local found = nil
-		for _, child in ipairs(cursor:GetChildren()) do
-			if child.Name == segments[index] then
-				assert(not found, "Ambiguous path: multiple instances have the same name")
-				found = child
-			end
-		end
-		assert(found, "Instance not found: " .. table.concat(segments, "/"))
-		cursor = found
-	end
-	return cursor
+	return Paths.resolve(segments, function(name) return game:GetService(name) end)
 end
 
 local function row(instance, path)
@@ -44,12 +34,19 @@ function Extras.explorer_children(args)
 	end
 	local parent = resolve(args.path)
 	local children = parent:GetChildren()
-	table.sort(children, function(a, b) return string.lower(a.Name) < string.lower(b.Name) end)
+	-- Urut nama; kembaran tetap dalam urutan aslinya supaya Pohon[1] tampil sebelum Pohon[2].
+	local order = {}
+	for position, child in ipairs(children) do order[child] = position end
+	table.sort(children, function(a, b)
+		local left, right = string.lower(a.Name), string.lower(b.Name)
+		if left ~= right then return left < right end
+		return order[a] < order[b]
+	end)
 	local truncated = false
 	for index, child in ipairs(children) do
 		if index > 500 then truncated = true; break end
 		local path = table.clone(args.path)
-		table.insert(path, child.Name)
+		table.insert(path, Paths.segment(child))
 		table.insert(rows, row(child, path))
 	end
 	return { children = rows, truncated = truncated }
