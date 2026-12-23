@@ -10,5 +10,6 @@ Komponen pihak ketiga berikut disertakan bersama ProNesiaCLI. Ketentuan masing-m
 | RbxUI | `bridge/vendor/rbxui/` | Atribusi dan ketentuan pada `bridge/vendor/rbxui/LICENSE`; adaptor proyek di `bridge/rbxui.mjs` |
 | JPEG decoder | `bridge/vendor/jpeg-decoder.cjs` | Lisensi pada `bridge/vendor/LICENSE-jpeg-js.txt` |
 | Referensi RbxUI Studio | `skills/roblox-ui-studio/` | Ketentuan pada `skills/roblox-ui-studio/LICENSE-rbxui-studio.txt` |
+| Daftar API Roblox usang | `pronesia2/src/assets/roblox-deprecated.json` | Diambil dari dokumentasi referensi resmi Roblox (repo Roblox/creator-docs, commit `e5efd26`), lisensi Creative Commons Attribution 4.0 (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Perubahan: hanya nama yang bertanda Deprecated dan pesan penggantinya, tautan markup dibuang, pesan dipotong 400 karakter. Dibuat dengan `pronesia2/tools/gen_deprecated.py`. |
 
 Saat memperbarui komponen, sertakan sumber, versi atau commit, perubahan lokal, dan lisensinya. Lisensi setiap komponen berlaku untuk komponen tersebut.
