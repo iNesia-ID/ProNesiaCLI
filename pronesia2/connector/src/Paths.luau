@@ -44,8 +44,15 @@ function Paths.segment(instance)
 	local parent = instance.Parent
 	if not parent then return instance.Name end
 	local same = named(parent, instance.Name)
+	local position = table.find(same, instance)
+	if not position then
+		-- Instance ditambah sesudah indeks dibuat (perintah lain di putaran yang sama): baca ulang parent ini.
+		index[parent] = nil
+		same = named(parent, instance.Name)
+		position = table.find(same, instance) or 1
+	end
 	if #same <= 1 then return instance.Name end
-	return instance.Name .. "[" .. tostring(table.find(same, instance) or 1) .. "]"
+	return instance.Name .. "[" .. tostring(position) .. "]"
 end
 
 -- Path instance. `rootName(instance)` memberi nama service untuk anak langsung `game` (nil = pakai Name).
