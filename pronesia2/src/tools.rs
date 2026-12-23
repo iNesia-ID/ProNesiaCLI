@@ -52,6 +52,15 @@ pub const CHANGING: &[&str] = &[
 ];
 /// Tool yang hanya menaruh usulan di tab Perubahan (mode review) atau langsung menerapkannya (mode direct).
 pub const PROPOSALS: &[&str] = &["propose_change", "edit_script"];
+/// Nama yang juga dicocokkan oleh pola hook, daftar --allow dan daftar tool sub-agen: edit_script adalah cara lain
+/// mengusulkan perubahan script, jadi aturan yang ditulis untuk propose_change juga berlaku untuknya.
+pub fn names_for(name: &str) -> Vec<&str> {
+    if name.eq_ignore_ascii_case("edit_script") {
+        vec![name, "propose_change"]
+    } else {
+        vec![name]
+    }
+}
 /// Tool yang perlu persetujuan pengguna di tab AI (kecuali sudah diizinkan untuk chat ini).
 pub const NEEDS_APPROVAL: &[&str] = &["run_luau", "ui_install", "anim_build", "anim_nesia", "manage_hosted_plugin", "run_custom_plugin"];
 

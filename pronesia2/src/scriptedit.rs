@@ -67,14 +67,21 @@ pub fn apply_edits(source: &str, edits: &Value) -> R<Applied> {
             .ok_or_else(|| ApiError::bad(format!("Edit {number}: newText is missing (use \"\" to delete)")))?;
         let replace_all = edit["replaceAll"].as_bool().or(edit["replace_all"].as_bool()).unwrap_or(false);
         check(!raw_old.is_empty(), &format!("Edit {number}: oldText is empty; copy the exact lines to replace from read_script"))?;
-        // Script Studio bisa memakai CRLF; model hampir selalu menulis LF.
-        let (old, new) = if crlf && !raw_old.contains('\r') {
-            (raw_old.replace('\n', "\r\n"), raw_new.replace('\n', "\r\n"))
-        } else {
-            (raw_old.to_string(), raw_new.to_string())
-        };
-        check(old != new, &format!("Edit {number}: oldText and newText are the same"))?;
-        let found = positions(&text, &old);
+        check(raw_old != raw_new, &format!("Edit {number}: oldText and newText are the same"))?;
+        // Script Studio bisa memakai CRLF; model hampir selalu menulis LF. Teks apa adanya dicari dulu (script dengan
+        // akhir baris campuran), versi CRLF hanya kalau yang apa adanya tidak ketemu.
+        let mut old = raw_old.to_string();
+        let mut new = raw_new.to_string();
+        let mut found = positions(&text, &old);
+        if found.is_empty() && crlf && raw_old.contains('\n') && !raw_old.contains('\r') {
+            let crlf_old = raw_old.replace('\n', "\r\n");
+            let crlf_found = positions(&text, &crlf_old);
+            if !crlf_found.is_empty() {
+                old = crlf_old;
+                new = raw_new.replace('\n', "\r\n");
+                found = crlf_found;
+            }
+        }
         if found.is_empty() {
             let hint = match loose_match(&text, &old) {
                 Some(line) => format!(" Similar text starts at line {line} but the spaces, tabs or line breaks differ: copy it exactly from read_script."),
@@ -189,6 +196,12 @@ mod tests {
         let src = "local a = 1\r\nlocal b = 2\r\nreturn a + b\r\n";
         let out = apply_edits(src, &json!([{ "oldText": "local a = 1\nlocal b = 2", "newText": "local a = 10\nlocal b = 20" }])).unwrap();
         assert_eq!(out.source, "local a = 10\r\nlocal b = 20\r\nreturn a + b\r\n");
+    }
+
+    #[test]
+    fn mixed_line_endings_match_as_written() {
+        let out = apply_edits("x\r\ny\nz\n", &json!([{ "oldText": "y\nz", "newText": "Y\nZ" }])).unwrap();
+        assert_eq!(out.source, "x\r\nY\nZ\n");
     }
 
     #[test]

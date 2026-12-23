@@ -325,7 +325,7 @@ pub fn changes_place(name: &str, definitions: &[Value]) -> bool {
 
 fn headless_refusal(options: &SendOptions, name: &str, definitions: &[Value]) -> Option<String> {
     let headless = options.headless.as_ref()?;
-    if !changes_place(name, definitions) || headless.allow_writes || headless.allow.iter().any(|a| a == name) {
+    if !changes_place(name, definitions) || headless.allow_writes || headless.allow.iter().any(|a| tools::names_for(name).contains(&a.as_str())) {
         return None;
     }
     Some(format!(
