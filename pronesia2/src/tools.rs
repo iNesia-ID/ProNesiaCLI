@@ -507,14 +507,20 @@ impl ToolCtx {
         Ok(warnings)
     }
 
-    /// Kompilasi source dengan kompiler Luau Studio. Ok(None) = bisa dikompilasi, Ok(Some) = galatnya,
+    /// Kompilasi source dengan kompiler Luau Studio (loadstring di plugin, tanpa menjalankan kode). Ok(None) = bisa dikompilasi, Ok(Some) = galatnya,
     /// Err = tidak bisa dicek (Studio tidak tersambung, sedang Play, …), berisi catatan untuk model.
     async fn compile(&self, source: &str) -> Result<Option<String>, String> {
         if !self.app.hub.is_connected(&self.project) {
             return Err("Not compile-checked: Roblox Studio is not connected.".into());
         }
-        match self.luau_returned(&luaucheck::compile_code(source, "Script")).await {
-            Ok(returned) => Ok(luaucheck::compile_error(&returned)),
+        if source.trim().is_empty() {
+            return Ok(None);
+        }
+        if source.len() > luaucheck::COMPILE_MAX_BYTES {
+            return Err("Not compile-checked: the code is larger than 700 KB.".into());
+        }
+        match self.studio(luaucheck::COMPILE_COMMAND, json!({ "code": source })).await {
+            Ok(result) => Ok(luaucheck::compile_error(&result)),
             Err(e) => Err(format!("Not compile-checked: {}", clip(&e.message, 200))),
         }
     }
@@ -527,7 +533,7 @@ impl ToolCtx {
             (Some(path), _) => self.full_source(path).await?,
             _ => return Err(ApiError::bad("check_luau needs code, or path of a script in Studio")),
         };
-        check(source.chars().count() <= 700_000, "Code too long (max 700 KB)")?;
+        check(source.len() <= luaucheck::COMPILE_MAX_BYTES, "Code too long (max 700 KB)")?;
         let class = args["className"].as_str().filter(|c| matches!(*c, "Script" | "LocalScript" | "ModuleScript"));
         let at = luaucheck::Where { class, root: path.as_ref().and_then(|p| p.first().map(String::as_str)) };
         let warnings = luaucheck::lint(&source, &at);

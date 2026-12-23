@@ -3,45 +3,20 @@
 //! mengecek sintaks, bukan tipe atau API: itu tetap dicek dengan read_roblox_doc dan playtest.
 use serde_json::Value;
 
-/// Literal string panjang Luau (`[==[ … ]==]`) yang memuat `source` apa adanya. Baris baru tepat setelah kurung buka
-/// dibuang oleh Luau, jadi selalu ditambahkan satu supaya isi dan nomor baris tidak bergeser.
-pub fn long_string(source: &str) -> String {
-    let mut level = 0;
-    loop {
-        let close = format!("]{}]", "=".repeat(level));
-        if !source.contains(&close) {
-            let eq = "=".repeat(level);
-            return format!("[{eq}[\n{source}]{eq}]");
-        }
-        level += 1;
-    }
-}
+/// Perintah plugin yang mengompilasi tanpa menjalankan: validate_custom_plugin (StudioTools v1, `loadstring` biasa,
+/// juga saat Play). Galatnya memakai nama potongan "CustomPlugin"; diganti "Script" supaya tidak membingungkan.
+pub const COMPILE_COMMAND: &str = "validate_custom_plugin";
+/// Batas kode validate_custom_plugin di plugin (byte).
+pub const COMPILE_MAX_BYTES: usize = 700_000;
 
-/// Kode untuk execute_luau (tanpa langkah Undo): mengembalikan "ok" atau "error:<pesan kompiler>".
-pub fn compile_code(source: &str, chunk: &str) -> String {
-    let name: String = chunk.chars().filter(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | ' ')).take(60).collect();
-    let name = if name.is_empty() { "Script".to_string() } else { name };
-    format!(
-        "local fn, err = loadstring({}, {})\nif fn then return \"ok\" end\nreturn \"error:\" .. tostring(err)",
-        long_string(source),
-        long_string_inline(&format!("={name}"))
-    )
-}
-
-fn long_string_inline(text: &str) -> String {
-    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
-}
-
-/// Hasil compile_code: None = berhasil, Some(pesan) = galat kompilasi.
-pub fn compile_error(returned: &Value) -> Option<String> {
-    let text = match returned {
-        Value::String(s) => s.clone(),
-        other => other.to_string(),
-    };
-    if text == "ok" {
+/// Hasil validate_custom_plugin: None = bisa dikompilasi, Some(pesan) = galat kompilasi.
+pub fn compile_error(result: &Value) -> Option<String> {
+    if result["valid"].as_bool() == Some(true) {
         return None;
     }
-    Some(text.strip_prefix("error:").unwrap_or(&text).trim().to_string())
+    let message = result["error"].as_str().unwrap_or("does not compile").trim();
+    let message = message.strip_prefix('=').unwrap_or(message);
+    Some(message.strip_prefix("CustomPlugin:").map(|rest| format!("Script:{rest}")).unwrap_or_else(|| message.to_string()))
 }
 
 /// Salinan source dengan isi string dan komentar diganti spasi (baris baru tetap), supaya peringatan tidak muncul dari
@@ -178,9 +153,18 @@ pub fn lint(source: &str, at: &Where) -> Vec<String> {
         .enumerate()
         .filter(|(_, l)| {
             l.match_indices("Instance.new(").any(|(i, m)| {
-                let rest = &l[i + m.len()..];
-                let close = rest.find(')').unwrap_or(rest.len());
-                rest[..close].contains(',')
+                // Koma di tingkat teratas argumen = argumen kedua (parent); koma di dalam f(a, b) tidak dihitung.
+                let mut depth = 0;
+                for c in l[i + m.len()..].chars() {
+                    match c {
+                        '(' | '{' | '[' => depth += 1,
+                        ')' | '}' | ']' if depth == 0 => return false,
+                        ')' | '}' | ']' => depth -= 1,
+                        ',' if depth == 0 => return true,
+                        _ => {}
+                    }
+                }
+                false
             })
         })
         .map(|(n, _)| n + 1)
@@ -193,18 +177,29 @@ pub fn lint(source: &str, at: &Where) -> Vec<String> {
     }
     let server_side = at.root.map(|r| SERVER_ROOTS.contains(&r)).unwrap_or(false) && at.class != Some("LocalScript");
     if server_side {
-        let local_player = lines_of(&code, "LocalPlayer");
+        let local_player = lines_of(&code, ".LocalPlayer");
         if !local_player.is_empty() {
             out.push(format!("{}: Players.LocalPlayer is nil on the server (this script is in {}).", at_lines(&local_player), at.root.unwrap_or("")));
         }
-        // Nama service ada di dalam string (GetService("…")), jadi dicari di source asli.
-        let client_only: Vec<usize> =
-            ["UserInputService", "ContextActionService", "GetMouse(", "CurrentCamera"].iter().flat_map(|n| lines_of(source, n)).collect();
+        // Service input hanya ada di client; namanya ada di dalam string GetService("…"), jadi dicari di source asli
+        // (baris komentar dilewati lewat `code`).
+        let code_lines: Vec<&str> = code.lines().collect();
+        let mut client_only: Vec<usize> = source
+            .lines()
+            .enumerate()
+            .filter(|(n, line)| {
+                ["UserInputService", "ContextActionService"]
+                    .iter()
+                    .any(|service| [format!("GetService(\"{service}\")"), format!("GetService('{service}')")].iter().any(|call| line.contains(call.as_str())))
+                    && code_lines.get(*n).is_some_and(|c| c.contains("GetService("))
+            })
+            .map(|(n, _)| n + 1)
+            .collect();
+        client_only.extend(lines_of(&code, ":GetMouse("));
         if !client_only.is_empty() && at.class == Some("Script") {
-            let mut lines = client_only;
-            lines.sort_unstable();
-            lines.dedup();
-            out.push(format!("{}: input, mouse and camera only work in a LocalScript on the client, not in a server Script.", at_lines(&lines)));
+            client_only.sort_unstable();
+            client_only.dedup();
+            out.push(format!("{}: keyboard, mouse and touch input only work in a LocalScript on the client, not in a server Script.", at_lines(&client_only)));
         }
     }
     if at.class == Some("LocalScript") && matches!(at.root, Some("ServerScriptService") | Some("ServerStorage") | Some("Workspace") | Some("Lighting")) {
@@ -222,7 +217,8 @@ pub fn lint(source: &str, at: &Where) -> Vec<String> {
     // while true do tanpa jeda membekukan Studio dan server.
     let loops = lines_of(&code, "while true do");
     let waits = ["wait(", "Wait(", ":Wait()", "task.wait", "Heartbeat", "RenderStepped", "Stepped", "WaitForChild", "Event:Wait", "coroutine.yield"];
-    if !loops.is_empty() && !waits.iter().any(|w| code.contains(w)) {
+    let exits = code.split(|c: char| !is_ident(c)).any(|word| word == "break" || word == "return");
+    if !loops.is_empty() && !exits && !waits.iter().any(|w| code.contains(w)) {
         out.push(format!("{}: while true do without any wait freezes the game; add task.wait() inside the loop.", at_lines(&loops)));
     }
     out
@@ -234,17 +230,10 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn long_string_survives_any_brackets() {
-        assert_eq!(long_string("print(1)"), "[[\nprint(1)]]");
-        assert_eq!(long_string("local t = a[b[1]]"), "[=[\nlocal t = a[b[1]]]=]");
-        assert_eq!(long_string("x = [==[ ]] ]=] ]==]"), "[===[\nx = [==[ ]] ]=] ]==]]===]");
-        assert!(compile_code("x", "Main \"quoted\"\\").contains("\"=Main quoted\""));
-    }
-
-    #[test]
     fn compile_result_is_read() {
-        assert_eq!(compile_error(&json!("ok")), None);
-        assert_eq!(compile_error(&json!("error:Main:3: Expected 'end'")), Some("Main:3: Expected 'end'".into()));
+        assert_eq!(compile_error(&json!({ "valid": true, "error": null })), None);
+        assert_eq!(compile_error(&json!({ "valid": false, "error": "CustomPlugin:3: Expected 'end'" })), Some("Script:3: Expected 'end'".into()));
+        assert_eq!(compile_error(&json!({ "valid": false })), Some("does not compile".into()));
     }
 
     #[test]
@@ -276,6 +265,9 @@ mod tests {
         let text = lint("local p = game.Players.LocalPlayer\nlocal UIS = game:GetService(\"UserInputService\")", &server).join("\n");
         assert!(text.contains("LocalPlayer is nil on the server"), "{text}");
         assert!(text.contains("only work in a LocalScript"), "{text}");
+        let commented =
+            lint("-- local UIS = game:GetService(\"UserInputService\")\nlocal cam = workspace.CurrentCamera\nlocal myLocalPlayerCount = 1", &server);
+        assert!(commented.is_empty(), "comments, CurrentCamera and names containing LocalPlayer are fine: {commented:?}");
         let local = lint("print(1)", &Where { class: Some("LocalScript"), root: Some("ServerScriptService") });
         assert!(local[0].contains("does not run in ServerScriptService"));
         assert!(lint("local M = {}", &Where { class: Some("ModuleScript"), root: Some("ReplicatedStorage") })[0].contains("must return"));
@@ -286,6 +278,8 @@ mod tests {
     fn busy_loops_and_instance_new_parent() {
         assert!(lint("while true do\n\tx += 1\nend", &Where::default())[0].contains("freezes"));
         assert!(lint("while true do\n\ttask.wait(1)\nend", &Where::default()).is_empty());
+        assert!(lint("while true do\n\tif done() then break end\nend", &Where::default()).is_empty(), "loop that ends");
+        assert!(lint("local p = Instance.new(pick(a, b))", &Where::default()).is_empty(), "comma inside a call");
         let warnings = lint("local p = Instance.new(\"Part\", workspace)\nlocal q = Instance.new(\"Part\")", &Where::default());
         assert_eq!(warnings.len(), 1);
         assert!(warnings[0].starts_with("line 1: Instance.new(class, parent)"));
