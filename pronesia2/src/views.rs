@@ -1,7 +1,6 @@
 //! Screenshot model dari beberapa sudut (tambahan v2): kamera viewport Studio diarahkan ke model dari depan, samping,
 //! atas atau miring, tiap sudut diambil gambarnya, lalu semuanya digabung menjadi satu lembar kisi supaya AI bisa
 //! membandingkan model dengan referensi. Kamera dikembalikan ke posisi semula sesudahnya.
-use crate::buildkit::luau_string;
 use crate::studio_mcp::Image;
 use crate::util::*;
 use base64::Engine;
@@ -42,11 +41,7 @@ fn find_target(path: &[String]) -> String {
     if path.is_empty() {
         "local target = game:GetService(\"Selection\"):Get()[1] or error(\"Select a model in Studio or pass model (its path)\")".to_string()
     } else {
-        let names: Vec<String> = path.iter().map(|n| luau_string(n)).collect();
-        format!(
-            "local target = game for _, name in ipairs({{{}}}) do target = target:FindFirstChild(name) or error(\"Not found: \" .. name) end",
-            names.join(", ")
-        )
+        crate::buildkit::find_by_path(path)
     }
 }
 

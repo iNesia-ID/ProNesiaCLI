@@ -16,6 +16,7 @@ pub const TAKEOVER: Duration = Duration::from_secs(8);
 pub const REDELIVER: Duration = Duration::from_secs(5);
 pub const COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
 const LOG_KEEP: usize = 3000;
+pub const OUTDATED_HINT: &str = "Studio is still running an older ProNesia Connector: the new one loads when the place is reopened, or at once when the Studio setting \"Reload plugin on file changes\" is on";
 
 struct Session {
     id: String,
@@ -198,9 +199,22 @@ impl Hub {
         self.inner.lock().unwrap().commands.retain(|c| c.id != id);
         match outcome {
             Ok(Ok(Ok(data))) => Ok(data),
-            Ok(Ok(Err(error))) => Err(ApiError::bad(error)),
+            Ok(Ok(Err(error))) => Err(ApiError::bad(self.explain(project, error))),
             Ok(Err(_)) => Err(ApiError::bad("Studio command was cancelled")),
             Err(_) => Err(ApiError::bad("Studio command timed out. Check the plugin connection.")),
+        }
+    }
+
+    /// Galat dari plugin lama (Studio belum memuat plugin yang baru dipasang) diberi penjelasan, supaya AI dan pengguna
+    /// tahu sebabnya dan tidak mengira perintahnya salah.
+    fn explain(&self, project: &str, error: String) -> String {
+        // Sidik kosong = plugin sangat lama atau tiruan di tes: tidak cukup untuk menyimpulkan apa pun.
+        let outdated = self.connector(project).is_some_and(|build| !build.is_empty() && build != crate::install::connector_build());
+        let telling = ["Unsupported Studio command", "Instance not found", "Ambiguous path"].iter().any(|m| error.contains(m));
+        if outdated && telling && !error.contains(OUTDATED_HINT) {
+            format!("{error} ({OUTDATED_HINT})")
+        } else {
+            error
         }
     }
 
@@ -379,6 +393,26 @@ mod tests {
         });
         let error = hub.command("p", "read_script", json!({})).await.unwrap_err();
         assert_eq!(error.message, "Instance not found");
+    }
+
+    #[tokio::test]
+    async fn errors_from_an_old_plugin_are_explained() {
+        let hub = Arc::new(Hub::new());
+        hub.connect("p", "s", "Map").unwrap();
+        hub.set_connector("p", "s", "old-build");
+        let studio = hub.clone();
+        tokio::spawn(async move {
+            for _ in 0..2 {
+                let sync = studio.sync("p", "s", 3000).await.unwrap();
+                let id = sync["commands"][0]["id"].clone();
+                let error = if sync["commands"][0]["name"] == "x" { "Unsupported Studio command" } else { "Script is busy" };
+                studio.result("p", "s", &json!({ "id": id, "ok": false, "error": error })).unwrap();
+            }
+        });
+        let error = hub.command("p", "x", json!({})).await.unwrap_err();
+        assert!(error.message.starts_with("Unsupported Studio command (Studio is still running an older ProNesia Connector"), "{}", error.message);
+        let other = hub.command("p", "y", json!({})).await.unwrap_err();
+        assert_eq!(other.message, "Script is busy", "other errors stay as they are");
     }
 
     #[test]
