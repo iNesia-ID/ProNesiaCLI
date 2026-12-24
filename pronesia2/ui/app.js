@@ -388,7 +388,7 @@ let searchTimer;
 $("chat-search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => guard(loadChats)(), 300); });
 $("chat-new").addEventListener("click", guard(async () => { const c = await api("/api/ai/chats", { project: S.project }); S.chat = c.id; await loadChats(); $("ai-input").focus(); }));
 
-const TOOL_NAMES = { get_context: "Baca konteks", project_tree: "Lihat struktur", search_scripts: "Cari script", read_script: "Baca script", get_selection: "Lihat seleksi", project_map: "Peta proyek", audit_place: "Audit place",
+const TOOL_NAMES = { get_context: "Baca konteks", project_tree: "Lihat struktur", search_scripts: "Cari script", read_script: "Baca script", get_selection: "Lihat seleksi", project_map: "Peta proyek", audit_place: "Audit place", run_scenario: "Tes skenario", list_scenarios: "Daftar skenario",
   list_docs: "Daftar dokumen", read_doc: "Baca dokumen", read_skill: "Baca skill", read_skill_file: "Baca berkas skill", save_skill: "Simpan skill", propose_change: "Usulkan perubahan", edit_script: "Sunting script", check_luau: "Cek Luau",
   change_status: "Cek status perubahan", update_tasks: "Perbarui tugas", run_luau: "Jalankan Luau", inspect_build: "Cek model 3D", anim_rig: "Baca rig", anim_build: "Bangun animasi", anim_nesia: "Editor animasi", hosted_plugin_example: "Contoh plugin", list_hosted_plugins: "Daftar plugin", read_hosted_plugin: "Baca plugin", manage_hosted_plugin: "Kelola plugin", custom_plugin_reference: "Panduan plugin", check_custom_plugin: "Cek perintah kustom", list_custom_plugins: "Daftar perintah kustom", save_custom_plugin: "Simpan perintah kustom", run_custom_plugin: "Jalankan perintah kustom", studio_output: "Baca Output",
   save_checkpoint: "Simpan checkpoint", remember_work: "Catat pekerjaan", playtest: "Playtest", studio_screenshot: "Screenshot Studio", delegate: "Sub-agen",
@@ -863,6 +863,41 @@ $("logs-audit").addEventListener("click", guard(async () => {
     box.append(line, "\n");
   }
   if (items.length) box.append(el("a", { class: "log-link", href: "#", onclick: guard(async (ev) => { ev.preventDefault(); await fixWithAi(items, AUDIT_INTRO); }) }, "perbaiki semua temuan audit dengan AI"), "\n");
+  box.scrollTop = box.scrollHeight;
+}));
+// Tes skenario tersimpan: daftar dengan tautan jalankan dan hapus; hasil tiap langkah ditulis di Output.
+const SCENARIO_INTRO = "Tes skenario ini gagal. Cari penyebabnya di script yang terlibat (bukan di tesnya, kecuali tesnya yang keliru), perbaiki, lalu jalankan skenario ini lagi dengan run_scenario:";
+async function runScenario(name) {
+  toast("Skenario \"" + name + "\" berjalan di Studio…");
+  const r = await api("/api/scenarios/run", { project: S.project, name });
+  const box = $("logs");
+  const bad = (r.steps || []).some((s) => s.status === "fail" || s.status === "error");
+  box.append(el("span", { class: bad ? "log-error" : "log-info" }, "[skenario] " + r.result), "\n");
+  const mark = { pass: "lulus", fail: "GAGAL", error: "GALAT", skipped: "dilewati" };
+  for (const s of r.steps || []) {
+    box.append(el("span", { class: s.status === "pass" ? "" : s.status === "skipped" ? "muted" : "log-error" }, "  " + s.step + ". " + (s.label || s.do) + ": " + (mark[s.status] || s.status) + " (" + s.detail + ")"), "\n");
+  }
+  for (const src of r.images || []) box.append(el("img", { class: "log-image", src }), "\n");
+  const problems = (r.output && r.output.problems) || [];
+  if (bad) {
+    const items = (r.steps || []).filter((s) => s.status === "fail" || s.status === "error").map((s) => ({ message: "skenario \"" + name + "\" langkah " + s.step + " (" + (s.label || s.do) + "): " + s.detail }))
+      .concat(problems.filter((p) => p.kind === "error"));
+    box.append(el("a", { class: "log-link", href: "#", onclick: guard(async (ev) => { ev.preventDefault(); await fixWithAi(items, SCENARIO_INTRO + " " + name); }) }, "perbaiki dengan AI"), "\n");
+  }
+  box.scrollTop = box.scrollHeight;
+}
+$("logs-scenarios").addEventListener("click", guard(async () => {
+  const r = await api("/api/scenarios?" + P());
+  const box = $("logs");
+  if (!(r.scenarios || []).length) { box.append(el("span", { class: "log-info" }, "[skenario] Belum ada skenario tersimpan. Minta AI: \"buat tes skenario bernama … yang …\"."), "\n"); box.scrollTop = box.scrollHeight; return; }
+  box.append(el("span", { class: "log-info" }, "[skenario] " + r.scenarios.length + " tersimpan:"), "\n");
+  for (const s of r.scenarios) {
+    const last = s.lastRun ? (s.lastRun.failed ? " · terakhir GAGAL" : " · terakhir lulus") : "";
+    const line = el("span", {}, "  " + s.name + (s.description ? " (" + s.description + ")" : "") + " · " + s.steps + " langkah" + last);
+    line.append(" ", el("a", { class: "log-link", href: "#", onclick: guard(async (ev) => { ev.preventDefault(); await runScenario(s.name); }) }, "jalankan"),
+      " ", el("a", { class: "log-link", href: "#", onclick: guard(async (ev) => { ev.preventDefault(); if (!confirm("Hapus skenario \"" + s.name + "\"?")) return; await api("/api/scenarios/delete", { project: S.project, name: s.name }); line.remove(); }) }, "hapus"));
+    box.append(line, "\n");
+  }
   box.scrollTop = box.scrollHeight;
 }));
 $("logs-fix").addEventListener("click", guard(async () => {

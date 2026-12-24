@@ -23,6 +23,7 @@ pub mod projectmap;
 pub mod providers;
 pub mod rbxui;
 pub mod robloxdocs;
+pub mod scenario;
 pub mod screens;
 pub mod scriptedit;
 pub mod server;
