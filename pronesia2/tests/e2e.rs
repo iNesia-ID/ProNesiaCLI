@@ -118,6 +118,16 @@ async fn window_needs_launch_code_host_and_origin() {
     assert_eq!(evil.status(), 403, "origin lain ditolak");
     let rebind = env.http.get(format!("{}/api/state", env.base)).header("cookie", &env.cookie).header("host", "evil.example").send().await.unwrap();
     assert_eq!(rebind.status(), 403, "host lain ditolak");
+    // Jendela tambahan untuk place lain: kode sekali pakai baru, lalu halaman langsung pada place itu.
+    let extra = env.post_ok("/api/window/new", json!({ "project": "place_77" })).await;
+    assert_eq!(extra["opened"], false, "tanpa jendela sendiri: halaman membuka alamatnya");
+    let url = extra["url"].as_str().unwrap();
+    assert!(url.contains("/open?code=") && url.ends_with("&project=place_77"), "{url}");
+    let opened = env.http.get(url).send().await.unwrap();
+    assert_eq!(opened.headers()["location"], "/?project=place_77");
+    assert!(env.post("/api/window/new", json!({ "project": "../x" })).await.status().is_client_error());
+    let odd = env.app.launch_url() + "&project=a%2Fb";
+    assert_eq!(env.http.get(odd).send().await.unwrap().headers()["location"], "/", "kunci place tidak sah diabaikan");
     let page = env.http.get(format!("{}/", env.base)).header("cookie", &env.cookie).send().await.unwrap();
     assert_eq!(page.status(), 200);
     assert!(page.text().await.unwrap().contains("/assets/app.js"));

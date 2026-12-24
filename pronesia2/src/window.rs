@@ -65,10 +65,12 @@ mod native {
     use tao::window::{Window, WindowBuilder};
     use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder};
 
-    #[derive(Debug, Clone, Copy)]
+    #[derive(Debug, Clone)]
     enum Command {
         Focus,
         Close,
+        /// Judul halaman berubah (nama place): judul jendela ikut, supaya beberapa jendela bisa dibedakan.
+        Title(String),
     }
 
     /// Kendali jendela dari thread lain (server, tombol Keluar, klik dua kali lagi).
@@ -118,7 +120,11 @@ mod native {
 
             let _ = std::fs::create_dir_all(data_dir);
             let mut context = WebContext::new(Some(data_dir.to_path_buf()));
+            let titles = event_loop.create_proxy();
             let webview = WebViewBuilder::new_with_web_context(&mut context)
+                .with_document_title_changed_handler(move |title| {
+                    let _ = titles.send_event(Command::Title(title));
+                })
                 .with_url(url)
                 .with_background_color((15, 19, 32, 255))
                 .with_focused(true)
@@ -165,6 +171,10 @@ mod native {
                     Event::UserEvent(Command::Close) => {
                         window.set_visible(false);
                         *control_flow = ControlFlow::Exit;
+                    }
+                    Event::UserEvent(Command::Title(title)) => {
+                        let title: String = title.chars().take(120).collect();
+                        window.set_title(if title.trim().is_empty() { "ProNesia CLI 2" } else { &title });
                     }
                     Event::UserEvent(Command::Focus) => {
                         window.set_visible(true);

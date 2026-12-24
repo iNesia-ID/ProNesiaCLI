@@ -109,6 +109,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/logs/clear", post(logs_clear))
         .route("/api/logs/problems", get(logs_problems))
         .route("/api/audit", post(audit_run))
+        .route("/api/window/new", post(window_new))
         .route("/api/scenarios", get(scenarios_list))
         .route("/api/scenarios/run", post(scenarios_run))
         .route("/api/scenarios/delete", post(scenarios_delete))
@@ -377,7 +378,12 @@ async fn open(State(app): S, headers: HeaderMap, query: Q) -> Response {
     if !host_ok(&app, &headers) || !app.use_launch_code(query.get("code").map(|s| s.as_str()).unwrap_or("")) {
         return security_headers((StatusCode::FORBIDDEN, axum::response::Html(NOT_AUTHORIZED)).into_response());
     }
-    let mut response = Redirect::to("/").into_response();
+    // Jendela tambahan untuk place tertentu: halaman dibuka langsung pada place itu.
+    let target = match query.get("project").map(|p| safe_id(p)) {
+        Some(Ok(project)) => format!("/?project={project}"),
+        _ => "/".to_string(),
+    };
+    let mut response = Redirect::to(&target).into_response();
     let cookie = format!("pn2_ui={}; Path=/; HttpOnly; SameSite=Strict", app.ui_token);
     response.headers_mut().insert(header::SET_COOKIE, HeaderValue::from_str(&cookie).unwrap());
     security_headers(response)
@@ -926,6 +932,20 @@ async fn audit_run(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value
     let project = project_of(&body)?;
     let ctx = ToolCtx { app: app.clone(), project, mode: "review".into(), chat: None };
     Ok(AxJson(ctx.audit().await?))
+}
+
+/// Jendela tambahan untuk place lain (Studio kedua). Dengan jendela sendiri (Windows), exe ini dijalankan lagi
+/// sebagai jendela saja; di browser, halaman membuka alamatnya sendiri. Server tetap satu, jadi semua Studio memakai
+/// port dan token yang sama, dan tiap jendela memegang place-nya sendiri.
+async fn window_new(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    if cfg!(windows) && app.has_window() {
+        let spawned = std::process::Command::new(&app.exe).args(["window", "--project", &project]).spawn();
+        if spawned.is_ok() {
+            return Ok(AxJson(json!({ "opened": true })));
+        }
+    }
+    Ok(AxJson(json!({ "opened": false, "url": format!("{}&project={project}", app.launch_url()) })))
 }
 
 /// Tes skenario yang tersimpan untuk place ini (tab Output).
