@@ -1,0 +1,2598 @@
+{
+"classes": {
+"BevelMesh": "This object serves no purpose other than being an abstract class that `BlockMesh` and `CylinderMesh` inherit from. Note non-character beveled parts were removed in 2013. Developers looking for beveled edges are required to use either `UnionOperations` or `MeshParts`.",
+"BodyAngularVelocity": "This object is deprecated and should not be used for new work. Use `AngularVelocity` instead, and see the legacy conversion notes.",
+"BodyForce": "This object is deprecated and should not be used for new work. Use `VectorForce` instead, and see the legacy conversion notes.",
+"BodyGyro": "This object is deprecated and should not be used for new work. Use `AlignOrientation` instead, and see the legacy conversion notes.",
+"BodyMover": "This class has been deprecated. See the mover constraints article for an overview of `BodyMover` replacements, as well as the legacy conversion notes.",
+"BodyPosition": "This object is deprecated and should not be used for new work. Use `AlignPosition` instead, and see the legacy conversion notes.",
+"BodyThrust": "This object is deprecated and should not be used for new work. Use `VectorForce` instead, and see the legacy conversion notes.",
+"BodyVelocity": "This object is deprecated and should not be used for new work. Use `LinearVelocity` instead, and see the legacy conversion notes.",
+"Chat": "This class is deprecated. Use `TextChatService` instead.",
+"CustomEvent": "`CustomEvents` have been superseded by `BindableEvents` and should not be used in new work.",
+"CustomEventReceiver": "`CustomEvents` have been superseded by `BindableEvents` and should not be used in new work.",
+"CylinderMesh": "This class is deprecated, and `CylinderMeshes` are no longer supported. Do not use it for new work.",
+"DoubleConstrainedValue": "The DoubleConstrainedValue object has been deprecated as developers can now use the `math.clamp()` function to constrain values.",
+"Dragger": "This class has been deprecated, as it does not work well with `FilteringEnabled`, and should not be used in new work.",
+"Flag": "The `Flag` and `FlagStand` objects were created to allow developers to make 'capture the flag' style games quickly. However they have been deprecated and developers are advised to design their own systems which will be more flexible and reliable.",
+"FlagStand": "The FlagStand and Flag are deprecated objects that were used to make 'capture the flag' style games. Developers are advised to design their own systems which will be more flexible and reliable.",
+"FlagStandService": "This internal service was once responsible for handling the now deprecated `FlagStand` and `Flag` objects, and is now deprecated.",
+"FloorWire": "The FloorWire object has been deprecated and should not be used in new work.",
+"FormFactorPart": "This class has been deprecated along with the `FormFactorPart.FormFactor` property.",
+"FunctionalTest": "FunctionalTest has been deprecated, developers are advised to use `TestService` instead.",
+"Glue": "This joint type has been deprecated and should not be used in new work.",
+"GuiMain": "This deprecated class is the original name of the `ScreenGui`. It functions identically to the ScreenGui, and should not be used.",
+"HapticService": "This service has been superseded by `HapticEffect`, a newer instance that supports multiple haptic effect types, looped effects, and customizable haptics.",
+"Hat": "This class has been superseded by the `Accessory` class. Do not use it for new work.",
+"Hint": "With the introduction of Roblox's GUI features hints have been deprecated and `TextLabels` should be used instead for new work. The `TextLabel` object offers a wide range of features for displaying and customizing text that hints do not.",
+"Hole": "A Hole is an unused type of surface joint. It should not be used in new work.",
+"Hopper": "`Hopper` has been replaced by `StarterPack` and should not be used in new work.",
+"HopperBin": "This deprecated class has been replaced by `Tool`. Please use Tool for new work instead.",
+"IntConstrainedValue": "The IntConstrainedValue object has been deprecated as developers can now use the `math.clamp()` function to constrain values.",
+"JointsService": "This service has been deprecated in favor of constraints which should be used for surface connections instead",
+"KeyframeSequenceProvider": "This service is deprecated and does not support the newer `AnimationClip`. It's recommended to use `AnimationClipProvider` instead.",
+"ManualGlue": "",
+"ManualSurfaceJointInstance": "",
+"ManualWeld": "",
+"Message": "With the introduction of Roblox's GUI features hints have been deprecated and `TextLabels` should be used instead for new work. The `TextLabel` object offers a wide range of features for displaying and customizing text that messages do not.",
+"MotorFeature": "A MotorFeature is an unused type of surface joint. It should not be used for new work.",
+"OpenCloudApiV1": "This class is deprecated and should not be used for new work. Use `HttpService` instead and see the In-experience HTTP requests guide.",
+"OpenCloudService": "This class is deprecated and should not be used for new work. Use `HttpService` instead and see the In-experience HTTP requests guide.",
+"PhysicsService": "This service has been deprecated in favor of per-world collision group configuration through `WorldRoot` which should be used for collision group management. Existing `PhysicsService` calls will forward to `Workspace`.",
+"Plane": "",
+"Platform": "Historically a form of `Seat` that wouldn't place the player in a sitting pose. This object is no longer create-able and cannot be used by developers.",
+"PointsService": "This class was once used to control an ancient achievement system since removed and deprecated. It and its members should not be used in new work.",
+"RocketPropulsion": "This object is deprecated and should not be used for new work. Use `LineForce` instead, and see the legacy conversion notes.",
+"Rotate": "This class works alongside the deprecated `Enum.SurfaceType` and should not be used for future work; use `HingeConstraint` instead.",
+"RotateP": "This class works alongside the deprecated `Enum.SurfaceType` and should not be used for future work; use `HingeConstraint` instead.",
+"RotateV": "This class works alongside the deprecated `Enum.SurfaceType` and should not be used for future work; use `HingeConstraint` instead.",
+"SelectionPartLasso": "SelectionPartLasso has been deprecated. Developers are advised to use the `Beam` object instead.",
+"SelectionPointLasso": "The SelectionPointLasso class is deprecated. It should not be used for new work.",
+"SkateboardPlatform": "The SkateboardPlatform object has been deprecated and is no longer supported by Roblox. Developers looking to create skateboards or similar vehicles are advised to program their own systems. Additionally, the `VehicleSeat` object can be used to quickly create simple vehicles.",
+"Skin": "This object has been deprecated and superseded by `BodyColors`. The Skin object does not function on R15 characters and should not be used for new work. `BodyColors` functions with R15 characters and allows the colors of each limb to be set individually.",
+"Snap": "",
+"Status": "Status is an unfinished object designed to store custom `Humanoid` statuses. It has been deprecated and should not be used by developers in new work. Developers looking to implement custom `Humanoid` statuses should use Character Physics Controllers, as they are written in Luau and are easily extendable."
+},
+"enums": {
+"Enum.AlignType.Parallel": "Use **PrimaryAxisParallel** instead.",
+"Enum.AlignType.Perpendicular": "Use **PrimaryAxisPerpendicular** instead.",
+"Enum.BinType": "This deprecated Enum is used by `HopperBin` which has also been deprecated. Neither should be used in new work.",
+"Enum.CatalogCategoryFilter.Collectibles": "",
+"Enum.CellBlock": "This enum is deprecated. It used to work with `Terrain:SetCell()` - a function that is no longer supported by the `Terrain` engine.",
+"Enum.CellMaterial": "This enum is deprecated. It used to work with the legacy `Terrain` engine to set the material of terrain cells.",
+"Enum.CellOrientation": "This enum is deprecated. It used to work with the legacy `Terrain` engine to set the orientation of terrain cells.",
+"Enum.CurrencyType": "Tickets have been removed, so this Enum shouldn't need to be used.",
+"Enum.DevTouchMovementMode.DPad": "Use `DynamicThumbstick` instead.",
+"Enum.DevTouchMovementMode.Thumbpad": "Use `DynamicThumbstick` instead.",
+"Enum.DevTouchMovementMode.Thumbstick": "Use `DynamicThumbstick` instead.",
+"Enum.FormFactor": "This item is deprecated as parts no longer contain a FormFactor to determine their minimum size. The minimum size of all parts now behaves like \"Custom\" by default.",
+"Enum.GearGenreSetting": "This enum is deprecated as it is used by deprecated properties that are no longer functional. It should not be used.",
+"Enum.GearGenreSetting.AllGenres": "",
+"Enum.GearGenreSetting.MatchingGenreOnly": "",
+"Enum.GearType": "This enum is deprecated because it's used by deprecated properties. Don't use it.",
+"Enum.GearType.BuildingTools": "",
+"Enum.GearType.Explosives": "",
+"Enum.GearType.MeleeWeapons": "",
+"Enum.GearType.MusicalInstruments": "",
+"Enum.GearType.NavigationEnhancers": "",
+"Enum.GearType.PowerUps": "",
+"Enum.GearType.RangedWeapons": "",
+"Enum.GearType.SocialItems": "",
+"Enum.GearType.Transport": "",
+"Enum.Genre": "",
+"Enum.InputType": "This enum is deprecated as it is used by deprecated methods. It should not be used in new work.",
+"Enum.KeyCode.MouseBackButton": "This enum is deprecated and flagged for removal.",
+"Enum.KeyCode.MouseNoButton": "This enum is deprecated and flagged for removal.",
+"Enum.KeyCode.MouseX": "This enum is deprecated and flagged for removal.",
+"Enum.KeyCode.MouseY": "This enum is deprecated and flagged for removal.",
+"Enum.KeyCode.World0": "",
+"Enum.KeyCode.World1": "",
+"Enum.KeyCode.World10": "",
+"Enum.KeyCode.World11": "",
+"Enum.KeyCode.World12": "",
+"Enum.KeyCode.World13": "",
+"Enum.KeyCode.World14": "",
+"Enum.KeyCode.World15": "",
+"Enum.KeyCode.World16": "",
+"Enum.KeyCode.World17": "",
+"Enum.KeyCode.World18": "",
+"Enum.KeyCode.World19": "",
+"Enum.KeyCode.World2": "",
+"Enum.KeyCode.World20": "",
+"Enum.KeyCode.World21": "",
+"Enum.KeyCode.World22": "",
+"Enum.KeyCode.World23": "",
+"Enum.KeyCode.World24": "",
+"Enum.KeyCode.World25": "",
+"Enum.KeyCode.World26": "",
+"Enum.KeyCode.World27": "",
+"Enum.KeyCode.World28": "",
+"Enum.KeyCode.World29": "",
+"Enum.KeyCode.World3": "",
+"Enum.KeyCode.World30": "",
+"Enum.KeyCode.World31": "",
+"Enum.KeyCode.World32": "",
+"Enum.KeyCode.World33": "",
+"Enum.KeyCode.World34": "",
+"Enum.KeyCode.World35": "",
+"Enum.KeyCode.World36": "",
+"Enum.KeyCode.World37": "",
+"Enum.KeyCode.World38": "",
+"Enum.KeyCode.World39": "",
+"Enum.KeyCode.World4": "",
+"Enum.KeyCode.World40": "",
+"Enum.KeyCode.World41": "",
+"Enum.KeyCode.World42": "",
+"Enum.KeyCode.World43": "",
+"Enum.KeyCode.World44": "",
+"Enum.KeyCode.World45": "",
+"Enum.KeyCode.World46": "",
+"Enum.KeyCode.World47": "",
+"Enum.KeyCode.World48": "",
+"Enum.KeyCode.World49": "",
+"Enum.KeyCode.World5": "",
+"Enum.KeyCode.World50": "",
+"Enum.KeyCode.World51": "",
+"Enum.KeyCode.World52": "",
+"Enum.KeyCode.World53": "",
+"Enum.KeyCode.World54": "",
+"Enum.KeyCode.World55": "",
+"Enum.KeyCode.World56": "",
+"Enum.KeyCode.World57": "",
+"Enum.KeyCode.World58": "",
+"Enum.KeyCode.World59": "",
+"Enum.KeyCode.World6": "",
+"Enum.KeyCode.World60": "",
+"Enum.KeyCode.World61": "",
+"Enum.KeyCode.World62": "",
+"Enum.KeyCode.World63": "",
+"Enum.KeyCode.World64": "",
+"Enum.KeyCode.World65": "",
+"Enum.KeyCode.World66": "",
+"Enum.KeyCode.World67": "",
+"Enum.KeyCode.World68": "",
+"Enum.KeyCode.World69": "",
+"Enum.KeyCode.World7": "",
+"Enum.KeyCode.World70": "",
+"Enum.KeyCode.World71": "",
+"Enum.KeyCode.World72": "",
+"Enum.KeyCode.World73": "",
+"Enum.KeyCode.World74": "",
+"Enum.KeyCode.World75": "",
+"Enum.KeyCode.World76": "",
+"Enum.KeyCode.World77": "",
+"Enum.KeyCode.World78": "",
+"Enum.KeyCode.World79": "",
+"Enum.KeyCode.World8": "",
+"Enum.KeyCode.World80": "",
+"Enum.KeyCode.World81": "",
+"Enum.KeyCode.World82": "",
+"Enum.KeyCode.World83": "",
+"Enum.KeyCode.World84": "",
+"Enum.KeyCode.World85": "",
+"Enum.KeyCode.World86": "",
+"Enum.KeyCode.World87": "",
+"Enum.KeyCode.World88": "",
+"Enum.KeyCode.World89": "",
+"Enum.KeyCode.World9": "",
+"Enum.KeyCode.World90": "",
+"Enum.KeyCode.World91": "",
+"Enum.KeyCode.World92": "",
+"Enum.KeyCode.World93": "",
+"Enum.KeyCode.World94": "",
+"Enum.KeyCode.World95": "",
+"Enum.MeshType.CornerWedge": "",
+"Enum.MeshType.ParallelRamp": "",
+"Enum.MeshType.Prism": "",
+"Enum.MeshType.Pyramid": "",
+"Enum.MeshType.RightAngleRamp": "",
+"Enum.PathStatus.ClosestNoPath": "",
+"Enum.PathStatus.ClosestOutOfRange": "",
+"Enum.PathStatus.FailFinishNotEmpty": "",
+"Enum.PathStatus.FailStartNotEmpty": "",
+"Enum.PlayerActions": "This enum has been deprecated in favor of `Enum.KeyCode` which is more platform-agnostic and should be used in new work instead.",
+"Enum.PoseEasingStyle.Cubic": "Use CubicV2 going forward, Cubic has a bug where the direction is reversed between the editor and runtime.",
+"Enum.PurchaseOption.TimedOption": "Timed options are deprecated. `MarketplaceService:PromptBulkPurchase()` throws an error when a line item uses this option.",
+"Enum.RibbonTool.MaterialPicker": "Deprecated in favor of Material Manager. Don't use.",
+"Enum.SalesTypeFilter.TimedOptions": "Timed options are deprecated. `AvatarEditorService:SearchCatalogAsync()` returns empty results for this filter.",
+"Enum.SaveFilter": "This deprecated enum is used by `DataModel.SavePlace` which has also been deprecated. Neither should be used in new work.",
+"Enum.SecurityCapability.AssetRequire": "Use `Enum.SecurityCapability.LoadUnownedAsset` instead.",
+"Enum.SecurityCapability.Avatar": "Use `Enum.SecurityCapability.AvatarAppearance` instead.",
+"Enum.SortOrder.Custom": "",
+"Enum.StateObjectFieldType.Boolean": "",
+"Enum.StateObjectFieldType.CFrame": "",
+"Enum.StateObjectFieldType.Color3": "",
+"Enum.StateObjectFieldType.Float": "",
+"Enum.StateObjectFieldType.INVALID": "",
+"Enum.StateObjectFieldType.Instance": "",
+"Enum.StateObjectFieldType.Random": "",
+"Enum.StateObjectFieldType.Vector2": "",
+"Enum.StateObjectFieldType.Vector3": "",
+"Enum.Status": "This enum is deprecated as it was only used by deprecated methods and events. It should not be used in new work.",
+"Enum.Status.Confusion": "This option is deprecated.",
+"Enum.Status.Poison": "This option is deprecated.",
+"Enum.StreamingPauseMode": "Please use `Workspace.StreamingIntegrityMode` instead.",
+"Enum.StreamingPauseMode.ClientPhysicsPause": "",
+"Enum.StreamingPauseMode.Default": "",
+"Enum.StreamingPauseMode.Disabled": "",
+"Enum.SurfaceConstraint": "This item is deprecated and is replaced by the `Enum.SurfaceType` enum.",
+"Enum.SurfaceType": "**SurfaceType** joining is deprecated, leaving only visual changes on the affected `Part`. It should not be used for future work.",
+"Enum.Technology.Compatibility": "This option is deprecated and cannot be selected in Studio.",
+"Enum.Technology.Legacy": "This option is deprecated and cannot be selected in Studio.",
+"Enum.Technology.Unified": "This option is deprecated and cannot be selected in Studio.",
+"Enum.UITheme": "This enum refers to a deprecated setting and should not be used for new work. Use `Studio.Theme` (`StudioTheme`) instead.",
+"Enum.UITheme.Dark": "This option is deprecated.",
+"Enum.UITheme.Light": "This option is deprecated.",
+"Enum.WaterDirection": "This item is deprecated. Do not use it for new work. Please see `Terrain` for a list of current function, events, and properties.",
+"Enum.WaterForce": "This item is deprecated. Do not use it for new work. Please see `Terrain` for a list of current function, events, and properties."
+},
+"globals": {
+"DebuggerManager": "The `DebuggerManager` is obsolete and serves little to no use case for developers.",
+"collectgarbage": "",
+"delay": "This method has been superseded by `task.delay()` and should not be used for future work.",
+"elapsedTime": "",
+"getfenv": "This function allows uncontrolled change of the global/function environment and disables script optimizations. Changes to the environment are not tracked by the script analysis tooling and may result in missing or incorrect warnings. As a replacement, consider using `debug.info()` instead.",
+"printidentity": "",
+"setfenv": "This function allows uncontrolled change of the global/function environment and disables script optimizations. Changes to the environment are not tracked by the script analysis tooling and may result in missing or incorrect warnings.",
+"spawn": "This method has been superseded by `task.spawn()` and should not be used for future work.",
+"stats": "",
+"version": "",
+"wait": "This method has been superseded by `task.wait()` and should not be used for future work.",
+"ypcall": ""
+},
+"liveNames": [
+"Active",
+"AnimationPlayed",
+"AssetId",
+"Changed",
+"CollisionGroupSetCollidable",
+"CollisionGroupsAreCollidable",
+"Color",
+"Elasticity",
+"Equipped",
+"Error",
+"Failed",
+"Fire",
+"Friction",
+"GetMaxCollisionGroups",
+"GetPlayingAnimationTracks",
+"GetRegisteredCollisionGroups",
+"GetRenderCFrame",
+"GetUserCFrame",
+"IsCollisionGroupRegistered",
+"LeftLeg",
+"LoadAnimation",
+"LoadCharacterAppearance",
+"MaxDistance",
+"Passed",
+"Pitch",
+"RegisterCollisionGroup",
+"Remove",
+"RenameCollisionGroup",
+"ReservedServerAccessCode",
+"Reset",
+"RightLeg",
+"Root",
+"Rotation",
+"Selected",
+"Source",
+"Steer",
+"Stiffness",
+"TeamColor",
+"Text",
+"Texture",
+"TextureContent",
+"Throttle",
+"Torso",
+"Transparency",
+"Unequipped",
+"UnregisterCollisionGroup",
+"UserCFrameChanged",
+"VREnabled",
+"Value",
+"Velocity",
+"Warn",
+"Weight",
+"b",
+"clone",
+"g",
+"r",
+"size"
+],
+"members": {
+"AccessoryDescription.Puffiness": {
+"kind": "property",
+"message": ""
+},
+"AdGui.OnAdEvent": {
+"kind": "callback",
+"message": "This callback has been deprecated and will never be called."
+},
+"AdService.VideoAdClosed": {
+"kind": "event",
+"message": "`VideoAdClosed` has been decommissioned and is no longer operational."
+},
+"AdService:ShowVideoAd": {
+"kind": "method",
+"message": "`ShowVideoAd` has been decommissioned and is no longer operational."
+},
+"AlignOrientation.PrimaryAxisOnly": {
+"kind": "property",
+"message": "This property is deprecated. Depending on your usage case, set `AlignType` directly to `PrimaryAxisParallel`, `PrimaryAxisPerpendicular` or `PrimaryAxisLookAt` instead."
+},
+"AnalyticsService.ApiKey": {
+"kind": "property",
+"message": "This property is deprecated. Do not use it for new work."
+},
+"AnalyticsService:FireCustomEvent": {
+"kind": "method",
+"message": "This deprecated function is a variant of `AnalyticsService:LogCustomEvent()` which should be used instead."
+},
+"AnalyticsService:FireEvent": {
+"kind": "method",
+"message": "This function has been deprecated in favor of more descriptive methods, including `AnalyticsService:LogCustomEvent()`, `AnalyticsService:LogEconomyEvent()`, and `AnalyticsService:LogProgressionEvent()`."
+},
+"AnalyticsService:FireInGameEconomyEvent": {
+"kind": "method",
+"message": "This deprecated function is a variant of `AnalyticsService:LogEconomyEvent()` which should be used instead."
+},
+"AnalyticsService:FireLogEvent": {
+"kind": "method",
+"message": "This method is deprecated. Do not use it for new work."
+},
+"AnalyticsService:FirePlayerProgressionEvent": {
+"kind": "method",
+"message": "This deprecated function is a variant of `AnalyticsService:LogProgressionEvent()` which should be used instead."
+},
+"AnimationClipProvider:GetAnimationClip": {
+"kind": "method",
+"message": "This function is deprecated and can lead to the game freezing until the animation is loaded. Developers are recommended to use `GetAnimationClipAsync` instead."
+},
+"AnimationClipProvider:GetAnimationClipById": {
+"kind": "method",
+"message": "This function is deprecated and can lead to the game freezing until the animation is loaded. Developers are recommended to use `GetAnimationClipAsync` instead."
+},
+"AnimationClipProvider:GetAnimations": {
+"kind": "method",
+"message": ""
+},
+"AnimationController.AnimationPlayed": {
+"kind": "event",
+"message": ""
+},
+"AnimationController:GetPlayingAnimationTracks": {
+"kind": "method",
+"message": ""
+},
+"AnimationController:LoadAnimation": {
+"kind": "method",
+"message": "This function is deprecated in favor of using `Animator:LoadAnimation()` directly (the `Animator` may be created while editing or at runtime)."
+},
+"AnimationTrack.KeyframeReached": {
+"kind": "event",
+"message": "This event has been superseded by the `AnimationTrack:GetMarkerReachedSignal()` method."
+},
+"AssetService:CreatePlaceInPlayerInventoryAsync": {
+"kind": "method",
+"message": "This method has been removed and is no longer functional."
+},
+"AssetService:GetAssetIdsForPackage": {
+"kind": "method",
+"message": "Use `GetAssetIdsForPackageAsync()` instead."
+},
+"AssetService:GetCreatorAssetID": {
+"kind": "method",
+"message": "This item is deprecated and no longer functions correctly. Do not use it for new work."
+},
+"AssetService:SearchAudio": {
+"kind": "method",
+"message": "Use `SearchAudioAsync()` instead."
+},
+"Attachment.Rotation": {
+"kind": "property",
+"message": "This property is deprecated and should not be used in new work. See `Orientation` instead."
+},
+"Attachment.WorldRotation": {
+"kind": "property",
+"message": "This item has been superseded by `WorldOrientation` which should be used in new work."
+},
+"Attachment:GetAxis": {
+"kind": "method",
+"message": "This method is deprecated and should not be used in new work."
+},
+"Attachment:GetSecondaryAxis": {
+"kind": "method",
+"message": "This method is deprecated and should not be used in new work."
+},
+"Attachment:SetAxis": {
+"kind": "method",
+"message": "This method is deprecated and should not be used in new work."
+},
+"Attachment:SetSecondaryAxis": {
+"kind": "method",
+"message": "This method is deprecated and should not be used in new work."
+},
+"AudioEmitter.SimulationFidelity": {
+"kind": "property",
+"message": ""
+},
+"AudioListener.SimulationFidelity": {
+"kind": "property",
+"message": ""
+},
+"AudioPlayer.AssetId": {
+"kind": "property",
+"message": "This property is deprecated; use `Asset` instead."
+},
+"AudioSearchParams.AudioSubtype": {
+"kind": "property",
+"message": "Use `AudioSubType` instead."
+},
+"AvatarCreationService.AvatarModerationCompleted": {
+"kind": "event",
+"message": "This event is deprecated. Use `AvatarCreationService.AvatarOutfitModerationCompleted` instead; the replacement event supports avatar outfits and other in-experience-created outfit types."
+},
+"AvatarEditorService:CheckApplyDefaultClothing": {
+"kind": "method",
+"message": ""
+},
+"AvatarEditorService:ConformToAvatarRules": {
+"kind": "method",
+"message": ""
+},
+"AvatarEditorService:GetAvatarRules": {
+"kind": "method",
+"message": ""
+},
+"AvatarEditorService:GetBatchItemDetails": {
+"kind": "method",
+"message": ""
+},
+"AvatarEditorService:GetFavorite": {
+"kind": "method",
+"message": ""
+},
+"AvatarEditorService:GetInventory": {
+"kind": "method",
+"message": ""
+},
+"AvatarEditorService:GetItemDetails": {
+"kind": "method",
+"message": ""
+},
+"AvatarEditorService:GetOutfitDetails": {
+"kind": "method",
+"message": ""
+},
+"AvatarEditorService:GetOutfits": {
+"kind": "method",
+"message": ""
+},
+"AvatarEditorService:GetRecommendedAssets": {
+"kind": "method",
+"message": ""
+},
+"AvatarEditorService:GetRecommendedBundles": {
+"kind": "method",
+"message": ""
+},
+"AvatarEditorService:SearchCatalog": {
+"kind": "method",
+"message": ""
+},
+"BadgeService:AwardBadge": {
+"kind": "method",
+"message": "Use `AwardBadgeAsync()` instead."
+},
+"BadgeService:CheckUserBadgesAsync": {
+"kind": "method",
+"message": "Use `GetUserBadgesAsync()` instead, which also returns the date each badge was awarded."
+},
+"BadgeService:IsDisabled": {
+"kind": "method",
+"message": "This function is deprecated. Do not use it for new work. Instead, it can be checked by calling BadgeService:GetBadgeInfoAsync() and checking the IsEnabled field."
+},
+"BadgeService:IsLegal": {
+"kind": "method",
+"message": "This function is deprecated and will always return true. Do not use it for new work."
+},
+"BadgeService:UserHasBadge": {
+"kind": "method",
+"message": "This method has been superseded by `BadgeService:UserHasBadgeAsync()` which should be used for new work instead."
+},
+"BasePart.BackParamA": {
+"kind": "property",
+"message": ""
+},
+"BasePart.BackParamB": {
+"kind": "property",
+"message": ""
+},
+"BasePart.BackSurfaceInput": {
+"kind": "property",
+"message": ""
+},
+"BasePart.BottomParamA": {
+"kind": "property",
+"message": ""
+},
+"BasePart.BottomParamB": {
+"kind": "property",
+"message": ""
+},
+"BasePart.BottomSurfaceInput": {
+"kind": "property",
+"message": ""
+},
+"BasePart.CollisionGroupId": {
+"kind": "property",
+"message": ""
+},
+"BasePart.Elasticity": {
+"kind": "property",
+"message": "This is only one of multiple physics-related properties. It has been deprecated in favor of `BasePart.CustomPhysicalProperties`, which combines these properties into one."
+},
+"BasePart.Friction": {
+"kind": "property",
+"message": "This is only one of multiple physics-related properties. It has been deprecated in favor of `BasePart.CustomPhysicalProperties`, which combines these properties into one."
+},
+"BasePart.FrontParamA": {
+"kind": "property",
+"message": ""
+},
+"BasePart.FrontParamB": {
+"kind": "property",
+"message": ""
+},
+"BasePart.FrontSurfaceInput": {
+"kind": "property",
+"message": ""
+},
+"BasePart.LeftParamA": {
+"kind": "property",
+"message": ""
+},
+"BasePart.LeftParamB": {
+"kind": "property",
+"message": ""
+},
+"BasePart.LeftSurfaceInput": {
+"kind": "property",
+"message": ""
+},
+"BasePart.LocalSimulationTouched": {
+"kind": "event",
+"message": "This event is deprecated in favor of `BasePart.Touched`."
+},
+"BasePart.OutfitChanged": {
+"kind": "event",
+"message": "This event is deprecated. Do not use it for new work."
+},
+"BasePart.RightParamA": {
+"kind": "property",
+"message": ""
+},
+"BasePart.RightParamB": {
+"kind": "property",
+"message": ""
+},
+"BasePart.RightSurfaceInput": {
+"kind": "property",
+"message": ""
+},
+"BasePart.RotVelocity": {
+"kind": "property",
+"message": "This property is deprecated. Use `AssemblyAngularVelocity` instead."
+},
+"BasePart.SpecificGravity": {
+"kind": "property",
+"message": "This item is deprecated. See `BasePart.CustomPhysicalProperties` to see how to configure the physical properties of BaseParts. Do not use it for new work."
+},
+"BasePart.StoppedTouching": {
+"kind": "event",
+"message": "This event is deprecated in favor of `BasePart.TouchEnded`, which should be used instead."
+},
+"BasePart.TopParamA": {
+"kind": "property",
+"message": ""
+},
+"BasePart.TopParamB": {
+"kind": "property",
+"message": ""
+},
+"BasePart.TopSurfaceInput": {
+"kind": "property",
+"message": ""
+},
+"BasePart.Velocity": {
+"kind": "property",
+"message": "This property is deprecated. Use `AssemblyLinearVelocity` instead."
+},
+"BasePart.brickColor": {
+"kind": "property",
+"message": "This deprecated property is an old Camel Case variant of the Pascal Case `BasePart.BrickColor`, which should be used instead."
+},
+"BasePart:BreakJoints": {
+"kind": "method",
+"message": "This method is deprecated. To break specific joints, iterate over the part's connections using `BasePart:GetJoints()` and call `Instance:Destroy()` on the joints you want to remove."
+},
+"BasePart:GetRenderCFrame": {
+"kind": "method",
+"message": "This item is been deprecated since interpolation is now applied to the `CFrame` directly. Do not use it for new work."
+},
+"BasePart:GetRootPart": {
+"kind": "method",
+"message": ""
+},
+"BasePart:MakeJoints": {
+"kind": "method",
+"message": "SurfaceType based joining is deprecated, do not use MakeJoints for new projects. `WeldConstraints` and `HingeConstraints` should be used instead."
+},
+"BasePart:breakJoints": {
+"kind": "method",
+"message": "This deprecated function is a variant of `BasePart:BreakJoints()` which should be used instead."
+},
+"BasePart:getMass": {
+"kind": "method",
+"message": "This Camel Case property has been deprecated in favor of its Pascal Case variant, `BasePart:GetMass()`."
+},
+"BasePart:makeJoints": {
+"kind": "method",
+"message": "This deprecated function is a variant of `BasePart:MakeJoints()` which should be used instead."
+},
+"BasePart:resize": {
+"kind": "method",
+"message": "This deprecated function is a variant of `BasePart:Resize()` which should be used instead."
+},
+"BaseScript.LinkedSource": {
+"kind": "property",
+"message": "This property is now replaced by packages which has greater functionality."
+},
+"BillboardGui.DistanceLowerLimit": {
+"kind": "property",
+"message": ""
+},
+"BillboardGui.DistanceUpperLimit": {
+"kind": "property",
+"message": ""
+},
+"BodyAngularVelocity.angularvelocity": {
+"kind": "property",
+"message": "This deprecated property is a variant of `BodyAngularVelocity.AngularVelocity` which should be used instead."
+},
+"BodyAngularVelocity.maxTorque": {
+"kind": "property",
+"message": "This deprecated property is a variant of `BodyAngularVelocity.MaxTorque` which should be used instead."
+},
+"BodyForce.force": {
+"kind": "property",
+"message": "This deprecated property is a variant of `BodyForce.Force` which should be used instead."
+},
+"BodyGyro.cframe": {
+"kind": "property",
+"message": "This property is a deprecated variant of `BodyGyro.CFrame` which should be used instead."
+},
+"BodyGyro.maxTorque": {
+"kind": "property",
+"message": "This property is a deprecated variant of `BodyGyro.MaxTorque` which should be used instead."
+},
+"BodyPosition.maxForce": {
+"kind": "property",
+"message": "This property is a deprecated variant of `BodyPosition.MaxForce` which should be used instead."
+},
+"BodyPosition.position": {
+"kind": "property",
+"message": "This is a deprecated variant of `BodyPosition.Position` which should be used instead."
+},
+"BodyPosition:lastForce": {
+"kind": "method",
+"message": "This property has been superseded by `BodyPosition:GetLastForce()` which should be used in new work instead,"
+},
+"BodyThrust.force": {
+"kind": "property",
+"message": "This property is a deprecated variant of `Force` which should be used instead."
+},
+"BodyThrust.location": {
+"kind": "property",
+"message": "This property is a deprecated variant of `BodyThrust.Location` which should be used instead."
+},
+"BodyVelocity.maxForce": {
+"kind": "property",
+"message": "This property is a deprecated variant of `BodyVelocity.MaxForce` which should be used instead."
+},
+"BodyVelocity.velocity": {
+"kind": "property",
+"message": "This property is a deprecated variant of `BodyVelocity.Velocity` which should be used instead."
+},
+"BoolValue.changed": {
+"kind": "event",
+"message": "This event is a deprecated variant of `BoolValue.Changed` which should be used instead."
+},
+"BrickColor.name": {
+"kind": "property",
+"message": "This property is functionally equivalent to `BrickColor.Name`."
+},
+"BrickColor.number": {
+"kind": "property",
+"message": "This property is functionally equivalent to `BrickColor.Number`."
+},
+"BrickColorValue.changed": {
+"kind": "event",
+"message": "This event is a deprecated variant of `BrickColorValue.Changed` which should be used instead."
+},
+"CFrame.lookVector": {
+"kind": "property",
+"message": "This property is functionally equivalent to `CFrame.LookVector`."
+},
+"CFrame.p": {
+"kind": "property",
+"message": "This property is functionally equivalent to `CFrame.Position`."
+},
+"CFrame.rightVector": {
+"kind": "property",
+"message": "This property is functionally equivalent to `CFrame.RightVector`."
+},
+"CFrame.upVector": {
+"kind": "property",
+"message": "This property is functionally equivalent to `CFrame.UpVector`."
+},
+"CFrame.x": {
+"kind": "property",
+"message": "This property is functionally equivalent to `CFrame.X`."
+},
+"CFrame.y": {
+"kind": "property",
+"message": "This property is functionally equivalent to `CFrame.Y`."
+},
+"CFrame.z": {
+"kind": "property",
+"message": "This property is functionally equivalent to `CFrame.Z`."
+},
+"CFrame:inverse": {
+"kind": "method",
+"message": "This method is functionally equivalent to `CFrame:Inverse()`."
+},
+"CFrame:lerp": {
+"kind": "method",
+"message": "This method is functionally equivalent to `CFrame:Lerp()`."
+},
+"CFrame:pointToObjectSpace": {
+"kind": "method",
+"message": "This method is functionally equivalent to `CFrame:PointToObjectSpace()`."
+},
+"CFrame:pointToWorldSpace": {
+"kind": "method",
+"message": "This method is functionally equivalent to `CFrame:PointToWorldSpace()`."
+},
+"CFrame:toAxisAngle": {
+"kind": "method",
+"message": "This method is functionally equivalent to `CFrame:ToAxisAngle()`."
+},
+"CFrame:toEulerAngles": {
+"kind": "method",
+"message": "This method is functionally equivalent to `CFrame:ToEulerAngles()`."
+},
+"CFrame:toEulerAnglesXYZ": {
+"kind": "method",
+"message": "This method is functionally equivalent to `CFrame:ToEulerAnglesXYZ()`."
+},
+"CFrame:toEulerAnglesYXZ": {
+"kind": "method",
+"message": "This method is functionally equivalent to `CFrame:ToEulerAnglesYXZ()`."
+},
+"CFrame:toObjectSpace": {
+"kind": "method",
+"message": "This method is functionally equivalent to `CFrame:ToObjectSpace()`."
+},
+"CFrame:toOrientation": {
+"kind": "method",
+"message": "This method is functionally equivalent to `CFrame:ToOrientation()`."
+},
+"CFrame:toWorldSpace": {
+"kind": "method",
+"message": "This method is functionally equivalent to `CFrame:ToWorldSpace()`."
+},
+"CFrame:vectorToObjectSpace": {
+"kind": "method",
+"message": "This method is functionally equivalent to `CFrame:VectorToObjectSpace()`."
+},
+"CFrame:vectorToWorldSpace": {
+"kind": "method",
+"message": "This method is functionally equivalent to `CFrame:VectorToWorldSpace()`."
+},
+"CFrameValue.changed": {
+"kind": "event",
+"message": "This event is a deprecated variant of `CFrameValue.Changed` which should be used instead."
+},
+"Camera.CoordinateFrame": {
+"kind": "property",
+"message": "This item has been superseded by `Camera.CFrame` which should be used in all new work."
+},
+"Camera.InterpolationFinished": {
+"kind": "event",
+"message": "This event has been deprecated. Instead use `TweenService` to smoothly animate the `Camera`."
+},
+"Camera.focus": {
+"kind": "property",
+"message": "This property is a deprecated variant of `Focus` which should be used instead."
+},
+"Camera:GetLargestCutoffDistance": {
+"kind": "method",
+"message": "This method is deprecated. Do not use it for new work."
+},
+"Camera:GetPanSpeed": {
+"kind": "method",
+"message": "This method has been deprecated and no longer works. It should not be used in new work."
+},
+"Camera:GetRoll": {
+"kind": "method",
+"message": "This method has been deprecated."
+},
+"Camera:GetTiltSpeed": {
+"kind": "method",
+"message": "This method has been deprecated and no longer works."
+},
+"Camera:Interpolate": {
+"kind": "method",
+"message": "This method has been deprecated. Instead use `TweenService` to smoothly animate the `Camera`, see the code snippets below for an example."
+},
+"Camera:PanUnits": {
+"kind": "method",
+"message": "This method was used for legacy camera controls and has since been deprecated. Do not use in new work."
+},
+"Camera:SetCameraPanMode": {
+"kind": "method",
+"message": "This method has been deprecated and should not be used in new work."
+},
+"Camera:SetRoll": {
+"kind": "method",
+"message": "This method has been deprecated. Instead use the `CFrame` property to 'roll' the `Camera`."
+},
+"Camera:TiltUnits": {
+"kind": "method",
+"message": "This method was used for legacy camera controls and has been deprecated. Do not use in new work."
+},
+"CaptureService.CaptureSaved": {
+"kind": "event",
+"message": "This event has been superseded by the `UserCaptureSaved` event."
+},
+"Chat:FilterStringForPlayerAsync": {
+"kind": "method",
+"message": "This item has been superseded by `Chat:FilterStringAsync()` and `Chat:FilterStringForBroadcast()` which should be used in all new work"
+},
+"ClickDetector.mouseClick": {
+"kind": "event",
+"message": "This deprecated event is a variant of `ClickDetector.MouseClick`, which should be used instead."
+},
+"CollectionService.ItemAdded": {
+"kind": "event",
+"message": "This item has been superseded by a `CollectionService` tagging method. There is currently no means of checking when a tag is added."
+},
+"CollectionService.ItemRemoved": {
+"kind": "event",
+"message": "This item has been superseded by a `CollectionService` tagging method. There is currently no means of checking when a tag is removed."
+},
+"CollectionService:GetCollection": {
+"kind": "method",
+"message": "This item has been superseded by a `CollectionService` tagging method. The equivalent function using the new method is `CollectionService:GetTagged()` which should be used in new work."
+},
+"Color3.b": {
+"kind": "property",
+"message": "This property is functionally equivalent to `Color3.B`."
+},
+"Color3.g": {
+"kind": "property",
+"message": "This property is functionally equivalent to `Color3.G`."
+},
+"Color3.r": {
+"kind": "property",
+"message": "This property is functionally equivalent to `Color3.R`."
+},
+"Color3.toHSV": {
+"kind": "function",
+"message": "This function is functionally equivalent to `Color3:ToHSV()`."
+},
+"Color3:lerp": {
+"kind": "method",
+"message": "This method is functionally equivalent to `Color3:Lerp()`."
+},
+"Color3Value.changed": {
+"kind": "event",
+"message": "This deprecated event is a variant of `Color3Value.Changed` which should be used instead."
+},
+"Constraint:GetDebugAppliedForce": {
+"kind": "method",
+"message": "This method should not be used in new work."
+},
+"Constraint:GetDebugAppliedTorque": {
+"kind": "method",
+"message": "This method should not be used in new work."
+},
+"ContentProvider:Preload": {
+"kind": "method",
+"message": "This item has been superseded by `ContentProvider:PreloadAsync()` which should be used in all new work."
+},
+"ContextActionService:BindActionToInputTypes": {
+"kind": "method",
+"message": "This item has been superseded by `ContextActionService:BindAction()` which should be used in all new work."
+},
+"Controller:bindButton": {
+"kind": "method",
+"message": "This function is a deprecated variant of `Controller:BindButton()` which should be used instead."
+},
+"Controller:getButton": {
+"kind": "method",
+"message": "This function is a deprecated variant of `Controller:GetButton()` which should be used instead."
+},
+"CustomEvent.ReceiverConnected": {
+"kind": "event",
+"message": "`CustomEvents` have been superseded by `BindableEvents` and should not be used in new work."
+},
+"CustomEvent.ReceiverDisconnected": {
+"kind": "event",
+"message": "`CustomEvents` have been superseded by `BindableEvents` and should not be used in new work."
+},
+"CustomEvent:GetAttachedReceivers": {
+"kind": "method",
+"message": "CustomEvents have been superseded by `BindableEvents` and should not be used in new work."
+},
+"CustomEvent:SetValue": {
+"kind": "method",
+"message": "`CustomEvents` have been superseded by `BindableEvents` and should not be used in new work."
+},
+"CustomEventReceiver.EventConnected": {
+"kind": "event",
+"message": "`CustomEvents` have been superseded by `BindableEvents` and should not be used in new work."
+},
+"CustomEventReceiver.EventDisconnected": {
+"kind": "event",
+"message": "`CustomEvents` have been superseded by `BindableEvents` and should not be used in new work."
+},
+"CustomEventReceiver.Source": {
+"kind": "property",
+"message": "`CustomEvents` have been superseded by `BindableEvents` and should not be used in new work."
+},
+"CustomEventReceiver.SourceValueChanged": {
+"kind": "event",
+"message": "`CustomEvents` have been superseded by `BindableEvents` and should not be used in new work."
+},
+"CustomEventReceiver:GetCurrentValue": {
+"kind": "method",
+"message": "`CustomEvents` have been superseded by `BindableEvents` and should not be used in new work."
+},
+"CylindricalConstraint.SoftlockAngularServoUponReachingTarget": {
+"kind": "property",
+"message": "This property should not be used in new work."
+},
+"DataModel.AllowedGearTypeChanged": {
+"kind": "event",
+"message": "This item is deprecated . Do not use it for new work."
+},
+"DataModel.GearGenreSetting": {
+"kind": "property",
+"message": "This property is deprecated and is no longer functional. It should not be used."
+},
+"DataModel.Genre": {
+"kind": "property",
+"message": "This property is deprecated and is no longer functional. It should not be used."
+},
+"DataModel.ItemChanged": {
+"kind": "event",
+"message": "This function has been superseded by `Object.Changed`, which should be used in new work instead."
+},
+"DataModel.OnClose": {
+"kind": "callback",
+"message": "This function is deprecated. It is recommended to use `DataModel:BindToClose()` instead."
+},
+"DataModel.VIPServerId": {
+"kind": "property",
+"message": "This property has been deprecated. Use `DataModel.PrivateServerId` instead."
+},
+"DataModel.VIPServerOwnerId": {
+"kind": "property",
+"message": "This property has been deprecated. Use `DataModel.PrivateServerOwnerId` instead."
+},
+"DataModel.lighting": {
+"kind": "property",
+"message": "This item has been superseded by `game:GetService(\"Lighting\")`, which should be used instead."
+},
+"DataModel.workspace": {
+"kind": "property",
+"message": "This deprecated property is a variant of `DataModel.Workspace` which should be used instead."
+},
+"DataModel:GetMessage": {
+"kind": "method",
+"message": "This item is deprecated since the system was phased out a very long time ago, and recently the APIs for setting this message were removed."
+},
+"DataModel:GetObjects": {
+"kind": "method",
+"message": "This item is deprecated. Do not use it for new work."
+},
+"DataModel:GetRemoteBuildMode": {
+"kind": "method",
+"message": "This item is deprecated. Use `RunService:IsServer()` to see if your code is running on the server."
+},
+"DataModel:IsGearTypeAllowed": {
+"kind": "method",
+"message": "This property is deprecated and is no longer functional. It should not be used."
+},
+"DataModel:SavePlace": {
+"kind": "method",
+"message": "This item is deprecated. Do not use it for new work."
+},
+"DataStore:RemoveVersionAsync": {
+"kind": "method",
+"message": "This method is deprecated. Do not use it for new work."
+},
+"Debris.MaxItems": {
+"kind": "property",
+"message": "This property is deprecated and should not be used in new work."
+},
+"Debris:addItem": {
+"kind": "method",
+"message": "This function is a deprecated variant of `Debris:AddItem()` which should be used instead."
+},
+"Decal.Shiny": {
+"kind": "property",
+"message": "This non-functional property is deprecated and should not be used in new work."
+},
+"Decal.Specular": {
+"kind": "property",
+"message": "This property no longer functions correctly and is deprecated. It should not be used in new work."
+},
+"Decal.Texture": {
+"kind": "property",
+"message": "This property has been deprecated. Use `ColorMapContent` for future work."
+},
+"Decal.TextureContent": {
+"kind": "property",
+"message": "This property has been deprecated. Use `ColorMapContent` for future work."
+},
+"DoubleConstrainedValue.Changed": {
+"kind": "event",
+"message": "The `DoubleConstrainedValue` object has been deprecated as developers can now use the `math.clamp()` function to constrain values."
+},
+"DoubleConstrainedValue.ConstrainedValue": {
+"kind": "property",
+"message": "The `DoubleConstrainedValue` object has been deprecated as developers can now use the `math.clamp()` function to constrain values."
+},
+"DoubleConstrainedValue.MaxValue": {
+"kind": "property",
+"message": "The `DoubleConstrainedValue` object has been deprecated as developers can now use the `math.clamp()` function to constrain values."
+},
+"DoubleConstrainedValue.MinValue": {
+"kind": "property",
+"message": "The `DoubleConstrainedValue` object has been deprecated as developers can now use the `math.clamp()` function to constrain values."
+},
+"DoubleConstrainedValue.Value": {
+"kind": "property",
+"message": "The `DoubleConstrainedValue` object has been deprecated as developers can now use the `math.clamp()` function to constrain values."
+},
+"DoubleConstrainedValue.changed": {
+"kind": "event",
+"message": "This event is a deprecated variant of `DoubleConstrainedValue.Changed` which has also been deprecated. Neither event should be used in new work."
+},
+"EditableMesh:GetFacesWithAttribute": {
+"kind": "method",
+"message": "This method is deprecated. Do not use it for new work."
+},
+"EditableMesh:GetVerticesWithAttribute": {
+"kind": "method",
+"message": "This method is deprecated. Do not use it for new work."
+},
+"Fire.size": {
+"kind": "property",
+"message": "This property is a deprecated variant of `Fire.Size` which should be used instead."
+},
+"Flag.TeamColor": {
+"kind": "property",
+"message": "This property was a part of the now deprecated `Flag` service. It should not be used in new work."
+},
+"FlagStand.FlagCaptured": {
+"kind": "event",
+"message": "This event was a part of the now deprecated `Flag` service. It should not be used in new work."
+},
+"FlagStand.TeamColor": {
+"kind": "property",
+"message": "This property was a part of the now deprecated `Flag` service. It should not be used in new work."
+},
+"FloorWire.CycleOffset": {
+"kind": "property",
+"message": "The FloorWire object has been deprecated and should not be used in new work."
+},
+"FloorWire.From": {
+"kind": "property",
+"message": "The FloorWire object has been deprecated and should not be used in new work."
+},
+"FloorWire.StudsBetweenTextures": {
+"kind": "property",
+"message": "The FloorWire object has been deprecated and should not be used in new work."
+},
+"FloorWire.Texture": {
+"kind": "property",
+"message": "The FloorWire object has been deprecated and should not be used in new work."
+},
+"FloorWire.TextureSize": {
+"kind": "property",
+"message": "The FloorWire object has been deprecated and should not be used in new work."
+},
+"FloorWire.To": {
+"kind": "property",
+"message": "The FloorWire object has been deprecated and should not be used in new work."
+},
+"FloorWire.Velocity": {
+"kind": "property",
+"message": "The FloorWire object has been deprecated and should not be used in new work."
+},
+"FloorWire.WireRadius": {
+"kind": "property",
+"message": "The FloorWire object has been deprecated and should not be used in new work."
+},
+"FormFactorPart.FormFactor": {
+"kind": "property",
+"message": "This property has been deprecated and should not be used in new work."
+},
+"FormFactorPart.formFactor": {
+"kind": "property",
+"message": "This property has been deprecated and should not be used in new work."
+},
+"FunctionalTest.Description": {
+"kind": "property",
+"message": "FunctionalTest has been deprecated, developers are advised to use `TestService` instead."
+},
+"FunctionalTest:Error": {
+"kind": "method",
+"message": "FunctionalTest has been deprecated, developers are advised to use `TestService` instead."
+},
+"FunctionalTest:Failed": {
+"kind": "method",
+"message": "FunctionalTest has been deprecated, developers are advised to use `TestService` instead."
+},
+"FunctionalTest:Pass": {
+"kind": "method",
+"message": "FunctionalTest has been deprecated, developers are advised to use `TestService` instead."
+},
+"FunctionalTest:Passed": {
+"kind": "method",
+"message": "FunctionalTest has been deprecated, developers are advised to use `TestService` instead."
+},
+"FunctionalTest:Warn": {
+"kind": "method",
+"message": "FunctionalTest has been deprecated, developers are advised to use `TestService` instead."
+},
+"GamePassService:PlayerHasPass": {
+"kind": "method",
+"message": ""
+},
+"GameSettings.VideoCaptureEnabled": {
+"kind": "property",
+"message": "This property is deprecated. Do not use it for new work."
+},
+"GenerationService:GenerateMeshAsync": {
+"kind": "method",
+"message": "This method is scheduled for future deprecation. Explore `GenerateModelAsync()` as a newer method."
+},
+"GlobalDataStore:OnUpdate": {
+"kind": "method",
+"message": "This function has been deprecated and should not be used in new work. You can use the `Cross Server Messaging Service` to publish and subscribe to topics to receive near real-time updates, completely replacing the need for this function."
+},
+"GuiBase2d.Localize": {
+"kind": "property",
+"message": "This item is deprecated. Do not use it for new work."
+},
+"GuiBase3d.Color": {
+"kind": "property",
+"message": "This property has been deprecated in favor of `GuiBase3d.Color3`, which allows for greater color customization and should be used in new work instead."
+},
+"GuiObject.BackgroundColor": {
+"kind": "property",
+"message": "This property is deprecated in favor of the `Color3` property `GuiObject.BackgroundColor3`, which should be used in new work instead."
+},
+"GuiObject.BorderColor": {
+"kind": "property",
+"message": "This property is deprecated in favor of the `Color3` property BorderColor3, which should be used in new work instead."
+},
+"GuiObject.DragBegin": {
+"kind": "event",
+"message": "This property is deprecated. Use `UIDragDetector` instead, as it supports more input types and can be better customized."
+},
+"GuiObject.DragStopped": {
+"kind": "event",
+"message": "This property is deprecated. Use `UIDragDetector` instead, as it supports more input types and can be better customized."
+},
+"GuiObject.Draggable": {
+"kind": "property",
+"message": "This property is deprecated. Use `UIDragDetector` instead, as it supports more input types and can be better customized."
+},
+"GuiObject.Transparency": {
+"kind": "property",
+"message": "This property is deprecated and indexing it will return `BackgroundTransparency`."
+},
+"GuiObject:TweenPosition": {
+"kind": "method",
+"message": "This function is deprecated in favor of using `TweenService`, which allows for better customization using an object-oriented and event-based approach. - The `easingDirection`, `easingStyle`, and `time` parameters are handled by a `TweenInfo` - The `override` parameter is no longer relevant; tweens always override previous tweens on the same property. - The `callback` parameter is better suited by "
+},
+"GuiObject:TweenSize": {
+"kind": "method",
+"message": "This function is deprecated in favor of using `TweenService`, which allows for better customization using an object-oriented and event-based approach. - The `easingDirection`, `easingStyle`, and `time` parameters are handled by a `TweenInfo` - The `override` parameter is no longer relevant; tweens always override previous tweens on the same property. - The `callback` parameter is better suited by "
+},
+"GuiObject:TweenSizeAndPosition": {
+"kind": "method",
+"message": "This function is deprecated in favor of using `TweenService`, which allows for better customization using an object-oriented and event-based approach. - The `easingDirection`, `easingStyle`, and `time` parameters are handled by a `TweenInfo` - The `override` parameter is no longer relevant; tweens always override previous tweens on the same property. - The `callback` parameter is better suited by "
+},
+"GuiService.IsModalDialog": {
+"kind": "property",
+"message": "This item is deprecated. Do not use it for new work."
+},
+"GuiService.IsWindows": {
+"kind": "property",
+"message": "This item is deprecated. Do not use it for new work."
+},
+"GuiService:AddSelectionParent": {
+"kind": "method",
+"message": ""
+},
+"GuiService:AddSelectionTuple": {
+"kind": "method",
+"message": ""
+},
+"GuiService:IsTenFootInterface": {
+"kind": "method",
+"message": "This method has been superseded by the `ViewportDisplaySize` property which represents the internally‑categorized rendering size of the viewport."
+},
+"GuiService:RemoveSelectionGroup": {
+"kind": "method",
+"message": ""
+},
+"HingeConstraint.SoftlockServoUponReachingTarget": {
+"kind": "property",
+"message": "This property should not be used in new work."
+},
+"HopperBin.Active": {
+"kind": "property",
+"message": "The `HopperBin` object has been superseded by the `Tool` object which should be used for all new work."
+},
+"HopperBin.BinType": {
+"kind": "property",
+"message": "The `HopperBin` object has been superseded by the `Tool` object which should be used for all new work."
+},
+"HopperBin.Deselected": {
+"kind": "event",
+"message": "The `HopperBin` object has been superseded by the `Tool` object which should be used for all new work."
+},
+"HopperBin.Selected": {
+"kind": "event",
+"message": "The `HopperBin` object has been superseded by the `Tool` object which should be used for all new work."
+},
+"Humanoid.AnimationPlayed": {
+"kind": "event",
+"message": ""
+},
+"Humanoid.CollisionType": {
+"kind": "property",
+"message": ""
+},
+"Humanoid.CustomStatusAdded": {
+"kind": "event",
+"message": "This item is deprecated, as it was a part of the unfinished RbxStatus library which would have allowed you to add conditions to a Humanoid. Do not use it for new work."
+},
+"Humanoid.CustomStatusRemoved": {
+"kind": "event",
+"message": "This item is deprecated, as it was a part of the unfinished RbxStatus library which would have allowed you to add conditions to a Humanoid. Do not use it for new work."
+},
+"Humanoid.LeftLeg": {
+"kind": "property",
+"message": "This instance only works with the old R6 rig. It will not work with the R15 rig and should not be used in new work not using the R6 rig."
+},
+"Humanoid.RightLeg": {
+"kind": "property",
+"message": "This instance only works with the old R6 rig. It will not work with the R15 rig and should not be used in new work not using the R6 rig."
+},
+"Humanoid.StatusAdded": {
+"kind": "event",
+"message": "This item is deprecated, as it was a part of the unfinished RbxStatus library which would have allowed you to add conditions to a Humanoid. Do not use it for new work."
+},
+"Humanoid.StatusRemoved": {
+"kind": "event",
+"message": "This item is deprecated, as it was a part of the unfinished RbxStatus library which would have allowed you to add conditions to a Humanoid. Do not use it for new work."
+},
+"Humanoid.Torso": {
+"kind": "property",
+"message": "This instance only works with the old R6 rig. It will not work with the R15 rig and should not be used in new work not using the R6 rig."
+},
+"Humanoid.maxHealth": {
+"kind": "property",
+"message": "This deprecated property is a variant of `Humanoid.MaxHealth` which should be used instead."
+},
+"Humanoid:AddCustomStatus": {
+"kind": "method",
+"message": "This item is deprecated, as it was a part of the unfinished RbxStatus library which would have allowed you to add conditions to a Humanoid. Do not use it for new work."
+},
+"Humanoid:AddStatus": {
+"kind": "method",
+"message": "This item is deprecated, as it was a part of the unfinished RbxStatus library which would have allowed you to add conditions to a Humanoid. Do not use it for new work."
+},
+"Humanoid:ApplyDescription": {
+"kind": "method",
+"message": "This method has been superseded by `ApplyDescriptionAsync()`."
+},
+"Humanoid:ApplyDescriptionReset": {
+"kind": "method",
+"message": "This method has been superseded by `ApplyDescriptionResetAsync()`."
+},
+"Humanoid:GetPlayingAnimationTracks": {
+"kind": "method",
+"message": ""
+},
+"Humanoid:GetStatuses": {
+"kind": "method",
+"message": "This item is deprecated, as it was a part of the unfinished RbxStatus library which would have allowed you to add conditions to a Humanoid. Do not use it for new work."
+},
+"Humanoid:HasCustomStatus": {
+"kind": "method",
+"message": "This item is deprecated, as it was a part of the unfinished RbxStatus library which would have allowed you to add conditions to a Humanoid. Do not use it for new work."
+},
+"Humanoid:HasStatus": {
+"kind": "method",
+"message": "This item is deprecated, as it was a part of the unfinished RbxStatus library which would have allowed you to add conditions to a Humanoid. Do not use it for new work."
+},
+"Humanoid:LoadAnimation": {
+"kind": "method",
+"message": "This function is deprecated in favor of using `Animator:LoadAnimation()` directly (the `Animator` may be created while editing or at runtime)."
+},
+"Humanoid:PlayEmote": {
+"kind": "method",
+"message": "This method has been superseded by `PlayEmoteAsync()`."
+},
+"Humanoid:RemoveCustomStatus": {
+"kind": "method",
+"message": "This item is deprecated, as it was a part of the unfinished RbxStatus library which would have allowed you to add conditions to a Humanoid. Do not use it for new work."
+},
+"Humanoid:RemoveStatus": {
+"kind": "method",
+"message": "This item is deprecated, as it was a part of the unfinished RbxStatus library which would have allowed you to add conditions to a Humanoid. Do not use it for new work."
+},
+"Humanoid:loadAnimation": {
+"kind": "method",
+"message": "This deprecated method is a variant of `Humanoid:LoadAnimation()`. `Animator:LoadAnimation()` should be used instead."
+},
+"Humanoid:takeDamage": {
+"kind": "method",
+"message": "This deprecated method is a variant of `Humanoid:TakeDamage()`, which should be used instead."
+},
+"InputAction:Fire": {
+"kind": "method",
+"message": "Use `InputBinding:Fire()` with a `Scriptable` binding instead."
+},
+"InsertService.AllowInsertFreeModels": {
+"kind": "property",
+"message": "This item was never released. Do not use it in new work."
+},
+"InsertService:ApproveAssetId": {
+"kind": "method",
+"message": "This item is deprecated. Do not use it for new work."
+},
+"InsertService:ApproveAssetVersionId": {
+"kind": "method",
+"message": "This item is deprecated. Do not use it for new work."
+},
+"InsertService:GetBaseCategories": {
+"kind": "method",
+"message": "This item is deprecated. Do not use it for new work."
+},
+"InsertService:GetBaseSets": {
+"kind": "method",
+"message": "Sets have been removed from Roblox."
+},
+"InsertService:GetCollection": {
+"kind": "method",
+"message": "Sets have been removed from Roblox."
+},
+"InsertService:GetFreeDecals": {
+"kind": "method",
+"message": "Use `GetFreeDecalsAsync()` instead."
+},
+"InsertService:GetFreeModels": {
+"kind": "method",
+"message": "Use `GetFreeModelsAsync()` instead."
+},
+"InsertService:GetUserCategories": {
+"kind": "method",
+"message": "This item is deprecated. Do not use it for new work."
+},
+"InsertService:GetUserSets": {
+"kind": "method",
+"message": "Sets have been removed from Roblox."
+},
+"InsertService:Insert": {
+"kind": "method",
+"message": "This function has been superseded by `InsertService:LoadAsset()` which should be used in all new work."
+},
+"InsertService:loadAsset": {
+"kind": "method",
+"message": "This function is a deprecated variant of `InsertService:LoadAsset()` which should be used instead."
+},
+"Instance.RobloxLocked": {
+"kind": "property",
+"message": "This property is deprecated and does not do anything."
+},
+"Instance.archivable": {
+"kind": "property",
+"message": "This deprecated property is a variant of `Instance.Archivable` which should be used instead."
+},
+"Instance.childAdded": {
+"kind": "event",
+"message": "This deprecated event is a variant of `Instance.ChildAdded` which should be used instead."
+},
+"Instance:Remove": {
+"kind": "method",
+"message": "This item is deprecated in favor of `Instance:Destroy()` and `Instance:ClearAllChildren()`. If you must remove an object from the game, and wish to use the object later, set its `Parent` property to `nil` instead of using this method."
+},
+"Instance:children": {
+"kind": "method",
+"message": "This item has been superseded by `Instance:GetChildren()` which should be used in all new work."
+},
+"Instance:clone": {
+"kind": "method",
+"message": "This deprecated function is a variant of `Instance:Clone()` which should be used instead."
+},
+"Instance:destroy": {
+"kind": "method",
+"message": "This deprecated function is a variant of `Instance:Destroy()` which should be used instead."
+},
+"Instance:findFirstChild": {
+"kind": "method",
+"message": "This deprecated function is a variant of `Instance:FindFirstChild()` which should be used instead."
+},
+"Instance:getChildren": {
+"kind": "method",
+"message": "This deprecated function is a variant of `Instance:GetChildren()` which should be used instead."
+},
+"Instance:isDescendantOf": {
+"kind": "method",
+"message": "This deprecated function is a variant of `Instance:IsDescendantOf()` which should be used instead."
+},
+"Instance:remove": {
+"kind": "method",
+"message": "This deprecated function is a variant of `Instance:Remove()` which has also been deprecated. Neither function should be used in new work."
+},
+"IntConstrainedValue.Changed": {
+"kind": "event",
+"message": "The IntConstrainedValue object has been deprecated as developers can now use the `math.clamp()` function to constrain values."
+},
+"IntConstrainedValue.ConstrainedValue": {
+"kind": "property",
+"message": "The IntConstrainedValue object has been deprecated as developers can now use the `math.clamp()` function to constrain values."
+},
+"IntConstrainedValue.MaxValue": {
+"kind": "property",
+"message": "The IntConstrainedValue object has been deprecated as developers can now use the `math.clamp()` function to constrain values."
+},
+"IntConstrainedValue.MinValue": {
+"kind": "property",
+"message": "The IntConstrainedValue object has been deprecated as developers can now use the `math.clamp()` function to constrain values."
+},
+"IntConstrainedValue.Value": {
+"kind": "property",
+"message": "The IntConstrainedValue object has been deprecated as developers can now use the `math.clamp()` function to constrain values."
+},
+"IntConstrainedValue.changed": {
+"kind": "event",
+"message": "This deprecated event is a variant of `IntConstrainedValue.Changed` which has also been deprecated. Neither event should be used in new work."
+},
+"IntValue.changed": {
+"kind": "event",
+"message": "This deprecated event is a variant of `IntValue.Changed` which should be used instead."
+},
+"JointInstance.part1": {
+"kind": "property",
+"message": "This deprecated property is a variant of `Part1` which should be used instead."
+},
+"KeyframeSequenceProvider:GetAnimations": {
+"kind": "method",
+"message": ""
+},
+"KeyframeSequenceProvider:GetKeyframeSequence": {
+"kind": "method",
+"message": "This function is deprecated and can lead to the game freezing until the animation is loaded. Developers are recommended to use `KeyframeSequenceProvider:GetKeyframeSequenceAsync()` instead."
+},
+"KeyframeSequenceProvider:GetKeyframeSequenceById": {
+"kind": "method",
+"message": "This function is deprecated and can lead to the game freezing until the animation is loaded. Developers are recommended to use `KeyframeSequenceProvider:GetKeyframeSequenceAsync()` instead."
+},
+"LayerCollector:GetLayoutNodeTree": {
+"kind": "method",
+"message": "This method should not be used for new work."
+},
+"Lighting.Outlines": {
+"kind": "property",
+"message": "This item is no longer supported as the outlines feature was removed from the Roblox platform."
+},
+"Lighting.ShadowColor": {
+"kind": "property",
+"message": "This item is deprecated and has no current functionality. Do not use it for new work."
+},
+"Lighting.Technology": {
+"kind": "property",
+"message": "This property has been superseded by `LightingStyle` which determines the artistic intent behind lighting, and `PrioritizeLightingQuality` which indicates whether you prefer lighting/shading quality or view distance to scale down first."
+},
+"Lighting:GetMoonPhase": {
+"kind": "method",
+"message": "There is currently no way to change the moon's phase, and thus this method should not be used."
+},
+"Lighting:getMinutesAfterMidnight": {
+"kind": "method",
+"message": "This method is a deprecated variant of `Lighting:GetMinutesAfterMidnight()` which should be used instead."
+},
+"Lighting:setMinutesAfterMidnight": {
+"kind": "method",
+"message": "This method is a deprecated variant of `Lighting:SetMinutesAfterMidnight()` which should be used instead."
+},
+"LocalizationService:GetTranslatorForPlayer": {
+"kind": "method",
+"message": "This function has been deprecated by `LocalizationService:GetTranslatorForPlayerAsync()`, which functions similarly except that it yields until the cloud table has loaded. Please use it in new work instead."
+},
+"LocalizationTable.DevelopmentLanguage": {
+"kind": "property",
+"message": "This item has been superseded by `LocalizationTable.SourceLocaleId` which should be used in all new work."
+},
+"LocalizationTable.Root": {
+"kind": "property",
+"message": "This item is deprecated. Do not use it for new work."
+},
+"LocalizationTable:GetContents": {
+"kind": "method",
+"message": "This item has been superseded by `LocalizationTable:GetEntries()` which should be used in all new work."
+},
+"LocalizationTable:GetString": {
+"kind": "method",
+"message": "This item has been superseded by `LocalizationTable:GetTranslator()` which should be used in all new work."
+},
+"LocalizationTable:RemoveKey": {
+"kind": "method",
+"message": "This item has been superseded by `LocalizationTable:RemoveEntry()` which should be used in all new work"
+},
+"LocalizationTable:SetContents": {
+"kind": "method",
+"message": "This item has been superseded by `LocalizationTable:SetEntries()` which should be used in all new work"
+},
+"LocalizationTable:SetEntry": {
+"kind": "method",
+"message": "This item has been superseded by `LocalizationTable:SetEntries()` which should be used in all new work."
+},
+"MarketplaceService:GetProductInfo": {
+"kind": "method",
+"message": "This method has been superseded by `GetProductInfoAsync()`."
+},
+"MarketplaceService:PlayerOwnsAsset": {
+"kind": "method",
+"message": "This method has been superseded by `PlayerOwnsAssetAsync()`."
+},
+"MarketplaceService:PlayerOwnsBundle": {
+"kind": "method",
+"message": "This method has been superseded by `PlayerOwnsBundleAsync()`."
+},
+"MarketplaceService:PromptPremiumPurchase": {
+"kind": "method",
+"message": "This method has been superseded by `PromptRobloxSubscriptionPurchase()`."
+},
+"MeshPart.HasJointOffset": {
+"kind": "property",
+"message": "This property is deprecated and should not be used in new work."
+},
+"MeshPart.JointOffset": {
+"kind": "property",
+"message": "This property is deprecated and should not be used in new work."
+},
+"Message.Text": {
+"kind": "property",
+"message": "`Messages` and `Hints` have been deprecated; `TextLabels` should be used instead in new work."
+},
+"Model:BreakJoints": {
+"kind": "method",
+"message": ""
+},
+"Model:GetModelCFrame": {
+"kind": "method",
+"message": "This function has been deprecated as it did not provide reliable results. You can instead use `Model:GetPrimaryPartCFrame()` to retrieve the `CFrame` of the model's primary part."
+},
+"Model:GetModelSize": {
+"kind": "method",
+"message": "This item is deprecated. Do not use it for new work. Developers can instead use `Model.GetExtentsSize`."
+},
+"Model:GetPrimaryPartCFrame": {
+"kind": "method",
+"message": ""
+},
+"Model:MakeJoints": {
+"kind": "method",
+"message": "This joint type has been deprecated. Don't use it for new work. Use `WeldConstraints` and `HingeConstraints` instead."
+},
+"Model:ResetOrientationToIdentity": {
+"kind": "method",
+"message": "This function has been deprecated; it remains to prevent legacy scripts from throwing errors, but it does nothing when called."
+},
+"Model:SetIdentityOrientation": {
+"kind": "method",
+"message": "This function has been deprecated; it remains to prevent legacy scripts from throwing errors, but it does nothing when called."
+},
+"Model:SetPrimaryPartCFrame": {
+"kind": "method",
+"message": ""
+},
+"Model:breakJoints": {
+"kind": "method",
+"message": "This deprecated function is a variant of `Model:BreakJoints()` which should be used instead."
+},
+"Model:makeJoints": {
+"kind": "method",
+"message": "This deprecated function is a variant of `Model:MakeJoints()` which should be used instead."
+},
+"Model:move": {
+"kind": "method",
+"message": "This item has been superseded by `Model:MoveTo()` which should be used in all new work"
+},
+"Model:moveTo": {
+"kind": "method",
+"message": "This deprecated function is a variant of `Model:MoveTo()` which should be used instead."
+},
+"ModuleScript.LinkedSource": {
+"kind": "property",
+"message": "This property is now replaced by packages which has greater functionality."
+},
+"Mouse.KeyDown": {
+"kind": "event",
+"message": "Mouse events have been superseded by `UserInputService` which should be used in all new work."
+},
+"Mouse.KeyUp": {
+"kind": "event",
+"message": "Mouse events have been superseded by `UserInputService` which should be used in all new work."
+},
+"Mouse.hit": {
+"kind": "property",
+"message": "This property is a deprecated variant of `Mouse.Hit` which should be used instead."
+},
+"Mouse.keyDown": {
+"kind": "event",
+"message": "This event is a deprecated variant of `Mouse.KeyDown` which has also been deprecated. Neither event should be used in new work."
+},
+"Mouse.target": {
+"kind": "property",
+"message": "This property is a deprecated variant of `Mouse.Target` which should be used instead."
+},
+"NumberValue.changed": {
+"kind": "event",
+"message": "This event is a deprecated variant of `NumberValue.Changed` which should be used instead."
+},
+"Object.className": {
+"kind": "property",
+"message": "This deprecated property is a variant of `Object.ClassName` which should be used instead."
+},
+"Object:isA": {
+"kind": "method",
+"message": "This deprecated function is a variant of `Object:IsA()` which should be used instead."
+},
+"ObjectValue.changed": {
+"kind": "event",
+"message": "This event is a deprecated variant of `ObjectValue.Changed` which should be used instead."
+},
+"OpenCloudApiV1:CreateModel": {
+"kind": "method",
+"message": "This method is deprecated. Do not use it for new work."
+},
+"OpenCloudApiV1:CreateUserNotificationAsync": {
+"kind": "method",
+"message": "This method is deprecated. Do not use it for new work."
+},
+"OpenCloudService:GetApiV1": {
+"kind": "method",
+"message": "This method is deprecated. Do not use it for new work."
+},
+"OpenCloudService:InvokeAsync": {
+"kind": "method",
+"message": "This method is deprecated. Do not use it for new work."
+},
+"ParticleEmitter.VelocitySpread": {
+"kind": "property",
+"message": "This property has been superseded by `ParticleEmitter.SpreadAngle` which should be used in all new work."
+},
+"Path:CheckOcclusionAsync": {
+"kind": "method",
+"message": "This function has been superseded by the `Blocked` event which you can connect to a `Path` object and should be used instead. This lets you detect if the path becomes blocked at any time during its existence."
+},
+"Path:GetPointCoordinates": {
+"kind": "method",
+"message": "This item has been superseded by `GetWaypoints()` which should be used in all new work instead."
+},
+"PathfindingService.EmptyCutoff": {
+"kind": "property",
+"message": "This property is deprecated, since the legacy pathfinding system using it has since been removed. Do not use it for new work."
+},
+"PathfindingService:ComputeRawPathAsync": {
+"kind": "method",
+"message": "This item has been superseded by `PathfindingService:FindPathAsync()` which should be used in all new work instead."
+},
+"PathfindingService:ComputeSmoothPathAsync": {
+"kind": "method",
+"message": "This item has been superseded by `PathfindingService:FindPathAsync()` which should be used in all new work instead."
+},
+"PathfindingService:FindPathAsync": {
+"kind": "method",
+"message": "This function has been superseded by the sequential method of calling `PathfindingService:CreatePath()` followed by `Path`. This lets you create a `Path` object using various custom parameters and then compute or re-compute a path on the same object if any dynamic changes within the place block the path."
+},
+"PhysicsService:CollisionGroupContainsPart": {
+"kind": "method",
+"message": "This method has been deprecated. It's recommended that you query a part's collision group through its `CollisionGroup` property."
+},
+"PhysicsService:CollisionGroupSetCollidable": {
+"kind": "method",
+"message": "This method has been superseded by `WorldRoot:CollisionGroupSetCollidable()` which should be used for all new work."
+},
+"PhysicsService:CollisionGroupsAreCollidable": {
+"kind": "method",
+"message": "This method has been superseded by `WorldRoot:CollisionGroupsAreCollidable()` which should be used for all new work."
+},
+"PhysicsService:CreateCollisionGroup": {
+"kind": "method",
+"message": "This method has been superseded by `RegisterCollisionGroup()` which should be used for all new work."
+},
+"PhysicsService:GetCollisionGroupId": {
+"kind": "method",
+"message": "This method has been deprecated. It's recommended that you query collision groups by **name** through a part's `CollisionGroup` property."
+},
+"PhysicsService:GetCollisionGroupName": {
+"kind": "method",
+"message": "This method has been deprecated. It's recommended that you query collision groups by **name** through a part's `CollisionGroup` property."
+},
+"PhysicsService:GetCollisionGroups": {
+"kind": "method",
+"message": "This method has been superseded by `GetRegisteredCollisionGroups()` which should be used for all new work."
+},
+"PhysicsService:GetMaxCollisionGroups": {
+"kind": "method",
+"message": "This method has been superseded by `WorldRoot:GetMaxCollisionGroups()` which should be used for all new work."
+},
+"PhysicsService:GetRegisteredCollisionGroups": {
+"kind": "method",
+"message": "This method has been superseded by `WorldRoot:GetRegisteredCollisionGroups()` which should be used for all new work."
+},
+"PhysicsService:IsCollisionGroupRegistered": {
+"kind": "method",
+"message": "This method has been superseded by `WorldRoot:IsCollisionGroupRegistered()` which should be used for all new work."
+},
+"PhysicsService:RegisterCollisionGroup": {
+"kind": "method",
+"message": "This method has been superseded by `WorldRoot:RegisterCollisionGroup()` which should be used for all new work."
+},
+"PhysicsService:RemoveCollisionGroup": {
+"kind": "method",
+"message": "This method has been superseded by `UnregisterCollisionGroup()` which should be used for all new work."
+},
+"PhysicsService:RenameCollisionGroup": {
+"kind": "method",
+"message": "This method has been superseded by `WorldRoot:RenameCollisionGroup()` which should be used for all new work."
+},
+"PhysicsService:SetPartCollisionGroup": {
+"kind": "method",
+"message": "This method has been deprecated. It's recommended that you set a part's collision group by **name** through its `CollisionGroup` property."
+},
+"PhysicsService:UnregisterCollisionGroup": {
+"kind": "method",
+"message": "This method has been superseded by `WorldRoot:UnregisterCollisionGroup()` which should be used for all new work."
+},
+"Player.CharacterAppearance": {
+"kind": "property",
+"message": "This item is deprecated. Do not use it for new work."
+},
+"Player.DataComplexity": {
+"kind": "property",
+"message": "This item is deprecated, as it may have been used for a now obsolete data persistence method. Please save and load player data using `DataStoreService` for new work."
+},
+"Player.DataReady": {
+"kind": "property",
+"message": "This item is deprecated, as it may have been used for a now obsolete data persistence method. Please save and load player data using `DataStoreService` for new work."
+},
+"Player.MembershipType": {
+"kind": "property",
+"message": "This property is deprecated. Use `Player.HasRobloxSubscription` to check whether a player has an active Roblox subscription."
+},
+"Player.userId": {
+"kind": "property",
+"message": "This property is a deprecated variant of `Player.UserId` which should be used instead."
+},
+"Player:GetFriendsOnline": {
+"kind": "method",
+"message": "This method has been superseded by `GetFriendsOnlineAsync()`."
+},
+"Player:GetRankInGroup": {
+"kind": "method",
+"message": "This method has been superseded by `GetRankInGroupAsync()`."
+},
+"Player:GetRankInGroupAsync": {
+"kind": "method",
+"message": "This method returns only the rank value of the member's highest public role. Use `GroupService:GetRolesInGroupAsync()` instead, which returns all public roles."
+},
+"Player:GetRoleInGroup": {
+"kind": "method",
+"message": "This method has been superseded by `GetRoleInGroup()`."
+},
+"Player:GetRoleInGroupAsync": {
+"kind": "method",
+"message": "This method returns only the member's highest public role. Use `GroupService:GetRolesInGroupAsync()` instead, which returns all public roles."
+},
+"Player:IsBestFriendsWith": {
+"kind": "method",
+"message": "This function is obsolete because the \"best friends\" feature was removed. Use `Player:IsFriendsWithAsync()` instead."
+},
+"Player:IsFriendsWith": {
+"kind": "method",
+"message": "This method has been superseded by the `Player:IsFriendsWithAsync()` method which should be used for new work."
+},
+"Player:IsInGroup": {
+"kind": "method",
+"message": "This method has been superseded by `IsInGroupAsync()`."
+},
+"Player:LoadBoolean": {
+"kind": "method",
+"message": "This item is deprecated, as it may have been used for a now obsolete data persistence method. Please save and load player data using `DataStoreService` for new work."
+},
+"Player:LoadCharacter": {
+"kind": "method",
+"message": "This method has been superseded by `LoadCharacterAsync()`."
+},
+"Player:LoadCharacterAppearance": {
+"kind": "method",
+"message": "This method is deprecated. Do not use it for new work."
+},
+"Player:LoadCharacterWithHumanoidDescription": {
+"kind": "method",
+"message": "This method has been superseded by `LoadCharacterWithHumanoidDescriptionAsync()`."
+},
+"Player:LoadInstance": {
+"kind": "method",
+"message": "This item is deprecated, as it may have been used for a now obsolete data persistence method. Please save and load player data using `DataStoreService` for new work."
+},
+"Player:LoadNumber": {
+"kind": "method",
+"message": "This item is deprecated, as it may have been used for a now obsolete data persistence method. Please save and load player data using `DataStoreService` for new work."
+},
+"Player:LoadString": {
+"kind": "method",
+"message": "This item is deprecated, as it may have been used for a now obsolete data persistence method. Please save and load player data using `DataStoreService` for new work."
+},
+"Player:SaveBoolean": {
+"kind": "method",
+"message": "This item is deprecated, as it may have been used for a now obsolete data persistence method. Please save and load player data using `DataStoreService` for new work."
+},
+"Player:SaveInstance": {
+"kind": "method",
+"message": "This item is deprecated, as it may have been used for a now obsolete data persistence method. Please save and load player data using `DataStoreService` for new work."
+},
+"Player:SaveNumber": {
+"kind": "method",
+"message": "This item is deprecated, as it may have been used for a now obsolete data persistence method. Please save and load player data using `DataStoreService` for new work."
+},
+"Player:SaveString": {
+"kind": "method",
+"message": "This item is deprecated, as it may have been used for a now obsolete data persistence method. Please save and load player data using `DataStoreService` for new work."
+},
+"Player:WaitForDataReady": {
+"kind": "method",
+"message": "This item is deprecated, as it may have been used for a now obsolete data persistence method. Please save and load player data using `DataStoreService` for new work."
+},
+"Player:isFriendsWith": {
+"kind": "method",
+"message": "This method has been superseded by the `Player:IsFriendsWithAsync()` method which should be used for new work."
+},
+"Player:loadBoolean": {
+"kind": "method",
+"message": "This deprecated function is a variant of `Player:LoadBoolean()` which has also been deprecated. Neither function should be used in new work."
+},
+"Player:loadInstance": {
+"kind": "method",
+"message": "This deprecated function is a variant of `Player:LoadInstance()` which has also been deprecated. Neither function should be used in new work."
+},
+"Player:loadNumber": {
+"kind": "method",
+"message": "This deprecated function is a variant of `Player:LoadNumber()` which has also been deprecated. Neither function should be used in new work."
+},
+"Player:loadString": {
+"kind": "method",
+"message": "This function is a deprecated variant of `Player:LoadString()` which has also been deprecated. Neither function should be used in new work."
+},
+"Player:saveBoolean": {
+"kind": "method",
+"message": "This function is a deprecated variant of `Player:SaveBoolean()` which has also been deprecated. Neither function should be used in new work."
+},
+"Player:saveInstance": {
+"kind": "method",
+"message": "This function is a deprecated variant of `Player:SaveInstance()` which has also been deprecated. Neither function should be used in new work."
+},
+"Player:saveNumber": {
+"kind": "method",
+"message": "This function is a deprecated variant of `Player:SaveNumber()` which has also been deprecated. Neither function should be used in new work."
+},
+"Player:saveString": {
+"kind": "method",
+"message": "This function is a deprecated variant of `Player:SaveString()` which has also been deprecated. Neither function should be used in new work."
+},
+"Player:waitForDataReady": {
+"kind": "method",
+"message": "This function is a deprecated variant of `Player:WaitForDataReady()` which has also been deprecated. Neither function should be used in new work."
+},
+"PlayerGui.TopbarTransparencyChangedSignal": {
+"kind": "event",
+"message": ""
+},
+"PlayerGui:GetTopbarTransparency": {
+"kind": "method",
+"message": ""
+},
+"PlayerGui:SetTopbarTransparency": {
+"kind": "method",
+"message": ""
+},
+"Players.NumPlayers": {
+"kind": "property",
+"message": "This item is deprecated. Instead, of using this item, you should count the number of players returned by `Players:GetPlayers()`."
+},
+"Players.localPlayer": {
+"kind": "property",
+"message": "This property is a deprecated variant of `Players.LocalPlayer` which should be used instead."
+},
+"Players.numPlayers": {
+"kind": "property",
+"message": "This property is a deprecated variant of `Players.NumPlayers` which has also been deprecated. Neither property should be used in new work. Instead, you should count the number of players returned by `Players:GetPlayers()`."
+},
+"Players:CreateHumanoidModelFromDescription": {
+"kind": "method",
+"message": "This method has been superseded by `CreateHumanoidModelFromDescriptionAsync()`."
+},
+"Players:CreateHumanoidModelFromUserId": {
+"kind": "method",
+"message": "This method has been superseded by `CreateHumanoidModelFromUserIdAsync()`."
+},
+"Players:GetCharacterAppearanceAsync": {
+"kind": "method",
+"message": "This method is deprecated. Do not use it for new work."
+},
+"Players:GetHumanoidDescriptionFromOutfitId": {
+"kind": "method",
+"message": "This method has been superseded by `GetHumanoidDescriptionFromOutfitIdAsync()`."
+},
+"Players:GetHumanoidDescriptionFromUserId": {
+"kind": "method",
+"message": "This method has been superseded by `GetHumanoidDescriptionFromUserIdAsync()`."
+},
+"Players:getPlayers": {
+"kind": "method",
+"message": "This function is a deprecated variant of `Players:GetPlayers()` which should be used instead."
+},
+"Players:playerFromCharacter": {
+"kind": "method",
+"message": "This function is a deprecated variant of `Players:GetPlayerFromCharacter()` which should be used in new work."
+},
+"Players:players": {
+"kind": "method",
+"message": "This item has been superseded by `Players:GetPlayers()` which should be used in all new work."
+},
+"Plugin:CreateDockWidgetPluginGui": {
+"kind": "method",
+"message": "This method has been superseded by `CreateDockWidgetPluginGuiAsync()`."
+},
+"Plugin:GetStudioUserId": {
+"kind": "method",
+"message": ""
+},
+"Plugin:ImportFbxAnimation": {
+"kind": "method",
+"message": ""
+},
+"Plugin:ImportFbxRig": {
+"kind": "method",
+"message": "This method has been superseded by `ImportFbxRigAsync()`."
+},
+"Plugin:OpenScript": {
+"kind": "method",
+"message": "This function is deprecated and should not be used in new work. Use `ScriptEditorService:OpenScriptDocumentAsync()` instead."
+},
+"Plugin:PromptSaveSelection": {
+"kind": "method",
+"message": "This method has been superseded by `PromptSaveSelectionAsync()`."
+},
+"PluginManager:CreatePlugin": {
+"kind": "method",
+"message": "The steps to create a plugin have changed. To learn more, see `Plugin`."
+},
+"PluginManagerInterface:CreatePlugin": {
+"kind": "method",
+"message": "The steps to create a plugin have changed. To learn more, see `Plugin`."
+},
+"PointsService.PointsAwarded": {
+"kind": "event",
+"message": "This function was once part of the `PointService` class used to control an ancient achievement system since removed and deprecated. It should not be used in new work."
+},
+"PointsService:AwardPoints": {
+"kind": "method",
+"message": "This function was once part of the `PointService` class used to control an ancient achievement system since removed and deprecated. It should not be used in new work."
+},
+"PointsService:GetAwardablePoints": {
+"kind": "method",
+"message": "This function was once part of the `PointService` class used to control an ancient achievement system since removed and deprecated. It should not be used in new work."
+},
+"PointsService:GetGamePointBalance": {
+"kind": "method",
+"message": "This function was once part of the `PointService` class used to control an ancient achievement system since removed and deprecated. It should not be used in new work."
+},
+"PointsService:GetPointBalance": {
+"kind": "method",
+"message": "This function was once part of the `PointService` class used to control an ancient achievement system since removed and deprecated. It should not be used in new work."
+},
+"Pose.MaskWeight": {
+"kind": "property",
+"message": "This property is deprecated. Use the `AnimationTrack:AdjustWeight()` function when blending multiple animations."
+},
+"PoseBase.Weight": {
+"kind": "property",
+"message": "This property is deprecated. Use the `AnimationTrack:AdjustWeight()` function when blending multiple animations."
+},
+"Ray.unit": {
+"kind": "property",
+"message": "This property is functionally equivalent to `Ray.Unit`."
+},
+"RayValue.changed": {
+"kind": "event",
+"message": "This event is a deprecated variant of `RayValue.Changed` which should be used instead."
+},
+"RocketPropulsion:fire": {
+"kind": "method",
+"message": "This function is a deprecated variant of `RocketPropulsion:Fire()` which should be used instead."
+},
+"RunService:Reset": {
+"kind": "method",
+"message": "This item is deprecated and should not be used in new work."
+},
+"ScreenshotHud.ExperienceNameOverlayEnabled": {
+"kind": "property",
+"message": "This property is deprecated. Do not use it for new work."
+},
+"ScreenshotHud.OverlayFont": {
+"kind": "property",
+"message": "This property is deprecated. Do not use it for new work."
+},
+"ScreenshotHud.UsernameOverlayEnabled": {
+"kind": "property",
+"message": "This property is deprecated. Do not use it for new work."
+},
+"Secret:addPrefix": {
+"kind": "method",
+"message": "This method is functionally equivalent to `Secret:AddPrefix()`."
+},
+"Secret:addSuffix": {
+"kind": "method",
+"message": "This method is functionally equivalent to `Secret:AddSuffix()`."
+},
+"SelectionBox.SurfaceColor": {
+"kind": "property",
+"message": "This property is deprecated in favor of `SurfaceColor3` which uses the more precise `Color3` data type instead of a `BrickColor` used by this property."
+},
+"SelectionPartLasso.Part": {
+"kind": "property",
+"message": "SelectionPartLasso has been deprecated. Developers are advised to use the `Beam` object instead."
+},
+"SelectionPointLasso.Point": {
+"kind": "property",
+"message": "SelectionPartLasso has been deprecated. Developers are advised to use the `Beam` object instead."
+},
+"SelectionSphere.SurfaceColor": {
+"kind": "property",
+"message": "This property is deprecated in favor of `SurfaceColor3` which uses the more precise `Color3` data type instead of a `BrickColor` used by this property."
+},
+"SensorBase:Sense": {
+"kind": "method",
+"message": "This method should not be used in new work."
+},
+"ServiceProvider:getService": {
+"kind": "method",
+"message": "This deprecated function is a variant of `ServiceProvider:GetService()` which should be used instead."
+},
+"ServiceProvider:service": {
+"kind": "method",
+"message": "This item has been superseded by `ServiceProvider:GetService()` which should be used in all new work."
+},
+"SkateboardPlatform.Controller": {
+"kind": "property",
+"message": "The SkateboardPlatform object has been deprecated and is no longer supported by Roblox. Developers looking to create skateboards or similar vehicles are advised to program their own systems. Additionally, the `VehicleSeat` object can be used to quickly create simple vehicles."
+},
+"SkateboardPlatform.ControllingHumanoid": {
+"kind": "property",
+"message": "The SkateboardPlatform object has been deprecated and is no longer supported by Roblox. Developers looking to create skateboards or similar vehicles are advised to program their own systems. Additionally, the `VehicleSeat` object can be used to quickly create simple vehicles."
+},
+"SkateboardPlatform.Equipped": {
+"kind": "event",
+"message": "The SkateboardPlatform object has been deprecated and is no longer supported by Roblox. Developers looking to create skateboards or similar vehicles are advised to program their own systems. Additionally, the `VehicleSeat` object can be used to quickly create simple vehicles."
+},
+"SkateboardPlatform.MoveStateChanged": {
+"kind": "event",
+"message": "The SkateboardPlatform object has been deprecated and is no longer supported by Roblox. Developers looking to create skateboards or similar vehicles are advised to program their own systems. Additionally, the `VehicleSeat` object can be used to quickly create simple vehicles."
+},
+"SkateboardPlatform.Steer": {
+"kind": "property",
+"message": "The SkateboardPlatform object has been deprecated and is no longer supported by Roblox. Developers looking to create skateboards or similar vehicles are advised to program their own systems. Additionally, the `VehicleSeat` object can be used to quickly create simple vehicles."
+},
+"SkateboardPlatform.StickyWheels": {
+"kind": "property",
+"message": "The SkateboardPlatform object has been deprecated and is no longer supported by Roblox. Developers looking to create skateboards or similar vehicles are advised to program their own systems. Additionally, the `VehicleSeat` object can be used to quickly create simple vehicles."
+},
+"SkateboardPlatform.Throttle": {
+"kind": "property",
+"message": "The SkateboardPlatform object has been deprecated and is no longer supported by Roblox. Developers looking to create skateboards or similar vehicles are advised to program their own systems. Additionally, the `VehicleSeat` object can be used to quickly create simple vehicles."
+},
+"SkateboardPlatform.Unequipped": {
+"kind": "event",
+"message": "The SkateboardPlatform object has been deprecated and is no longer supported by Roblox. Developers looking to create skateboards or similar vehicles are advised to program their own systems. Additionally, the `VehicleSeat` object can be used to quickly create simple vehicles."
+},
+"SkateboardPlatform.equipped": {
+"kind": "event",
+"message": "This deprecated event is a variant of `SkateboardPlatform.Equipped` which has also been deprecated. Neither event should be used in new work."
+},
+"SkateboardPlatform.unequipped": {
+"kind": "event",
+"message": "This deprecated event is a variant of `SkateboardPlatform.Unequipped` which has also been deprecated. Neither event should be used in new work."
+},
+"SkateboardPlatform:ApplySpecificImpulse": {
+"kind": "method",
+"message": "The SkateboardPlatform object has been deprecated and is no longer supported by Roblox. Developers looking to create skateboards or similar vehicles are advised to program their own systems. Additionally, the `VehicleSeat` object can be used to quickly create simple vehicles."
+},
+"Skin.SkinColor": {
+"kind": "property",
+"message": "This object has been deprecated and superseded by `BodyColors`. The Skin object does not function on R15 characters and should not be used for new work. `BodyColors` functions with R15 characters and allows the colors of each limb to be set individually."
+},
+"SlidingBallConstraint.SoftlockServoUponReachingTarget": {
+"kind": "property",
+"message": "This property should not be used in new work."
+},
+"SocialService.CallInviteStateChanged": {
+"kind": "event",
+"message": ""
+},
+"SocialService.OnCallInviteInvoked": {
+"kind": "callback",
+"message": ""
+},
+"SocialService.PhoneBookPromptClosed": {
+"kind": "event",
+"message": ""
+},
+"SocialService:CanSendCallInviteAsync": {
+"kind": "method",
+"message": ""
+},
+"SocialService:PromptLinkSharing": {
+"kind": "method",
+"message": "Use `PromptLinkSharingAsync()` instead."
+},
+"SocialService:PromptPhoneBook": {
+"kind": "method",
+"message": ""
+},
+"Sound.EmitterSize": {
+"kind": "property",
+"message": "This property has deprecated in favor of `Sound.RollOffMinDistance` and `Sound.RollOffMaxDistance` which should be used instead in new work."
+},
+"Sound.MaxDistance": {
+"kind": "property",
+"message": "This property has deprecated in favor of `Sound.RollOffMinDistance` and `Sound.RollOffMaxDistance` which should be used instead in new work."
+},
+"Sound.MinDistance": {
+"kind": "property",
+"message": "MinDistance has been superseded by `Sound.EmitterSize`, whose name better describes this properties behavior."
+},
+"Sound.Pitch": {
+"kind": "property",
+"message": "This property has been deprecated in favor of `Sound.PlaybackSpeed` whose name suits the behavior better."
+},
+"Sound.isPlaying": {
+"kind": "property",
+"message": "This deprecated property is a variant of `Sound.IsPlaying` which should be used instead."
+},
+"Sound:pause": {
+"kind": "method",
+"message": "This deprecated function is a variant of `Sound:Pause()` which should be used instead."
+},
+"Sound:play": {
+"kind": "method",
+"message": "This deprecated function is a variant of `Sound:Play()` which should be used instead."
+},
+"Sound:stop": {
+"kind": "method",
+"message": "This deprecated function is a variant of `Sound:Stop()` which should be used instead."
+},
+"Sparkles.Color": {
+"kind": "property",
+"message": "This property is deprecated in favor of `Sparkles.SparkleColor`, which does the exact same thing."
+},
+"StarterGui.ResetPlayerGuiOnSpawn": {
+"kind": "property",
+"message": "This property is deprecated. Use `LayerCollector.ResetOnSpawn` to control the resetting behavior for individual `LayerCollector` objects."
+},
+"Stats.HeartbeatTimeMs": {
+"kind": "property",
+"message": "Use `Stats.HeartbeatTime` instead."
+},
+"Stats.PhysicsStepTimeMs": {
+"kind": "property",
+"message": "Use `Stats.PhysicsStepTime` instead. That property reports the same duration in seconds rather than milliseconds. Multiply by 1000 to convert to milliseconds."
+},
+"StringValue.changed": {
+"kind": "event",
+"message": "This deprecated event is a variant of `StringValue.Changed` which should be used instead."
+},
+"Studio.UI Theme": {
+"kind": "property",
+"message": ""
+},
+"StudioService.DrawConstraintsOnTop": {
+"kind": "property",
+"message": "This property is deprecated; constraints can no longer be drawn \"on top\" of other objects."
+},
+"StudioService:PromptImportFile": {
+"kind": "method",
+"message": ""
+},
+"StudioService:PromptImportFiles": {
+"kind": "method",
+"message": ""
+},
+"Team.AutoColorCharacters": {
+"kind": "property",
+"message": "This property is deprecated and no longer functions, it should not be used for new work."
+},
+"Team.Score": {
+"kind": "property",
+"message": "This property is deprecated and should not be used in new work. For more information on how to handle leaderboards and scoring please see this tutorial."
+},
+"Teams:RebalanceTeams": {
+"kind": "method",
+"message": "This function has been deprecated and no longer functions correctly. It should not be used. Developers should instead implement their own team sorting systems."
+},
+"TeleportOptions.ReservedServerAccessCode": {
+"kind": "property",
+"message": "Use `TeleportOptions.ReservedServerId` with a developer-generated GUID and `TeleportService:TeleportAsync()` instead. For VIP servers, use `TeleportOptions.VipServerId`."
+},
+"TeleportOptions.ShouldReserveServer": {
+"kind": "property",
+"message": "Use `TeleportOptions.ReservedServerId` with a developer-generated GUID and `TeleportService:TeleportAsync()` instead."
+},
+"TeleportService.CustomizedTeleportUI": {
+"kind": "property",
+"message": "This item is deprecated since the default message it controls has been removed. Do not use it for new work."
+},
+"TeleportService:ReserveServer": {
+"kind": "method",
+"message": "Use `TeleportAsync()` with `TeleportOptions.ReservedServerId` instead. Generate a GUID with `HttpService:GenerateGUID()` and pass it as `TeleportOptions.ReservedServerId`."
+},
+"TeleportService:ReserveServerAsync": {
+"kind": "method",
+"message": "Use `TeleportAsync()` with `TeleportOptions.ReservedServerId` instead. Generate a GUID with `HttpService:GenerateGUID()` and pass it as `TeleportOptions.ReservedServerId`."
+},
+"TeleportService:Teleport": {
+"kind": "method",
+"message": "Use `TeleportAsync()` for server-side teleports. For client-side teleports, use a `RemoteEvent` to signal the server to call `TeleportAsync()`. For a migration guide, see Teleport between places."
+},
+"TeleportService:TeleportPartyAsync": {
+"kind": "method",
+"message": "Use `TeleportAsync()` instead. For a migration guide, see Teleport between places."
+},
+"TeleportService:TeleportToPlaceInstance": {
+"kind": "method",
+"message": "Use `TeleportAsync()` instead. For a migration guide, see Teleport between places."
+},
+"TeleportService:TeleportToPrivateServer": {
+"kind": "method",
+"message": "Use `TeleportAsync()` with `TeleportOptions.ReservedServerId` instead. Generate a GUID with `HttpService:GenerateGUID()` and pass it as `TeleportOptions.ReservedServerId`."
+},
+"TeleportService:TeleportToSpawnByName": {
+"kind": "method",
+"message": "Use `TeleportAsync()` instead. For a migration guide, see Teleport between places."
+},
+"Terrain.IsSmooth": {
+"kind": "property",
+"message": "The legacy terrain engine has been removed, so this property will always be `true`."
+},
+"Terrain:AutowedgeCell": {
+"kind": "method",
+"message": "This item is a deprecated function of a legacy `Terrain` engine that has been removed. Do not use it for new work."
+},
+"Terrain:AutowedgeCells": {
+"kind": "method",
+"message": "This item is a deprecated function of a legacy `Terrain` engine that has been removed. Do not use it for new work."
+},
+"Terrain:ConvertToSmooth": {
+"kind": "method",
+"message": "Since all places now automatically use the new terrain engine, this method is obsolete."
+},
+"Terrain:GetCell": {
+"kind": "method",
+"message": "This item is a deprecated function of a legacy `Terrain` engine that has been removed. Do not use it for new work."
+},
+"Terrain:GetWaterCell": {
+"kind": "method",
+"message": "This item is a deprecated function of a legacy `Terrain` engine that has been removed. Do not use it for new work."
+},
+"Terrain:SetCell": {
+"kind": "method",
+"message": "This item is a deprecated function of a legacy `Terrain` engine that has been removed. Do not use it for new work."
+},
+"Terrain:SetCells": {
+"kind": "method",
+"message": "This item is a deprecated function of a legacy `Terrain` engine that has been removed. Do not use it for new work."
+},
+"Terrain:SetWaterCell": {
+"kind": "method",
+"message": "This item is a deprecated function of a legacy `Terrain` engine that has been removed. Do not use it for new work."
+},
+"TerrainRegion.IsSmooth": {
+"kind": "property",
+"message": "This item is a deprecated function of a legacy `Terrain` engine that has been removed. Do not use it for new work."
+},
+"TerrainRegion:ConvertToSmooth": {
+"kind": "method",
+"message": "This item is a deprecated function of a legacy `Terrain` engine that has been removed. Do not use it for new work."
+},
+"TextBox.FontSize": {
+"kind": "property",
+"message": "This item has been superseded by `TextBox.TextSize` which should be used in all new work."
+},
+"TextBox.TextColor": {
+"kind": "property",
+"message": "This item has been superseded by `TextBox.TextColor3` which should be used in all new work."
+},
+"TextBox.TextWrap": {
+"kind": "property",
+"message": "This item has been superseded by `TextBox.TextWrapped` which should be used in all new work."
+},
+"TextButton.FontSize": {
+"kind": "property",
+"message": "This property is deprecated in favor of `TextSize` which is an integer and not an enum and thus offers far more options for sizes."
+},
+"TextButton.TextColor": {
+"kind": "property",
+"message": "This item has been superseded by `TextButton.TextColor3` which should be used in all new work."
+},
+"TextButton.TextWrap": {
+"kind": "property",
+"message": "This item has been superseded by `TextButton.TextWrapped` which should be used in all new work."
+},
+"TextChatService.ChatVersion": {
+"kind": "property",
+"message": "This property has been deprecated in newly created Studio experiences. `TextChatService` is the only allowed chat system and is automatically enabled."
+},
+"TextFilterResult:GetChatForUserAsync": {
+"kind": "method",
+"message": "This method is deprecated and returns an empty string. Text filtering pertaining to chat should be done through `TextChatService`, and experiences that do not properly filter player-generated chat text may be subject to moderation."
+},
+"TextLabel.FontSize": {
+"kind": "property",
+"message": "This property is deprecated in favor of `TextSize` which is an integer and not an enum and thus offers far more options for sizes."
+},
+"TextLabel.TextColor": {
+"kind": "property",
+"message": "This item has been superseded by `TextLabel.TextColor3` which should be used in all new work."
+},
+"TextLabel.TextWrap": {
+"kind": "property",
+"message": "This property is simply an alias for `TextWrapped`. Use the past-tense version instead."
+},
+"TextService:FilterAndTranslateStringAsync": {
+"kind": "method",
+"message": "This method is no longer supported and should not be used. All calls return an empty object."
+},
+"TorsionSpringConstraint.LimitEnabled": {
+"kind": "property",
+"message": "This property is deprecated. Use `LimitsEnabled` instead."
+},
+"UDim2:lerp": {
+"kind": "method",
+"message": "This method is functionally equivalent to `UDim2:Lerp()`."
+},
+"UIGridStyleLayout:ApplyLayout": {
+"kind": "method",
+"message": ""
+},
+"UIGridStyleLayout:SetCustomSortFunction": {
+"kind": "method",
+"message": "This method is deprecated in favor of using other SortOrder means, such as by Name or LayoutOrder."
+},
+"UserGameSettings.ControlMode": {
+"kind": "property",
+"message": "This property has been deprecated. You can enable mouse-locked third-person control, or \"Shift Lock Mode\", through the `Enum.MouseBehavior` in `PlayerScripts:RegisterTouchCameraMovementMode()` and `PlayerScripts:RegisterComputerCameraMovementMode()`."
+},
+"UserInputService.ModalEnabled": {
+"kind": "property",
+"message": "This item has been superseded by `GuiService.TouchControlsEnabled` which should be used in all new work."
+},
+"UserInputService.UserCFrameChanged": {
+"kind": "event",
+"message": "Use `VRService.UserCFrameChanged` instead."
+},
+"UserInputService.UserHeadCFrame": {
+"kind": "property",
+"message": "This item has been superseded by `UserInputService:GetUserCFrame()` which should be used in all new work."
+},
+"UserInputService.VREnabled": {
+"kind": "property",
+"message": "This property has been superseded by `VRService.VREnabled` which should be used in all new work."
+},
+"UserInputService:GetUserCFrame": {
+"kind": "method",
+"message": "Use `VRService:GetUserCFrame()` instead."
+},
+"Vector2.magnitude": {
+"kind": "property",
+"message": "This property is functionally equivalent to `Vector2.Magnitude`."
+},
+"Vector2.max": {
+"kind": "function",
+"message": "This function is functionally equivalent to `Vector2:Max()`."
+},
+"Vector2.min": {
+"kind": "function",
+"message": "This function is functionally equivalent to `Vector2:Min()`."
+},
+"Vector2.unit": {
+"kind": "property",
+"message": "This property is functionally equivalent to `Vector2.Unit`."
+},
+"Vector2.x": {
+"kind": "property",
+"message": "This property is functionally equivalent to `Vector2.X`."
+},
+"Vector2.y": {
+"kind": "property",
+"message": "This property is functionally equivalent to `Vector2.Y`."
+},
+"Vector2:lerp": {
+"kind": "method",
+"message": "This method is functionally equivalent to `Vector2:Lerp()`."
+},
+"Vector2int16.x": {
+"kind": "property",
+"message": "This property is functionally equivalent to `Vector2int16.X`."
+},
+"Vector2int16.y": {
+"kind": "property",
+"message": "This property is functionally equivalent to `Vector2int16.Y`."
+},
+"Vector3.magnitude": {
+"kind": "property",
+"message": "This property is functionally equivalent to `Vector3.Magnitude`."
+},
+"Vector3.max": {
+"kind": "function",
+"message": "This function is functionally equivalent to `Vector3:Max()`."
+},
+"Vector3.min": {
+"kind": "function",
+"message": "This function is functionally equivalent to `Vector3:Min()`."
+},
+"Vector3.unit": {
+"kind": "property",
+"message": "This property is functionally equivalent to `Vector3.Unit`."
+},
+"Vector3.x": {
+"kind": "property",
+"message": "This property is functionally equivalent to `Vector3.X`."
+},
+"Vector3.y": {
+"kind": "property",
+"message": "This property is functionally equivalent to `Vector3.Y`."
+},
+"Vector3.z": {
+"kind": "property",
+"message": "This property is functionally equivalent to `Vector3.Z`."
+},
+"Vector3:isClose": {
+"kind": "method",
+"message": "This method is functionally equivalent to `Vector3:FuzzyEq()`."
+},
+"Vector3:lerp": {
+"kind": "method",
+"message": "This method is functionally equivalent to `Vector3:Lerp()`."
+},
+"Vector3Value.changed": {
+"kind": "event",
+"message": "This deprecated event is a variant of `Vector3Value.Changed` which should be used instead."
+},
+"Vector3int16.x": {
+"kind": "property",
+"message": "This property is functionally equivalent to `Vector3int16.X`."
+},
+"Vector3int16.y": {
+"kind": "property",
+"message": "This property is functionally equivalent to `Vector3int16.Y`."
+},
+"Vector3int16.z": {
+"kind": "property",
+"message": "This property is functionally equivalent to `Vector3int16.Z`."
+},
+"VehicleSeat.Steer": {
+"kind": "property",
+"message": "This property is no longer replicated and has been deprecated in favor of `SteerFloat` which is a float variant and should be used instead."
+},
+"VehicleSeat.Throttle": {
+"kind": "property",
+"message": "This property is not longer replicated and has been deprecated in favor of `ThrottleFloat` which is a float variant and should be used instead."
+},
+"Workspace.FilteringEnabled": {
+"kind": "property",
+"message": "This property is discontinued."
+},
+"Workspace.InterpolationThrottling": {
+"kind": "property",
+"message": "This property should not be used for new work."
+},
+"Workspace:BreakJoints": {
+"kind": "method",
+"message": "This method is deprecated. Do not use it for new work."
+},
+"Workspace:MakeJoints": {
+"kind": "method",
+"message": "This method is deprecated. Do not use it for new work."
+},
+"WorldRoot:FindPartOnRay": {
+"kind": "method",
+"message": "This function has been deprecated. Use `WorldRoot:Raycast()` along with `RaycastParams` for new work."
+},
+"WorldRoot:FindPartOnRayWithIgnoreList": {
+"kind": "method",
+"message": "This function has been deprecated. Use `WorldRoot:Raycast()` along with `RaycastParams` for new work."
+},
+"WorldRoot:FindPartOnRayWithWhitelist": {
+"kind": "method",
+"message": "This function has been deprecated. Use `WorldRoot:Raycast()` along with `RaycastParams` for new work."
+},
+"WorldRoot:FindPartsInRegion3": {
+"kind": "method",
+"message": "This function has been deprecated. Use `WorldRoot:GetPartBoundsInBox()` along with `OverlapParams` for new work."
+},
+"WorldRoot:FindPartsInRegion3WithIgnoreList": {
+"kind": "method",
+"message": "This function has been deprecated. Use `WorldRoot:GetPartBoundsInBox()` along with `OverlapParams` for new work."
+},
+"WorldRoot:FindPartsInRegion3WithWhiteList": {
+"kind": "method",
+"message": "This function has been deprecated. Use `WorldRoot:GetPartBoundsInBox()` along with `OverlapParams` for new work."
+},
+"WorldRoot:IsRegion3Empty": {
+"kind": "method",
+"message": "This function has been deprecated. Use `WorldRoot:GetPartBoundsInBox()` along with `OverlapParams` for new work."
+},
+"WorldRoot:IsRegion3EmptyWithIgnoreList": {
+"kind": "method",
+"message": "This function has been deprecated. Use `WorldRoot:GetPartBoundsInBox()` along with `OverlapParams` for new work."
+},
+"WorldRoot:findPartOnRay": {
+"kind": "method",
+"message": "This deprecated function is a variant of `WorldRoot:FindPartOnRay()` which should be used instead."
+},
+"WorldRoot:findPartsInRegion3": {
+"kind": "method",
+"message": "This deprecated function is a variant of `WorldRoot:FindPartsInRegion3()` which should be used instead."
+},
+"WrapLayer.Puffiness": {
+"kind": "property",
+"message": ""
+},
+"WrapLayer.ShrinkFactor": {
+"kind": "property",
+"message": ""
+},
+"WrapTarget.Stiffness": {
+"kind": "property",
+"message": ""
+}
+},
+"source": "Roblox/creator-docs e5efd26",
+"studioVersion": "0.751.0.7511598"
+}

@@ -8,6 +8,7 @@ pub mod buildkit;
 pub mod buildspec;
 pub mod changes;
 pub mod chatctx;
+pub mod deprecated;
 pub mod flow;
 pub mod hooks;
 pub mod install;
