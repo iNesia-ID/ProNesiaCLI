@@ -74,6 +74,7 @@ pub fn definitions() -> Vec<Value> {
         tool("search_scripts", "Find scripts whose name or source contains text (case-insensitive). Returns path, line and a snippet.", json!({ "query": s("Text to find") }), &["query"]),
         tool("read_script", "Read a script's source (max 200 lines per call). Read before proposing a change; keep the full original for expectedSource.", json!({ "path": path_schema("Script path, e.g. [\"ServerScriptService\",\"Main\"]"), "startLine": { "type": "integer" }, "lineCount": { "type": "integer" } }), &["path"]),
         tool("get_selection", "Instances currently selected in Studio.", json!({}), &[]),
+        tool("audit_place", "Security, data and performance audit of every script in the place: RemoteEvent handlers that never validate arguments, clients that send prices or change leaderstats, backdoors from free models (require(id), loadstring, hidden byte strings), DataStore calls without pcall or BindToClose, work every frame, wait() loops and Touched without debounce. Read-only; returns each finding with script and line. Findings are patterns to check, not proof: read the script before fixing.", json!({}), &[]),
         tool("project_map", "Map of every script in the place: server, client and module scripts with their line count, first comment, exported functions, which modules they require and who requires them, the RemoteEvents/Bindables each one uses, and possible problems (a remote fired but never handled, two modules with the same name). Call it once at the start of project work, before writing a new script or system, so you reuse what exists. Read-only; a map younger than 2 minutes is reused unless refresh is true.",
             json!({ "refresh": { "type": "boolean", "description": "Read Studio again even if a recent map exists (after you added or removed scripts)" } }), &[]),
         tool("list_docs", "List the project documents (document.md and docs/*.md).", json!({}), &[]),
@@ -554,6 +555,16 @@ impl ToolCtx {
         Ok(out)
     }
 
+    /// Audit semua script di Studio (audit.rs): laporan lengkap {text, findings, counts}.
+    pub async fn audit(&self) -> R<Value> {
+        let returned = self.luau_returned(crate::audit::CODE).await?;
+        let data: Value = match &returned {
+            Value::String(text) => serde_json::from_str(text).map_err(|_| ApiError::bad("Studio returned an unreadable audit"))?,
+            other => other.clone(),
+        };
+        Ok(crate::audit::report(&data))
+    }
+
     /// Peta proyek (projectmap.rs): dipakai lagi kalau masih baru, selain itu dikumpulkan dari Studio.
     async fn project_map(&self, refresh: bool) -> R<Value> {
         let store = &self.app.store;
@@ -691,6 +702,7 @@ impl ToolCtx {
             }
             "get_selection" => self.studio("get_selection", json!({})).await,
             "project_map" => self.project_map(args["refresh"].as_bool().unwrap_or(false)).await,
+            "audit_place" => Ok(self.audit().await?["text"].clone()),
             "list_docs" => Ok(json!({ "docs": store.list_docs(project)? })),
             "read_doc" => Ok(json!({ "name": args["name"], "content": store.read_doc(project, args["name"].as_str().unwrap_or(""))? })),
             "search_roblox_docs" => {

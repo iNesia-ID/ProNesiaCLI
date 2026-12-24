@@ -108,6 +108,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/screen", get(screen_get))
         .route("/api/logs/clear", post(logs_clear))
         .route("/api/logs/problems", get(logs_problems))
+        .route("/api/audit", post(audit_run))
         .route("/api/skills", get(skills_list))
         .route("/api/skill", get(skill_read))
         .route("/api/skill/source", get(skill_source))
@@ -895,6 +896,13 @@ async fn logs_list(State(app): S, query: Q) -> R<AxJson<Value>> {
         }
     }
     Ok(AxJson(json!({ "entries": entries })))
+}
+
+/// Audit keamanan dan performa dari tab Output (hanya membaca di Studio).
+async fn audit_run(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    let ctx = ToolCtx { app: app.clone(), project, mode: "review".into(), chat: None };
+    Ok(AxJson(ctx.audit().await?))
 }
 
 /// Ringkasan galat Output untuk tombol "Perbaiki dengan AI".
