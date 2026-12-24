@@ -75,7 +75,9 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   dan provider custom. Mode Tinjau, Langsung dan Rencana, effort, daftar model, tugas AI, kartu persetujuan untuk
   `run_luau`, `anim_build` dan `anim_nesia` (sekali, untuk chat ini, atau tolak).
 - **Tool Studio untuk AI dan CLI**: struktur place, cari dan baca script, seleksi, sunting sebagian script (`edit_script`:
-  ganti baris tertentu saja, isi script dibaca utuh dari Studio dan tetap lewat tab Perubahan), usul perubahan script/instance/dokumen,
+  ganti baris tertentu saja, isi script dibaca utuh dari Studio dan tetap lewat tab Perubahan), cek Luau (`check_luau`;
+  script yang diusulkan selalu dikompilasi dulu dengan kompiler Luau Studio, yang gagal tidak diusulkan, ditambah
+  peringatan kesalahan Roblox yang umum), usul perubahan script/instance/dokumen,
   status perubahan, jalankan Luau, baca rig dan bangun animasi, Output Studio, checkpoint dan catatan kerja, dokumen,
   skill.
 - **Build kit 3D** (sama seperti v1): kode `run_luau` yang memakai `Build.` otomatis mendapat pustaka Build kit

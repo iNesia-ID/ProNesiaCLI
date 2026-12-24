@@ -4,6 +4,7 @@ use crate::app::App;
 use crate::buildkit;
 use crate::changes::{normalize_path, validate};
 use crate::flow;
+use crate::luaucheck;
 use crate::rbxui;
 use crate::scriptedit;
 use crate::skills;
@@ -93,6 +94,10 @@ pub fn definitions() -> Vec<Value> {
                 "replaceAll": { "type": "boolean", "description": "Replace every match instead of requiring exactly one" } }, "required": ["oldText", "newText"] } },
             "reason": s("Explain the change"),
         }), &["path", "edits", "reason"]),
+        tool("check_luau", "Compile Luau with Studio's own Luau compiler and list common Roblox mistakes (deprecated wait/spawn/delay, LocalPlayer on the server, LocalScript where it does not run, ModuleScript without return, busy loops). Read-only. Give code, or path of a script in Studio. propose_change and edit_script already run this check on scripts and refuse code that does not compile.", json!({
+            "code": s("Luau source to check"), "path": path_schema("Or: a script in Studio to check"),
+            "className": { "type": "string", "enum": ["Script", "LocalScript", "ModuleScript"], "description": "Optional: what kind of script the code is for" },
+        }), &[]),
         tool("change_status", "Status of a proposal you staged (pending, applying, applied, rejected, failed).", json!({ "id": s("Proposal id") }), &["id"]),
         tool("update_tasks", "Show the user a live task checklist for the current job. Send the full list each time a task starts (active) or finishes (done).", json!({ "tasks": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": { "title": s("Short task title"), "status": { "type": "string", "enum": ["pending", "active", "done"] } }, "required": ["title", "status"] } } }), &["tasks"]),
         draw_flow_definition(),
@@ -178,6 +183,15 @@ fn draw_flow_definition() -> Value {
         }),
         &[],
     )
+}
+
+/// Peringatan tanpa nomor baris, untuk membandingkan peringatan script lama dan baru.
+fn strip_lines(warning: &str) -> &str {
+    if warning.starts_with("line ") {
+        warning.split_once(": ").map(|(_, rest)| rest).unwrap_or(warning)
+    } else {
+        warning
+    }
 }
 
 fn studio_path(args: &Value, key: &str) -> Option<Vec<String>> {
@@ -436,19 +450,101 @@ impl ToolCtx {
     }
 
     /// Taruh usulan di tab Perubahan; di mode direct langsung diterapkan (dipakai propose_change dan edit_script).
+    /// Script dikompilasi dulu di Studio: yang tidak bisa dikompilasi tidak diusulkan (kecuali script lamanya juga
+    /// sudah rusak), dan kesalahan Roblox yang sering terjadi dikembalikan sebagai peringatan.
     async fn stage_change(&self, args: &Value) -> R<Value> {
         let project = self.project.as_str();
         let change = validate(args)?;
+        let warnings = self.check_change(&change).await?;
         let change = self.app.add_proposal(project, change, self.chat.as_deref())?;
         let id = change["id"].as_str().unwrap_or("").to_string();
-        if self.mode == "direct" {
+        let mut out = if self.mode == "direct" {
             let result = self.app.apply_proposal(project, &id).await?;
-            return Ok(json!({ "id": id, "status": result["status"], "result": result["result"],
-                "message": if result["status"] == "applied" { "Applied. The user can undo it in Studio (Ctrl+Z)." } else { "Not applied: read the result, re-read the source and try again." } }));
+            json!({ "id": id, "status": result["status"], "result": result["result"],
+                "message": if result["status"] == "applied" { "Applied. The user can undo it in Studio (Ctrl+Z)." } else { "Not applied: read the result, re-read the source and try again." } })
+        } else {
+            json!({ "id": id, "status": "pending", "message": "User must apply this change in the Changes tab. Continue other analysis; do not poll repeatedly or claim it is applied." })
+        };
+        if !warnings.is_empty() {
+            out["warnings"] = json!(warnings);
+            out["warningsNote"] = json!("Check these warnings; if one is a real mistake, fix it with another edit.");
         }
-        Ok(
-            json!({ "id": id, "status": "pending", "message": "User must apply this change in the Changes tab. Continue other analysis; do not poll repeatedly or claim it is applied." }),
-        )
+        Ok(out)
+    }
+
+    /// Cek kompilasi dan peringatan untuk usulan script. Err = tidak boleh diusulkan.
+    async fn check_change(&self, change: &Value) -> R<Vec<String>> {
+        let (source, previous, class, root) = match change["kind"].as_str().unwrap_or("") {
+            "update_script" => (change["source"].as_str().unwrap_or(""), change["expectedSource"].as_str(), None, change["path"][0].as_str()),
+            "create_instance" if matches!(change["className"].as_str(), Some("Script" | "LocalScript" | "ModuleScript")) => {
+                (change["source"].as_str().unwrap_or(""), None, change["className"].as_str(), change["parent"][0].as_str())
+            }
+            _ => return Ok(vec![]),
+        };
+        let at = luaucheck::Where { class, root };
+        let mut warnings = luaucheck::lint(source, &at);
+        if let Some(previous) = previous {
+            // Peringatan yang sudah ada di script lama bukan dari perubahan ini.
+            let before = luaucheck::lint(previous, &at);
+            warnings.retain(|w| !before.iter().any(|b| strip_lines(b) == strip_lines(w)));
+        }
+        match self.compile(source).await {
+            Ok(None) => {}
+            Ok(Some(error)) => {
+                let broken_before = match previous {
+                    Some(previous) if !previous.trim().is_empty() => matches!(self.compile(previous).await, Ok(Some(_))),
+                    _ => false,
+                };
+                if !broken_before {
+                    return Err(ApiError::bad(format!(
+                        "Not staged: the new source does not compile in Studio: {error}. Fix the code and call again; nothing was changed."
+                    )));
+                }
+                warnings.insert(0, format!("The script still does not compile ({error}); it did not compile before this change either."));
+            }
+            Err(note) => warnings.push(note),
+        }
+        Ok(warnings)
+    }
+
+    /// Kompilasi source dengan kompiler Luau Studio (loadstring di plugin, tanpa menjalankan kode). Ok(None) = bisa dikompilasi, Ok(Some) = galatnya,
+    /// Err = tidak bisa dicek (Studio tidak tersambung, sedang Play, …), berisi catatan untuk model.
+    async fn compile(&self, source: &str) -> Result<Option<String>, String> {
+        if !self.app.hub.is_connected(&self.project) {
+            return Err("Not compile-checked: Roblox Studio is not connected.".into());
+        }
+        if source.trim().is_empty() {
+            return Ok(None);
+        }
+        if source.len() > luaucheck::COMPILE_MAX_BYTES {
+            return Err("Not compile-checked: the code is larger than 700 KB.".into());
+        }
+        match self.studio(luaucheck::COMPILE_COMMAND, json!({ "code": source })).await {
+            Ok(result) => Ok(luaucheck::compile_error(&result)),
+            Err(e) => Err(format!("Not compile-checked: {}", clip(&e.message, 200))),
+        }
+    }
+
+    /// check_luau: kompilasi dan peringatan tanpa mengubah apa pun.
+    async fn check_luau(&self, args: &Value) -> R<Value> {
+        let path = studio_path(args, "path");
+        let source = match (&path, args["code"].as_str()) {
+            (_, Some(code)) if !code.is_empty() => code.to_string(),
+            (Some(path), _) => self.full_source(path).await?,
+            _ => return Err(ApiError::bad("check_luau needs code, or path of a script in Studio")),
+        };
+        check(source.len() <= luaucheck::COMPILE_MAX_BYTES, "Code too long (max 700 KB)")?;
+        let class = args["className"].as_str().filter(|c| matches!(*c, "Script" | "LocalScript" | "ModuleScript"));
+        let at = luaucheck::Where { class, root: path.as_ref().and_then(|p| p.first().map(String::as_str)) };
+        let warnings = luaucheck::lint(&source, &at);
+        let mut out = match self.compile(&source).await {
+            Ok(None) => json!({ "compiles": true }),
+            Ok(Some(error)) => json!({ "compiles": false, "error": error }),
+            Err(note) => json!({ "compiles": Value::Null, "note": note }),
+        };
+        out["warnings"] = json!(warnings);
+        out["checked"] = json!("Syntax with Studio's Luau compiler plus common Roblox mistakes. Types and engine APIs are not checked: verify APIs with read_roblox_doc and behaviour with playtest.");
+        Ok(out)
     }
 
     /// Isi script utuh dari Studio, dibaca per 200 baris dengan read_script (perintah plugin yang sudah ada).
@@ -595,6 +691,7 @@ impl ToolCtx {
             }
             "propose_change" => self.stage_change(&args).await,
             "edit_script" => self.edit_script(&args).await,
+            "check_luau" => self.check_luau(&args).await,
             "change_status" => {
                 let p = self.app.proposal(project, args["id"].as_str().unwrap_or(""))?;
                 Ok(json!({ "id": p["id"], "status": p["status"], "result": p["result"] }))

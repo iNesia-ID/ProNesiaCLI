@@ -316,6 +316,7 @@ async fn studio_explorer_docs_and_proposal_apply() {
         .await
         .unwrap();
     let id = proposed["id"].as_str().unwrap().to_string();
+    assert!(proposed.get("warnings").is_none(), "kode bersih tanpa peringatan: {proposed}");
     let list = env.get(&format!("/api/changes?project={project}")).await;
     assert_eq!(list["proposals"][0]["status"], "pending");
     env.post_ok("/api/changes/decide", json!({ "project": project, "id": id, "decision": "apply" })).await;
@@ -328,6 +329,23 @@ async fn studio_explorer_docs_and_proposal_apply() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(status, "applied");
+    // Kode yang tidak bisa dikompilasi tidak diusulkan; kesalahan Roblox yang umum menjadi peringatan.
+    let broken = ctx
+        .execute("propose_change", &json!({ "kind": "create_instance", "parent": ["ServerScriptService"], "name": "Rusak", "className": "Script", "source": "syntax error here", "reason": "r" }))
+        .await
+        .unwrap_err();
+    assert!(broken.message.contains("does not compile") && broken.message.contains("Script:1: bad"), "{}", broken.message);
+    let warned = ctx
+        .execute("propose_change", &json!({ "kind": "create_instance", "parent": ["ServerScriptService"], "name": "Lama", "className": "LocalScript", "source": "wait(1)", "reason": "r" }))
+        .await
+        .unwrap();
+    let warnings = warned["warnings"].to_string();
+    assert!(warnings.contains("wait() is deprecated") && warnings.contains("does not run in ServerScriptService"), "{warnings}");
+    env.post_ok("/api/changes/decide", json!({ "project": project, "id": warned["id"], "decision": "reject" })).await;
+    let checked = ctx.execute("check_luau", &json!({ "code": "spawn(f)" })).await.unwrap();
+    assert_eq!(checked["compiles"], true);
+    assert!(checked["warnings"][0].as_str().unwrap().contains("spawn() is deprecated"));
+    assert_eq!(ctx.execute("check_luau", &json!({ "code": "syntax error" })).await.unwrap()["compiles"], false);
     assert_eq!(applied.lock().unwrap()[0]["name"], "Hujan");
     env.plugin("/logs/push", json!({ "project": project, "session": "studio-1", "entries": [{ "message": "Halo dari Studio", "type": "MessageOutput" }] }))
         .await;
