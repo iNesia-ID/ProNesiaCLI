@@ -39,6 +39,11 @@ terbuka (aplikasi dibuka belakangan, dibuka ulang, atau sambungan putus). Setela
 terbuka tetap tersambung dengan plugin lamanya, dan lencana menulis "plugin versi lama" sampai Studio memuat plugin
 baru (otomatis kalau pengaturan Studio "Reload plugin on file changes" menyala, atau saat place dibuka lagi).
 
+**Beberapa Studio sekaligus**: semua Studio di PC ini tersambung ke satu ProNesia CLI 2 (satu port dan token), dan
+tiap place muncul di daftar Place. Untuk mengerjakan dua game berdampingan, tekan **Jendela baru**: jendela kedua
+dibuka untuk Studio lain yang tersambung, dan tiap jendela memegang place-nya sendiri (judul jendela memuat nama
+place). Menutup jendela tambahan tidak menghentikan aplikasi; menutup jendela utama atau Keluar menghentikan semuanya.
+
 **Memperbarui tanpa menutup Studio**: nyalakan sekali setelan resmi Studio **File > Studio Settings > tab Studio >
 Reload plugin on file changes**. Setelah itu cukup buka `pronesia2.exe` yang baru: versi lama dihentikan, plugin baru
 ditulis ke folder Plugins, Studio memuatnya sendiri, dan plugin menyambung lagi. Pengaturan aplikasi menunjukkan apakah

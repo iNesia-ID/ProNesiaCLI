@@ -41,7 +41,22 @@ function showTab(name) {
   if (name === "terminal") { fitTerminal(); $("term-wrap").focus(); }
 }
 $("pending").addEventListener("click", () => showTab("changes"));
-$("place").addEventListener("change", () => { S.project = $("place").value; localStorage.setItem("pn2.project", S.project); resetProject(); });
+// Tiap jendela memegang place-nya sendiri (sessionStorage per jendela); localStorage hanya pilihan awal jendela baru.
+function rememberProject() { sessionStorage.setItem("pn2.window.project", S.project); localStorage.setItem("pn2.project", S.project); updateTitle(); }
+function placeName(project) { const p = ((S.status && S.status.places) || []).find((x) => x.project === project); return (p && p.name) || project || ""; }
+function updateTitle() {
+  const parts = [S.termTitle, placeName(S.project), "ProNesia CLI 2"].filter(Boolean);
+  document.title = parts.join(" · ");
+}
+$("place").addEventListener("change", () => { S.project = $("place").value; rememberProject(); resetProject(); });
+// Jendela tambahan: untuk Studio lain yang tersambung (yang pertama selain place jendela ini), atau place ini juga.
+$("new-window").addEventListener("click", guard(async () => {
+  const other = ((S.status && S.status.places) || []).find((p) => p.project !== S.project);
+  const project = other ? other.project : S.project;
+  const r = await api("/api/window/new", { project });
+  if (r.opened) toast("Jendela baru dibuka untuk " + placeName(project) + ".");
+  else if (r.url) window.open(r.url, "_blank");
+}));
 
 function resetProject() {
   S.term = null; S.chat = null; S.run = null; S.doc = null; S.attached = []; showAttached(); S.exPath = null; S.logsAfter = 0; $("logs").textContent = ""; S.changesShown = "";
@@ -60,7 +75,10 @@ async function loadState() {
   const connected = new Map(st.places.map((p) => [p.project, p.name]));
   S.seenPlaces = S.seenPlaces || new Set(st.places.map((p) => p.project));
   const all = [...new Set([...st.places.map((p) => p.project), ...st.projects])];
-  const saved = localStorage.getItem("pn2.project");
+  const fromUrl = new URLSearchParams(location.search).get("project");
+  const saved = sessionStorage.getItem("pn2.window.project") || localStorage.getItem("pn2.project");
+  if (!S.project && fromUrl) { S.project = fromUrl; sessionStorage.setItem("pn2.window.project", fromUrl); history.replaceState(null, "", "/"); }
+  if (!S.project && sessionStorage.getItem("pn2.window.project")) S.project = sessionStorage.getItem("pn2.window.project");
   if (!S.project) S.project = (st.places[0] && st.places[0].project) || (all.includes(saved) ? saved : all[0]) || "default";
   if (!all.includes(S.project)) all.unshift(S.project);
   const sel = $("place"); sel.textContent = "";
@@ -90,11 +108,16 @@ function applyStatus(st) {
   S.seenPlaces = new Set(st.places.map((p) => p.project));
   if (!st.connected && fresh.length && !S.run) {
     const place = fresh[0];
-    S.project = place.project; localStorage.setItem("pn2.project", S.project);
+    S.project = place.project; rememberProject();
     toast("Studio tersambung: pindah ke " + (place.name || place.project) + ".");
     loadState().then(resetProject).catch(() => {});
     return;
   }
+  // Studio kedua tersambung sementara place jendela ini juga tersambung: tawarkan jendela sendiri untuknya.
+  const other = fresh.find((p) => p.project !== S.project);
+  if (st.connected && other && seen.size) toast("Studio lain tersambung: " + (other.name || other.project) + ". Tekan Jendela baru untuk mengerjakannya di jendela sendiri.");
+  $("new-window").classList.toggle("hidden", st.places.length < 2);
+  updateTitle();
   if (st.places.some((p) => !names.has(p.project))) loadState().catch(() => {});
 }
 
@@ -223,7 +246,7 @@ async function renderScreen() {
       frag.append("\n");
     });
     pre.textContent = ""; pre.append(frag);
-    document.title = scr.title ? scr.title + " · ProNesia CLI 2" : "ProNesia CLI 2";
+    S.termTitle = scr.title || ""; updateTitle();
   } catch (e) { /* terminal mungkin sudah ditutup */ } finally { rendering = false; if (renderAgain) renderScreen(); }
 }
 

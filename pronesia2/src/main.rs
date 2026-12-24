@@ -11,6 +11,8 @@ const HELP: &str = "ProNesia CLI 2 — ProNesiaCLI di luar Roblox Studio
 Pakai:
   pronesia2                 Buka aplikasi (klik dua kali juga bisa). Plugin Studio dipasang sendiri.
   pronesia2 serve           Jalankan server saja, cetak alamat jendela
+  pronesia2 window [--project KUNCI]
+                            Jendela tambahan untuk aplikasi yang sedang berjalan (misalnya place kedua)
   pronesia2 install         Pasang plugin penghubung ke Roblox Studio
         [--plugins-dir DIR] folder Plugins lain
         [--animator]        juga pasang editor animasi ProNesia Animator (sekitar 11 MB)
@@ -114,7 +116,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let command = args.first().cloned().unwrap_or_default();
     // Mode aplikasi (klik dua kali) tidak punya konsol: galat harus terlihat sebagai kotak pesan.
-    let gui = matches!(command.as_str(), "" | "start");
+    let gui = matches!(command.as_str(), "" | "start" | "window");
     if command != "mcp" && command != "studio-mcp" && !gui {
         win::attach_console();
     }
@@ -178,6 +180,14 @@ fn run(command: &str, args: &[String], gui: bool) -> anyhow::Result<()> {
             }
             let code = if command == "ask" { pronesia2::ask::ask_cli(rest)? } else { pronesia2::ask::places_cli(rest)? };
             std::process::exit(code);
+        }
+        "window" => {
+            let project = arg_value(args, "--project").unwrap_or_default();
+            let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+            let (url, port) = runtime.block_on(extra_window_url(&project))?;
+            drop(runtime);
+            show_window(&url, port, None);
+            Ok(())
         }
         "" | "start" | "serve" => {
             let open_window = command != "serve" && !args.iter().any(|a| a == "--no-window");
@@ -265,6 +275,24 @@ async fn existing_instance(port: u16, token: &str, open_window: bool) -> anyhow:
         }
         None => anyhow::bail!("ProNesia CLI 2 lain sudah berjalan tapi menolak membuka jendela (token beda?)."),
     }
+}
+
+/// Alamat jendela tambahan dari aplikasi yang sedang berjalan, langsung ke place `project` kalau diberikan.
+async fn extra_window_url(project: &str) -> anyhow::Result<(String, u16)> {
+    let port: u16 = std::env::var("PRONESIA2_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(pronesia2::app::DEFAULT_PORT);
+    let store = store::Store::open(store::default_root())?;
+    let http = reqwest::Client::builder().timeout(Duration::from_secs(5)).no_proxy().build()?;
+    let response = http
+        .post(format!("http://127.0.0.1:{port}/launch"))
+        .bearer_auth(&store.token)
+        .send()
+        .await
+        .map_err(|_| anyhow::anyhow!("ProNesia CLI 2 belum berjalan. Buka pronesia2.exe dulu."))?;
+    let body: serde_json::Value = response.json().await?;
+    let url = body["url"].as_str().ok_or_else(|| anyhow::anyhow!("ProNesia CLI 2 menolak membuka jendela (token beda?)."))?;
+    let project = project.trim();
+    let ok = !project.is_empty() && project.len() <= 100 && project.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    Ok((if ok { format!("{url}&project={project}") } else { url.to_string() }, port))
 }
 
 type StopFuture<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>>;
