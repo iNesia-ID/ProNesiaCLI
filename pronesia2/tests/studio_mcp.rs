@@ -47,6 +47,10 @@ async fn studio_mcp_tools() {
     // test: main beberapa detik, baca Output, berhenti lagi.
     let test = ctx.execute("playtest", &json!({ "action": "test", "seconds": 1 })).await.unwrap();
     assert!(test["studioConsole"].as_str().unwrap().contains("hello from playtest"));
+    // Ringkasan: galat dari konsol dengan script dan baris di mode edit.
+    assert_eq!(test["summary"]["errors"], 1, "{test}");
+    assert_eq!(test["summary"]["problems"][0]["script"], json!(["ServerScriptService", "Main"]));
+    assert_eq!(test["summary"]["problems"][0]["line"], 3);
     assert_eq!(test["stopped"], "Playtest stopped");
 
     // Screenshot: gambar dipisah dari teks.
