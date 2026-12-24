@@ -16,11 +16,21 @@ code,.mono{font-family:var(--mono)}
 .top{display:flex;align-items:center;gap:12px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
 .brand{font-size:16px}.brand b{color:var(--accent)}
 .place{display:flex;gap:6px;align-items:center;color:var(--muted)}
-.place-tabs{display:flex;gap:4px;padding:4px 14px 0;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto}
-.place-tabs button{border:1px solid var(--line);border-bottom:none;border-radius:8px 8px 0 0;background:transparent;padding:5px 12px;white-space:nowrap;display:flex;gap:6px;align-items:center}
-.place-tabs button.active{background:var(--bg, #0f1320);color:inherit;font-weight:600}
-.place-tabs .dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}.place-tabs .dot.on{background:var(--ok)}
-.place-tabs .tag{font-size:11px;padding:0 6px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.term-wrap.drop{outline:2px dashed var(--accent);outline-offset:-4px}
+.place-tabs{display:flex;gap:6px;align-items:flex-end;padding:6px 14px 0;background:var(--panel);border-bottom:2px solid var(--accent);overflow-x:auto}
+.ptab{display:flex;align-items:stretch;border:1px solid var(--line);border-bottom:none;border-radius:9px 9px 0 0;background:var(--panel2);opacity:.75}
+.ptab:hover{opacity:1}
+.ptab.active{opacity:1;background:var(--bg);border-color:var(--accent);box-shadow:inset 0 3px 0 var(--accent)}
+.ptab-main{border:none;background:transparent;color:var(--text);padding:7px 10px 7px 12px;display:flex;gap:7px;align-items:center;white-space:nowrap;cursor:pointer;font-size:14px}
+.ptab.active .ptab-name{font-weight:700}
+.ptab-name{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.ptab-pop{border:none;border-left:1px solid var(--line);background:transparent;color:var(--muted);padding:0 9px;cursor:pointer}
+.ptab-pop:hover{color:var(--text)}
+.ptab-more{margin:0 0 4px 4px;font-size:12px}
+.ptab-now{margin-left:auto;padding:0 2px 7px 12px;color:var(--muted);font-size:12px;white-space:nowrap}
+.ptab-now b{color:var(--text)}
+.place-tabs .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}.place-tabs .dot.on{background:var(--ok)}
+.place-tabs .tag{font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
 .place-tabs .tag.busy{color:#7fb0ff;border-color:#7fb0ff}.place-tabs .tag.need{color:var(--warn);border-color:var(--warn)}
 .badge{padding:3px 9px;border-radius:99px;font-size:12px;border:1px solid var(--line)}
 .badge.on{color:var(--ok);border-color:var(--ok)}.badge.off{color:var(--muted)}.badge.warn{color:var(--warn);border-color:var(--warn);cursor:pointer}

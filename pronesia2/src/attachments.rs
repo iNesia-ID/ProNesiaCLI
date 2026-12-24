@@ -109,6 +109,29 @@ pub fn chunk(project: &str, body: &Value) -> R<Value> {
 
 /// Gabungkan potongan menjadi satu lampiran.
 pub fn commit(store: &Store, project: &str, body: &Value) -> R<Value> {
+    let bytes = assemble(project, body)?;
+    let meta = add(store, project, &clean_name(body["name"].as_str().unwrap_or("file")), &bytes)?;
+    Ok(json!({ "id": meta["id"], "name": meta["name"], "kind": meta["kind"], "sizeLabel": meta["sizeLabel"], "lines": meta["lines"] }))
+}
+
+/// Berkas yang diseret atau ditempel ke terminal: disimpan di folder terminal place ini (`dropped/`), supaya
+/// CLI AI di terminal (claude, codex, gemini) bisa membacanya dari jalurnya. Nama dibersihkan dan tidak menimpa.
+pub fn commit_for_terminal(store: &Store, project: &str, body: &Value) -> R<std::path::PathBuf> {
+    let bytes = assemble(project, body)?;
+    check(!bytes.is_empty(), "The file is empty")?;
+    let dir = store.project_dir(project)?.join("terminal").join("dropped");
+    std::fs::create_dir_all(&dir).map_err(|e| ApiError::bad(format!("Cannot save the file: {e}")))?;
+    let name = clean_name(body["name"].as_str().unwrap_or("file"));
+    let name = if name.is_empty() { "file".to_string() } else { name };
+    let mut path = dir.join(&name);
+    if path.exists() {
+        path = dir.join(format!("{}-{name}", chrono::Local::now().format("%H%M%S")));
+    }
+    atomic_write(&path, &bytes).map_err(|e| ApiError::bad(format!("Cannot save the file: {e}")))?;
+    Ok(path)
+}
+
+fn assemble(project: &str, body: &Value) -> R<Vec<u8>> {
     let upload = body["upload"].as_str().unwrap_or("");
     let row = {
         let mut guard = UPLOADS.lock().unwrap();
@@ -120,9 +143,7 @@ pub fn commit(store: &Store, project: &str, body: &Value) -> R<Value> {
         uploads.remove(upload).unwrap()
     };
     let data: String = row.parts.into_iter().flatten().collect();
-    let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| ApiError::bad("Upload data must be base64"))?;
-    let meta = add(store, project, &clean_name(body["name"].as_str().unwrap_or("file")), &bytes)?;
-    Ok(json!({ "id": meta["id"], "name": meta["name"], "kind": meta["kind"], "sizeLabel": meta["sizeLabel"], "lines": meta["lines"] }))
+    base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| ApiError::bad("Upload data must be base64"))
 }
 
 /// Simpan satu berkas dan kembalikan metadatanya ({ id, name, kind, mimeType, size, file, … }).

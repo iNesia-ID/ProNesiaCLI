@@ -43,6 +43,8 @@ struct Inner {
     commands: Vec<Command>,
     logs: HashMap<String, VecDeque<Value>>,
     log_seq: u64,
+    /// Place yang baru saja dibuka di Studio kedua padahal masih tersambung di Studio lain: (place, nama, kapan).
+    conflict: Option<(String, String, Instant)>,
 }
 
 /// Pusat sesi Studio. `wake` naik setiap ada yang berubah, untuk long-poll plugin dan UI.
@@ -106,7 +108,15 @@ impl Hub {
             }
             let age = previous.seen.elapsed();
             let released = previous.polling == 0 && age > TAKEOVER;
-            check(released || age > LEASE, "This map is still registered to another Studio window. Close it there or use a different project key.")?;
+            if !(released || age > LEASE) {
+                let fresh = inner.conflict.as_ref().is_none_or(|(p, _, at)| p != project || at.elapsed() > Duration::from_secs(20));
+                inner.conflict = Some((project.to_string(), label.clone(), Instant::now()));
+                drop(inner);
+                if fresh {
+                    self.wake();
+                }
+                return Err(ApiError::bad("This map is still registered to another Studio window. Close it there or use a different project key."));
+            }
         }
         inner.sessions.insert(
             project.to_string(),
@@ -119,6 +129,13 @@ impl Hub {
         drop(inner);
         self.wake();
         Ok(json!({ "connected": true, "project": project, "version": crate::VERSION }))
+    }
+
+    /// Place yang dalam 30 detik terakhir dibuka di Studio kedua dan ditolak karena masih tersambung di Studio lain.
+    pub fn conflict(&self) -> Option<Value> {
+        let inner = self.inner.lock().unwrap();
+        let (project, label, at) = inner.conflict.as_ref()?;
+        (at.elapsed() < Duration::from_secs(30)).then(|| json!({ "project": project, "name": label }))
     }
 
     /// Catat sidik plugin yang dipakai sesi aktif place ini.
@@ -173,7 +190,8 @@ impl Hub {
             .filter(|(_, s)| s.seen.elapsed() < LEASE)
             .map(|(project, s)| json!({ "project": project, "name": s.label, "connectedAt": s.connected_at, "connector": s.connector }))
             .collect();
-        rows.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+        // Urutan tetap (yang tersambung lebih dulu di kiri), supaya tab tidak berpindah saat nama place berubah.
+        rows.sort_by(|a, b| a["connectedAt"].as_str().cmp(&b["connectedAt"].as_str()).then(a["project"].as_str().cmp(&b["project"].as_str())));
         rows
     }
 
@@ -342,8 +360,10 @@ mod tests {
     fn lease_blocks_second_window() {
         let hub = Hub::new();
         hub.connect("place_1", "a", "Map").unwrap();
+        assert!(hub.conflict().is_none());
         let error = hub.connect("place_1", "b", "Map").unwrap_err();
         assert!(error.message.contains("another Studio window"));
+        assert_eq!(hub.conflict().unwrap()["project"], "place_1", "Studio kedua untuk place yang sama terlihat di aplikasi");
         assert!(hub.connect("place_1", "a", "Map").is_ok(), "jendela yang sama boleh menyambung ulang");
         assert!(hub.touch("place_1", "b").is_err());
         hub.disconnect("place_1", "a");

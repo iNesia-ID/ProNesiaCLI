@@ -43,15 +43,23 @@ function showTab(name) {
 $("pending").addEventListener("click", () => showTab("changes"));
 // Tiap jendela memegang place-nya sendiri (sessionStorage per jendela); localStorage hanya pilihan awal jendela baru.
 function rememberProject() { sessionStorage.setItem("pn2.window.project", S.project); localStorage.setItem("pn2.project", S.project); updateTitle(); }
-function placeName(project) { const p = ((S.status && S.status.places) || []).find((x) => x.project === project); return (p && p.name) || project || ""; }
+// Nama place seperti di tab Studio: dari Studio yang tersambung, atau nama terakhir yang diingat aplikasi.
+function placeName(project) {
+  const live = ((S.status && S.status.placeTabs) || []).find((x) => x.project === project && x.name);
+  if (live) return live.name;
+  const p = ((S.status && S.status.places) || []).find((x) => x.project === project && x.name);
+  if (p) return p.name;
+  return (S.projectNames && S.projectNames[project]) || (project === "default" ? "Tanpa place" : "Place belum dikenal");
+}
 function updateTitle() {
   const parts = [S.termTitle, placeName(S.project), "ProNesia CLI 2"].filter(Boolean);
   document.title = parts.join(" · ");
+  $("ai-input").placeholder = "Minta sesuatu untuk " + placeName(S.project) + "… (Enter kirim, Shift+Enter baris baru, tempel atau seret gambar untuk melampirkan)";
 }
 // Pindah place (tab, daftar Place, atau otomatis). AI dan terminal place lain tetap berjalan di server; yang
 // diingat per place hanya tampilannya (tab, chat, terminal), supaya kembali ke tab itu persis seperti ditinggal.
 S.placeUi = {};
-function switchPlace(project) {
+function switchPlace(project, quiet) {
   if (!project || project === S.project) return;
   S.placeUi[S.project] = { tab: S.tab, chat: S.chat, term: S.term };
   S.project = project; S.termTitle = ""; rememberProject();
@@ -60,32 +68,58 @@ function switchPlace(project) {
   sel.value = project;
   resetProject(S.placeUi[project]);
   renderPlaceTabs(S.status);
+  if (!quiet) toast("Sekarang mengerjakan: " + placeName(project));
 }
 $("place").addEventListener("change", () => switchPlace($("place").value));
+async function openWindow(project) {
+  const r = await api("/api/window/new", { project });
+  if (r.opened) toast(placeName(project) + " dibuka di jendela baru.");
+  else if (r.url) window.open(r.url, "_blank");
+}
+// Ctrl+1 … Ctrl+9: pindah ke tab place ke-n (tidak di tab Terminal, di sana tombol itu milik terminal).
+document.addEventListener("keydown", (e) => {
+  if (!e.ctrlKey || e.altKey || e.shiftKey || !/^[1-9]$/.test(e.key) || S.tab === "terminal") return;
+  const tabs = (S.status && S.status.placeTabs) || [];
+  const t = tabs[Number(e.key) - 1];
+  if (t && tabs.length > 1) { e.preventDefault(); switchPlace(t.project); }
+});
+// Tab place: satu per Studio yang tersambung. Yang aktif disorot dan disebut di kanan, karena semua menu di bawah
+// (AI, Terminal, Output, Perubahan, …) mengikuti tab ini. Nama kembar diberi nomor place supaya bisa dibedakan.
 function renderPlaceTabs(st) {
   const tabs = (st && st.placeTabs) || [];
   const nav = $("place-tabs");
-  nav.classList.toggle("hidden", tabs.length < 2);
+  const show = tabs.length > 1;
+  nav.classList.toggle("hidden", !show);
+  document.querySelector("label.place").classList.toggle("hidden", show);
   nav.textContent = "";
-  for (const t of tabs) {
-    const b = el("button", { class: t.project === S.project ? "active" : "", title: t.connected ? "Studio tersambung" : "Studio tidak tersambung", onclick: () => switchPlace(t.project) },
-      el("span", { class: "dot" + (t.connected ? " on" : "") }), t.name || t.project);
-    if (t.approvals) b.append(el("span", { class: "tag need", title: "AI menunggu persetujuanmu" }, "perlu kamu"));
-    else if (t.aiRunning) b.append(el("span", { class: "tag busy", title: "AI sedang bekerja di place ini" }, "AI jalan"));
-    if (t.pending) b.append(el("span", { class: "tag need", title: "Usulan perubahan menunggu" }, t.pending + " usulan"));
-    if (t.terminals) b.append(el("span", { class: "tag", title: "Terminal terbuka di place ini" }, "terminal " + t.terminals));
-    nav.append(b);
+  if (!show) return;
+  const count = {}; const seen = {};
+  for (const t of tabs) { const n = t.name || placeName(t.project); count[n] = (count[n] || 0) + 1; }
+  tabs.forEach((t, i) => {
+    const name = t.name || placeName(t.project);
+    seen[name] = (seen[name] || 0) + 1;
+    const label = count[name] > 1 ? name + " (" + seen[name] + ")" : name;
+    const active = t.project === S.project;
+    const hint = [t.connected ? "Studio tersambung" : "Studio tidak tersambung", t.placeId ? "PlaceId " + t.placeId : "belum dipublikasikan", "Ctrl+" + (i + 1)].join(" · ");
+    const tab = el("div", { class: "ptab" + (active ? " active" : ""), title: hint });
+    const main = el("button", { class: "ptab-main", onclick: () => switchPlace(t.project) },
+      el("span", { class: "dot" + (t.connected ? " on" : "") }), el("span", { class: "ptab-name" }, label));
+    if (t.approvals) main.append(el("span", { class: "tag need", title: "AI menunggu persetujuanmu di place ini" }, "perlu kamu"));
+    else if (t.aiRunning) main.append(el("span", { class: "tag busy", title: "AI sedang bekerja di place ini" }, "AI bekerja"));
+    if (t.pending) main.append(el("span", { class: "tag need", title: "Usulan perubahan menunggu di tab Perubahan" }, t.pending + " usulan"));
+    if (t.terminals) main.append(el("span", { class: "tag", title: "Terminal yang terbuka di place ini" }, t.terminals + " terminal"));
+    tab.append(main, el("button", { class: "ptab-pop", title: "Buka " + label + " di jendela baru", onclick: guard(() => openWindow(t.project)) }, "⧉"));
+    nav.append(tab);
+  });
+  const others = (S.allProjects || []).filter((p) => !tabs.some((t) => t.project === p));
+  if (others.length) {
+    const pick = el("select", { class: "ptab-more", title: "Buka place yang Studio-nya sedang tidak tersambung", onchange: (e) => { const v = e.target.value; e.target.value = ""; if (v) switchPlace(v); } },
+      el("option", { value: "" }, "Place lain…"));
+    for (const p of others) pick.append(el("option", { value: p }, placeName(p) + " (tidak tersambung)"));
+    nav.append(pick);
   }
+  nav.append(el("span", { class: "ptab-now" }, "Semua menu di bawah untuk: ", el("b", {}, placeName(S.project))));
 }
-// Jendela tambahan: untuk Studio lain yang tersambung (yang pertama selain place jendela ini), atau place ini juga.
-$("new-window").addEventListener("click", guard(async () => {
-  const other = ((S.status && S.status.places) || []).find((p) => p.project !== S.project);
-  const project = other ? other.project : S.project;
-  const r = await api("/api/window/new", { project });
-  if (r.opened) toast("Jendela baru dibuka untuk " + placeName(project) + ".");
-  else if (r.url) window.open(r.url, "_blank");
-}));
-
 function resetProject(restore) {
   S.term = null; S.chat = null; S.run = null; S.doc = null; S.attached = []; showAttached(); S.exPath = null; S.logsAfter = 0; $("logs").textContent = ""; S.changesShown = "";
   $("ai-log").textContent = ""; S.revision = 0;
@@ -111,9 +145,11 @@ async function loadState() {
   if (!S.project && sessionStorage.getItem("pn2.window.project")) S.project = sessionStorage.getItem("pn2.window.project");
   if (!S.project) S.project = (st.places[0] && st.places[0].project) || (all.includes(saved) ? saved : all[0]) || "default";
   if (!all.includes(S.project)) all.unshift(S.project);
+  S.projectNames = st.projectNames || {}; S.allProjects = all;
   const sel = $("place"); sel.textContent = "";
-  for (const p of all) sel.append(el("option", { value: p }, (connected.has(p) ? "● " + (connected.get(p) || p) : p)));
+  for (const p of all) sel.append(el("option", { value: p }, connected.has(p) ? "● " + (connected.get(p) || placeName(p)) : placeName(p) + " (tidak tersambung)"));
   sel.value = S.project;
+  updateTitle();
 }
 
 function applyStatus(st) {
@@ -121,7 +157,7 @@ function applyStatus(st) {
   const conn = $("conn");
   const reloadOff = st.studioReloadsPlugins === false;
   conn.textContent = st.connected ? (st.pluginOutdated ? (reloadOff ? "Studio terhubung (plugin lama: buka lagi place)" : "Studio terhubung (plugin versi lama)") : "Studio terhubung")
-    : st.places.length ? "Studio terhubung ke place lain (pilih di daftar place)" : "Studio belum terhubung";
+    : st.places.length ? "Studio place ini tidak tersambung (place lain tersambung)" : "Studio belum terhubung";
   conn.title = st.connected && st.pluginOutdated
     ? (st.studioReloadsPlugins === true
       ? "Studio sedang memuat plugin penghubung yang baru sendiri (setelan Reload plugin on file changes menyala). Semuanya tetap berfungsi sementara itu."
@@ -144,9 +180,12 @@ function applyStatus(st) {
   }
   // Studio kedua tersambung sementara place jendela ini juga tersambung: tawarkan jendela sendiri untuknya.
   const other = fresh.find((p) => p.project !== S.project);
-  if (st.connected && other && seen.size) toast("Studio lain tersambung: " + (other.name || other.project) + ". Buka tabnya di atas, atau Jendela baru untuk jendela sendiri.");
+  if (st.connected && other && seen.size) toast("Studio lain tersambung: " + (other.name || placeName(other.project)) + ". Klik tabnya di atas untuk pindah, atau ⧉ untuk jendela sendiri.");
   renderPlaceTabs(st);
-  $("new-window").classList.toggle("hidden", st.places.length < 2);
+  if (st.conflict && S.conflictShown !== st.conflict.project) {
+    S.conflictShown = st.conflict.project;
+    toast("\"" + (st.conflict.name || placeName(st.conflict.project)) + "\" terbuka di dua Studio. Hanya Studio pertama yang tersambung; tutup salah satunya, atau simpan salinannya sebagai place lain.", true);
+  } else if (!st.conflict) S.conflictShown = null;
   updateTitle();
   if (st.places.some((p) => !names.has(p.project))) loadState().catch(() => {});
 }
@@ -336,7 +375,38 @@ $("term-wrap").addEventListener("keydown", (e) => {
   } else if (k.length === 1 && !e.metaKey) data = (e.altKey && !e.ctrlKey ? "\x1b" : "") + k;
   if (data !== null) { e.preventDefault(); sendInput(data); }
 });
-$("term-wrap").addEventListener("paste", (e) => { e.preventDefault(); sendInput((e.clipboardData.getData("text") || "").replace(/\r?\n/g, "\r")); });
+// Gambar atau berkas yang diseret dari luar (Explorer, desktop, browser) atau ditempel (tangkapan layar) ke terminal:
+// disimpan di folder terminal place ini, lalu jalurnya diketik di terminal, sehingga claude, codex atau gemini bisa
+// membacanya (misalnya "jelaskan gambar ini" lalu jalurnya).
+async function dropIntoTerminal(files) {
+  if (!S.term) { toast("Buka terminal dulu (tombol Terminal baru), lalu seret gambarnya lagi.", true); return; }
+  const project = S.project; const term = S.term;
+  const paths = [];
+  for (const f of Array.from(files || [])) {
+    try {
+      toast("Menyimpan " + (f.name || "gambar") + "…");
+      const up = await uploadChunks(f, project);
+      const r = await api("/api/terminal/drop", Object.assign({ project }, up));
+      paths.push(/[\s&()'^]/.test(r.path) ? "\"" + r.path + "\"" : r.path);
+    } catch (e) { toast(e.message, true); }
+  }
+  if (!paths.length || S.project !== project || S.term !== term) return;
+  sendInput(paths.join(" ") + " ");
+  $("term-wrap").focus();
+  toast(paths.length === 1 ? "Jalur berkas diketik di terminal." : paths.length + " jalur berkas diketik di terminal.");
+}
+$("term-wrap").addEventListener("paste", (e) => {
+  e.preventDefault();
+  const files = Array.from((e.clipboardData && e.clipboardData.files) || []);
+  if (files.length) { guard(dropIntoTerminal)(files); return; }
+  sendInput((e.clipboardData.getData("text") || "").replace(/\r?\n/g, "\r"));
+});
+$("term-wrap").addEventListener("dragover", (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; $("term-wrap").classList.add("drop"); } });
+$("term-wrap").addEventListener("dragleave", () => $("term-wrap").classList.remove("drop"));
+$("term-wrap").addEventListener("drop", (e) => { $("term-wrap").classList.remove("drop"); if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); guard(dropIntoTerminal)(e.dataTransfer.files); } });
+// Berkas yang dilepas di luar area yang menerimanya tidak boleh membuat jendela membuka berkas itu.
+window.addEventListener("dragover", (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) e.preventDefault(); });
+window.addEventListener("drop", (e) => { if (e.dataTransfer && e.dataTransfer.files.length) e.preventDefault(); });
 // Gulir riwayat. Touchpad mengirim delta kecil, jadi dikumpulkan dulu.
 let wheelRest = 0;
 function scrollTerm(lines) {
@@ -626,10 +696,9 @@ function showAttached() {
   box.classList.toggle("hidden", !S.attached.length);
 }
 // Diunggah per potongan 400 KB (base64), seperti v1; server menentukan jenisnya dari isi berkas.
-async function uploadFile(file) {
-  if (S.attached.length >= 10) throw new Error("Paling banyak 10 lampiran per pesan.");
+// Kirim isi berkas ke aplikasi dalam potongan; hasilnya { upload, total, name } untuk langkah simpan.
+async function uploadChunks(file, project) {
   if (file.size > 20 * 1024 * 1024) throw new Error("\"" + file.name + "\" terlalu besar (maks. 20 MB).");
-  const project = S.project;
   const b64 = await new Promise((ok, bad) => {
     const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => bad(new Error("Berkas tidak bisa dibaca: " + file.name)); r.readAsDataURL(file);
   });
@@ -637,7 +706,13 @@ async function uploadFile(file) {
   const size = 400000; const total = Math.max(1, Math.ceil(b64.length / size));
   for (let i = 0; i < total; i++) await api("/api/ai/attach/chunk", { project, upload, index: i, data: b64.slice(i * size, (i + 1) * size) });
   const ext = (file.type.split("/")[1] || "png").replace("jpeg", "jpg");
-  const meta = await api("/api/ai/attach/commit", { project, upload, total, name: file.name || ("tempelan." + ext) });
+  return { upload, total, name: file.name || ("tempelan-" + Date.now().toString(36) + "." + ext) };
+}
+async function uploadFile(file) {
+  if (S.attached.length >= 10) throw new Error("Paling banyak 10 lampiran per pesan.");
+  const project = S.project;
+  const up = await uploadChunks(file, project);
+  const meta = await api("/api/ai/attach/commit", Object.assign({ project }, up));
   S.attached.push(Object.assign({ project }, meta)); showAttached();
 }
 async function attachFiles(files) {
