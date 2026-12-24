@@ -43,6 +43,13 @@ async fn setup(project: &str) -> (Arc<App>, Scripts, std::path::PathBuf) {
                 let outcome = match command["name"].as_str().unwrap() {
                     "read_script" => read_script(&map, &command["args"]),
                     "apply_change" => apply_change(&map, &command["args"]),
+                    // Peta proyek: hasil pengumpulan di Studio (assets/project-map.luau) sebagai teks JSON.
+                    "execute_luau" if command["args"]["code"] == pronesia2::projectmap::COLLECT_CODE => Ok(json!({ "output": "", "returned": json!({
+                        "scripts": [
+                            { "path": ["ServerScriptService", "Combat"], "class": "Script", "lines": 455, "requires": ["game.ReplicatedStorage.Damage"], "exports": [], "remoteApi": [], "mentions": [] },
+                            { "path": ["ReplicatedStorage", "Damage"], "class": "ModuleScript", "lines": 3, "requires": [], "exports": ["hit"], "remoteApi": [], "mentions": [] }
+                        ], "remotes": [], "truncated": false }).to_string() })),
+                    "validate_custom_plugin" => Ok(json!({ "valid": true, "executed": false })),
                     other => Err(format!("unexpected {other}")),
                 };
                 let body = match outcome {
@@ -111,5 +118,25 @@ async fn edit_script_changes_only_the_given_lines() {
     assert!(pronesia2::ai::changes_place("edit_script", &pronesia2::tools::definitions()));
     let def = pronesia2::tools::definitions().into_iter().find(|d| d["name"] == "edit_script").unwrap();
     assert!(!pronesia2::agents::read_only(&def), "sub-agen read-only tidak mendapat edit_script");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn project_map_and_module_dependents() {
+    let project = "place_map";
+    let (app, scripts, root) = setup(project).await;
+    scripts.lock().unwrap().insert("ReplicatedStorage/Damage".into(), "local M = {}\nfunction M.hit() end\nreturn M\n".into());
+    let ctx = ToolCtx { app: app.clone(), project: project.into(), mode: "review".into(), chat: None };
+    let map = ctx.execute("project_map", &json!({})).await.unwrap();
+    let text = map.as_str().unwrap();
+    assert!(text.contains("- ServerScriptService/Combat (Script, 455 lines); requires Damage"), "{text}");
+    assert!(text.contains("- ReplicatedStorage/Damage (ModuleScript, 3 lines); exports hit; required by Combat"), "{text}");
+    // Mengubah modul: script yang me-require-nya disebut.
+    let staged = ctx
+        .execute("edit_script", &json!({ "path": ["ReplicatedStorage", "Damage"], "reason": "r", "edits": [{ "oldText": "function M.hit() end", "newText": "function M.hit(amount) end" }] }))
+        .await
+        .unwrap();
+    assert_eq!(staged["requiredBy"], json!(["ServerScriptService/Combat"]), "{staged}");
+    assert!(pronesia2::agents::read_only(&pronesia2::tools::definitions().into_iter().find(|d| d["name"] == "project_map").unwrap()));
     let _ = std::fs::remove_dir_all(&root);
 }

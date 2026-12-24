@@ -6,6 +6,7 @@ use crate::buildspec;
 use crate::changes::{normalize_path, validate};
 use crate::flow;
 use crate::luaucheck;
+use crate::projectmap;
 use crate::rbxui;
 use crate::scriptedit;
 use crate::skills;
@@ -73,6 +74,8 @@ pub fn definitions() -> Vec<Value> {
         tool("search_scripts", "Find scripts whose name or source contains text (case-insensitive). Returns path, line and a snippet.", json!({ "query": s("Text to find") }), &["query"]),
         tool("read_script", "Read a script's source (max 200 lines per call). Read before proposing a change; keep the full original for expectedSource.", json!({ "path": path_schema("Script path, e.g. [\"ServerScriptService\",\"Main\"]"), "startLine": { "type": "integer" }, "lineCount": { "type": "integer" } }), &["path"]),
         tool("get_selection", "Instances currently selected in Studio.", json!({}), &[]),
+        tool("project_map", "Map of every script in the place: server, client and module scripts with their line count, first comment, exported functions, which modules they require and who requires them, the RemoteEvents/Bindables each one uses, and possible problems (a remote fired but never handled, two modules with the same name). Call it once at the start of project work, before writing a new script or system, so you reuse what exists. Read-only; a map younger than 2 minutes is reused unless refresh is true.",
+            json!({ "refresh": { "type": "boolean", "description": "Read Studio again even if a recent map exists (after you added or removed scripts)" } }), &[]),
         tool("list_docs", "List the project documents (document.md and docs/*.md).", json!({}), &[]),
         tool("read_doc", "Read one project document.", json!({ "name": s("Document name, e.g. document.md") }), &["name"]),
         tool("search_roblox_docs", "Search the official Roblox documentation (create.roblox.com/docs: guides and the engine API reference) and the Roblox DevForum. Returns titles with what to pass to read_roblox_doc. For a known API name call read_roblox_doc directly.", json!({ "query": s("What to look for, e.g. \"tween a model\" or \"DataStore limits\""), "source": { "type": "string", "enum": ["all", "docs", "devforum"], "description": "Default all" } }), &["query"]),
@@ -551,6 +554,25 @@ impl ToolCtx {
         Ok(out)
     }
 
+    /// Peta proyek (projectmap.rs): dipakai lagi kalau masih baru, selain itu dikumpulkan dari Studio.
+    async fn project_map(&self, refresh: bool) -> R<Value> {
+        let store = &self.app.store;
+        if !refresh {
+            if let Some(map) = projectmap::cached(store, &self.project) {
+                if now_ms() - map["builtAt"].as_i64().unwrap_or(0) < projectmap::FRESH_MS {
+                    return Ok(json!(map["text"]));
+                }
+            }
+        }
+        let returned = self.luau_returned(projectmap::COLLECT_CODE).await?;
+        let data: Value = match &returned {
+            Value::String(text) => serde_json::from_str(text).map_err(|_| ApiError::bad("Studio returned an unreadable project map"))?,
+            other => other.clone(),
+        };
+        let map = projectmap::save(store, &self.project, &projectmap::build(&data))?;
+        Ok(json!(map["text"]))
+    }
+
     /// Isi script utuh dari Studio, dibaca per 200 baris dengan read_script (perintah plugin yang sudah ada).
     async fn full_source(&self, path: &[String]) -> R<String> {
         scriptedit::read_full(|start| self.studio("read_script", json!({ "path": path, "startLine": start, "lineCount": 200 }))).await
@@ -566,6 +588,12 @@ impl ToolCtx {
             self.stage_change(&json!({ "kind": "update_script", "path": path, "source": edited.source, "expectedSource": current, "reason": reason })).await?;
         let mut out = staged;
         out["edits"] = json!(edited.summary);
+        // Modul yang diubah: script yang me-require-nya perlu dicek juga (dari peta proyek terakhir).
+        let users = projectmap::dependents(&self.app.store, &self.project, &path);
+        if !users.is_empty() {
+            out["requiredBy"] = json!(users);
+            out["requiredByNote"] = json!("These scripts require this module: check that they still match its changed functions.");
+        }
         Ok(out)
     }
 
@@ -662,6 +690,7 @@ impl ToolCtx {
                 self.studio("read_script", payload).await
             }
             "get_selection" => self.studio("get_selection", json!({})).await,
+            "project_map" => self.project_map(args["refresh"].as_bool().unwrap_or(false)).await,
             "list_docs" => Ok(json!({ "docs": store.list_docs(project)? })),
             "read_doc" => Ok(json!({ "name": args["name"], "content": store.read_doc(project, args["name"].as_str().unwrap_or(""))? })),
             "search_roblox_docs" => {
