@@ -156,6 +156,8 @@ fn system_prompt(ctx: &ToolCtx) -> String {
     } else {
         "Roblox Studio is NOT connected right now: Studio tools will fail until the user opens the place with the ProNesia Connector plugin. Docs, skills and memory still work."
     };
+    // Alat pembuat aset Studio hanya ada kalau server MCP Studio aktif.
+    let asset_rule = if ctx.app.studio_mcp.available() { format!("\n- {}", crate::studio_mcp::asset_rule("roblox_", "run_luau")) } else { String::new() };
     let skills = crate::skills::index(&ctx.app.store, &ctx.project).unwrap_or_default();
     // Aturan global, AGENTS.md dari folder Rojo dan dokumen yang disematkan, sama dengan memoryRules v1.
     let rules: String = crate::memory::rules(&ctx.app.store, &ctx.project).iter().map(|r| format!("\n\n{r}")).collect();
@@ -184,7 +186,7 @@ fn system_prompt(ctx: &ToolCtx) -> String {
          - For jobs with 3+ stages, keep update_tasks current. Load a matching skill with read_skill before specialised work.\n\
          - Keep client and server responsibilities separate; validate everything the client sends to the server.\n\
          - Reference files: the user can attach images (shown to you), PDFs and text/code files (inside <attached_file> tags; call read_attachment for parts that were cut off). For files, follow what they specify. Never say you cannot see an attached image that was shown to you.\n\
-         - {build_rule}\n\
+         - {build_rule}{asset_rule}\n\
          - After the work, save a short handoff with remember_work.{agents_rule}\n\n\
          Enabled skills (id: when to use):\n{skills}{rules}",
         project = ctx.project,

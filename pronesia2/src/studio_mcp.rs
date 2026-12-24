@@ -344,6 +344,22 @@ fn is_stale_studio(message: &str) -> bool {
 }
 
 /// Tool Studio sebagai tool ProNesia `roblox_<nama>`, tanpa studio_id (diisi otomatis).
+/// Kapan memakai alat pembuat aset Studio (mesh, material, model prosedural, avatar, animasi, Creator Store) dan kapan
+/// Build kit. Nama alat sesuai dokumentasi Studio MCP (create.roblox.com/docs/studio/mcp); `prefix` = awalan nama
+/// alat di klien itu ("roblox_" di tab AI, "" di CLI terminal yang memakai server Roblox_Studio langsung).
+pub fn asset_rule(prefix: &str, luau: &str) -> String {
+    format!(
+        "Making 3D content, pick the right tool: buildings, rooms, furniture, obstacles, maps and anything boxy or with exact sizes: the Build kit through {luau} (exact studs, editable parts, checked by inspect_build). \
+Organic or detailed props (rocks, trees, food, creatures, statues, curved vehicles): {p}generate_mesh, then scale and place the MeshPart to your planned size with {luau} and check it with inspect_build expect. \
+An object made of simple parts from a description or a reference image: {p}generate_procedural_model, then {p}wait_job_finished. \
+A surface look (mossy brick, sci-fi panels): {p}generate_material and apply the returned variant. \
+A character or NPC body: {p}generate_avatar. An animation from a description: {p}generate_animation (R15, up to 10 s); exact keyframes: anim_build. \
+Ready-made items: {p}search_asset then {p}insert_asset, then look inside what was inserted (free models can contain scripts: search_scripts in it and remove anything you did not ask for). \
+These generators need Studio's MCP server and can take a while; if they are not available or fail, build it with the Build kit instead and say so.",
+        p = prefix
+    )
+}
+
 pub fn as_pronesia_tool(tool: &Value) -> Option<Value> {
     let original = tool["name"].as_str()?;
     if WRAPPED.contains(&original) {
@@ -368,6 +384,17 @@ pub fn as_pronesia_tool(tool: &Value) -> Option<Value> {
         out["readOnly"] = json!(true);
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod asset_rule_tests {
+    #[test]
+    fn names_follow_the_client() {
+        let ai = super::asset_rule("roblox_", "run_luau");
+        assert!(ai.contains("roblox_generate_mesh") && ai.contains("roblox_wait_job_finished") && ai.contains("Build kit through run_luau"));
+        let terminal = super::asset_rule("", "pronesia run_luau");
+        assert!(terminal.contains(" generate_mesh,") && !terminal.contains("roblox_"));
+    }
 }
 
 #[cfg(test)]
