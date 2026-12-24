@@ -81,6 +81,9 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   peringatan kesalahan Roblox yang umum), usul perubahan script/instance/dokumen,
   status perubahan, jalankan Luau, baca rig dan bangun animasi, Output Studio, checkpoint dan catatan kerja, dokumen,
   skill.
+- **Cek rencana bangunan**: `inspect_build` dengan `expect` (ukuran W x H x D studs, jumlah part, letak dasar) membandingkan
+  model dengan rencana yang ditulis AI sebelum membangun dan menyebut yang harus diperbaiki (terlalu besar/kecil, terputar,
+  melayang atau terbenam).
 - **Build kit 3D** (sama seperti v1): kode `run_luau` yang memakai `Build.` otomatis mendapat pustaka Build kit
   (`bridge/buildkit.luau`): dinding 0,5 stud dengan lubang pintu dan jendela yang pas, atap, silinder, cermin, grup per
   bagian, dan `Build.finish` yang mengembalikan laporan mutu. `inspect_build` membaca laporan yang sama untuk model mana

@@ -2,6 +2,7 @@
 //! Nama dan argumen mengikuti tools.mjs v1 supaya prompt dan kebiasaan model tetap sama.
 use crate::app::App;
 use crate::buildkit;
+use crate::buildspec;
 use crate::changes::{normalize_path, validate};
 use crate::flow;
 use crate::luaucheck;
@@ -104,7 +105,9 @@ pub fn definitions() -> Vec<Value> {
         tool("read_flow", "List flow boards, or read one board (nodes and links) before editing it with draw_flow mode \"merge\".", json!({ "board": s("Board name or id; omit to list boards") }), &[]),
         tool("run_luau", "Run Luau in the Studio edit DataModel to build or inspect things (one Undo step). print() output and the returned value come back. The Build kit for 3D models is preloaded when the code uses Build. (API: read_skill(\"roblox-3d-modeling\")). Needs the user's approval.", json!({ "code": s("Luau code") }), &["code"]),
         tool("inspect_build", "Quality report of a 3D model in Studio: size in studs, part count, groups, materials, and issues to fix (floating parts, duplicates/z-fighting, walls not 0.5 thick, unanchored, tiny parts). Read-only. path = the model; omitted = the model selected in Studio.",
-            json!({ "path": path_schema("Model path, e.g. [\"Workspace\",\"Rumah\"]") }), &[]),
+            json!({ "path": path_schema("Model path, e.g. [\"Workspace\",\"Rumah\"]"),
+                "expect": { "type": "object", "description": "Optional plan to check the model against, written BEFORE building: { size: [width, height, depth] in studs (a player is 5 tall, a door 4x7, a storey 10-12), parts: [min, max], bottom: y of the ground (usually the top of the baseplate), tolerance: 0.15 }. The result lists what differs and how to fix it.",
+                    "properties": { "size": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }, "parts": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 }, "bottom": { "type": "number" }, "tolerance": { "type": "number" } } } }), &[]),
         // GUI (pipeline RbxUI Studio): layar ditulis sebagai dokumen rbxui, pohon JSON Instance Roblox asli. Sama dengan v1.
         tool("ui_install", "Build a GUI in Studio from an rbxui document (format in read_skill(\"roblox-ui-studio\")): checks it against the Roblox API, uploads attached images, creates the ScreenGuis in StarterGui (old ones of the same name go to ServerStorage.RbxUI_Backup) and installs the RbxUINative LocalScript (auto-scale, open/close interactions, button effects). One Undo step. Image values: rbxassetid://… or attachment:<id> of an image the user attached (uploaded to Roblox automatically). After it, take a screenshot and compare with the request and the checklist. Needs the user's approval.",
             json!({ "rbxui": s("The rbxui document as valid JSON text (double quotes, commas between items): {\"format\":\"rbxui\",\"version\":1,\"name\":…,\"screens\":[ScreenGui…]} (a bare ScreenGui also works)") }), &["rbxui"]),
@@ -708,7 +711,18 @@ impl ToolCtx {
             }
             "inspect_build" => {
                 let path = studio_path(&args, "path").unwrap_or_default();
-                self.luau_returned(&buildkit::inspect_code(&path)).await
+                let report = self.luau_returned(&buildkit::inspect_code(&path)).await?;
+                if args["expect"].is_null() {
+                    return Ok(report);
+                }
+                let text = report.as_str().map(String::from).unwrap_or_else(|| report.to_string());
+                let spec = buildspec::compare(&text, &args["expect"])?;
+                let next = if spec["matches"] == true {
+                    "Size and counts match the plan. Still check the Issues list and a studio_screenshot views [\"all\"]."
+                } else {
+                    "Fix every item in fix, then run inspect_build with the same expect again."
+                };
+                Ok(json!({ "report": text, "spec": spec, "next": next }))
             }
             "ui_examples" => match args["id"].as_str().filter(|id| !id.trim().is_empty()) {
                 Some(id) => Ok(json!(rbxui::read_example(id)?)),

@@ -5,6 +5,7 @@ pub mod app;
 pub mod ask;
 pub mod attachments;
 pub mod buildkit;
+pub mod buildspec;
 pub mod changes;
 pub mod chatctx;
 pub mod flow;
