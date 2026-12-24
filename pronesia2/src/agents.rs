@@ -110,7 +110,7 @@ pub fn parse(content: &str, id: &str) -> R<Agent> {
 
 /// Apakah nama tool cocok dengan daftar tool agen ("*", nama persis, atau pola seperti roblox_*).
 pub fn allows(agent: &Agent, tool: &str) -> bool {
-    agent.tools.iter().any(|pattern| glob(&pattern.to_lowercase(), &tool.to_lowercase()))
+    crate::tools::names_for(tool).iter().any(|tool| agent.tools.iter().any(|pattern| glob(&pattern.to_lowercase(), &tool.to_lowercase())))
 }
 
 fn glob(pattern: &str, text: &str) -> bool {

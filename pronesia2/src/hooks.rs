@@ -35,8 +35,10 @@ pub fn tool_matches(pattern: &str, name: &str, changing: bool) -> bool {
     if parts.is_empty() {
         return changing;
     }
-    let name = name.to_lowercase();
-    parts.iter().any(|part| glob(&part.to_lowercase(), &name))
+    crate::tools::names_for(name).iter().any(|name| {
+        let name = name.to_lowercase();
+        parts.iter().any(|part| glob(&part.to_lowercase(), &name))
+    })
 }
 
 fn glob(pattern: &str, text: &str) -> bool {
@@ -459,6 +461,8 @@ mod tests {
         assert!(!tool_matches("", "read_script", false));
         assert!(tool_matches("*", "read_script", false));
         assert!(tool_matches("propose_change, roblox_*", "Roblox_insert_model", false));
+        assert!(tool_matches("propose_change", "edit_script", true), "edit_script also proposes script changes");
+        assert!(!tool_matches("edit_script", "propose_change", true));
         assert!(!tool_matches("roblox_*", "run_luau", true));
         assert!(tool_matches("a*b*c", "axxbyyc", false));
         assert!(!tool_matches("a*b*c", "ac", false));
