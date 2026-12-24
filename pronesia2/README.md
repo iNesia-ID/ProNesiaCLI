@@ -39,6 +39,11 @@ terbuka (aplikasi dibuka belakangan, dibuka ulang, atau sambungan putus). Setela
 terbuka tetap tersambung dengan plugin lamanya, dan lencana menulis "plugin versi lama" sampai Studio memuat plugin
 baru (otomatis kalau pengaturan Studio "Reload plugin on file changes" menyala, atau saat place dibuka lagi).
 
+**Memperbarui tanpa menutup Studio**: nyalakan sekali setelan resmi Studio **File > Studio Settings > tab Studio >
+Reload plugin on file changes**. Setelah itu cukup buka `pronesia2.exe` yang baru: versi lama dihentikan, plugin baru
+ditulis ke folder Plugins, Studio memuatnya sendiri, dan plugin menyambung lagi. Pengaturan aplikasi menunjukkan apakah
+setelan itu sudah menyala (dibaca dari berkas setelan Studio, tidak pernah diubah).
+
 Kalau ada yang gagal, aplikasi menampilkan kotak pesan dan mencatatnya di `pronesia2.log` di folder data. Membuka exe
 versi baru saat versi lama masih jalan menghentikan versi lama lebih dulu.
 

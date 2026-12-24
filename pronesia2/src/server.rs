@@ -412,12 +412,15 @@ async fn asset(axum::extract::Path(file): axum::extract::Path<String>) -> Respon
 }
 
 fn status_json(app: &App, project: &str) -> R<Value> {
+    let outdated = app.hub.connector(project).is_some_and(|build| build != crate::install::connector_build());
     Ok(json!({
         "revision": app.hub.revision(),
         "places": app.hub.places(),
         "connected": app.hub.is_connected(project),
         // Studio tersambung, tapi masih menjalankan plugin yang lebih lama dari yang terpasang (tetap berfungsi).
-        "pluginOutdated": app.hub.connector(project).is_some_and(|build| build != crate::install::connector_build()),
+        "pluginOutdated": outdated,
+        // Hanya saat plugin lama masih berjalan: apakah Studio akan memuat plugin baru sendiri.
+        "studioReloadsPlugins": if outdated { json!(crate::install::studio_reloads_plugins()) } else { Value::Null },
         "pending": app.pending_count(project),
         "terminals": app.terminals.versions(project),
     }))
@@ -1071,6 +1074,7 @@ async fn settings_get(State(app): S) -> R<AxJson<Value>> {
         "version": crate::VERSION, "dataRoot": app.store.root, "port": app.port(),
         "cliPaths": app.store.config()["cliPaths"], "pluginsDir": plugins, "pluginInstalled": installed,
         "animatorInstalled": crate::install::animator_installed(None),
+        "studioReloadsPlugins": crate::install::studio_reloads_plugins(),
         "luauLsp": crate::luaulsp::status(&app.store),
         "exe": app.exe,
     })))
@@ -1150,8 +1154,13 @@ async fn hosted_example() -> AxJson<Value> {
 
 async fn animator_install() -> R<AxJson<Value>> {
     let written = crate::install::install_animator(None)?;
-    let message =
-        if written.is_some() { "ProNesia Animator terpasang. Tutup lalu buka lagi place di Roblox Studio." } else { "ProNesia Animator sudah terbaru." };
+    let message = if written.is_none() {
+        "ProNesia Animator sudah terbaru."
+    } else if crate::install::studio_reloads_plugins() == Some(true) {
+        "ProNesia Animator terpasang. Studio memuatnya sendiri tanpa ditutup."
+    } else {
+        "ProNesia Animator terpasang. Buka lagi place di Roblox Studio supaya termuat."
+    };
     Ok(AxJson(json!({ "path": written, "message": message })))
 }
 
@@ -1164,10 +1173,10 @@ async fn animator_remove() -> R<AxJson<Value>> {
 async fn plugin_install(State(app): S) -> R<AxJson<Value>> {
     let path = crate::install::install(&app.store, None)?;
     *app.notice.lock().unwrap() = None;
-    let message = if app.hub.places().is_empty() {
-        "Plugin penghubung terpasang. Studio yang sudah terbuka memuat plugin baru saat place dibuka lagi; setelah itu plugin menyambung sendiri setiap kali aplikasi atau Studio dibuka."
-    } else {
-        "Plugin penghubung diperbarui. Studio tetap tersambung dengan plugin yang sedang berjalan; versi baru dipakai saat Studio memuat ulang plugin."
+    let message = match crate::install::studio_reloads_plugins() {
+        Some(true) => "Plugin penghubung terpasang. Studio memuat plugin baru sendiri (setelan \"Reload plugin on file changes\" menyala), tanpa ditutup.",
+        _ if app.hub.places().is_empty() => "Plugin penghubung terpasang. Studio yang sudah terbuka memuat plugin baru saat place dibuka lagi; setelah itu plugin menyambung sendiri setiap kali aplikasi atau Studio dibuka.",
+        _ => "Plugin penghubung diperbarui. Studio tetap tersambung dengan plugin yang sedang berjalan; versi baru dipakai saat place dibuka lagi. Supaya berikutnya langsung dipakai: di Studio buka File > Studio Settings, tab Studio, nyalakan \"Reload plugin on file changes\".",
     };
     Ok(AxJson(json!({ "path": path, "message": message })))
 }

@@ -71,10 +71,13 @@ async function loadState() {
 function applyStatus(st) {
   S.status = st;
   const conn = $("conn");
-  conn.textContent = st.connected ? (st.pluginOutdated ? "Studio terhubung (plugin versi lama)" : "Studio terhubung")
+  const reloadOff = st.studioReloadsPlugins === false;
+  conn.textContent = st.connected ? (st.pluginOutdated ? (reloadOff ? "Studio terhubung (plugin lama: buka lagi place)" : "Studio terhubung (plugin versi lama)") : "Studio terhubung")
     : st.places.length ? "Studio terhubung ke place lain (pilih di daftar place)" : "Studio belum terhubung";
   conn.title = st.connected && st.pluginOutdated
-    ? "Studio masih menjalankan plugin penghubung yang lama. Semuanya tetap berfungsi; versi baru dipakai saat Studio memuat ulang plugin (misalnya saat place dibuka lagi)."
+    ? (st.studioReloadsPlugins === true
+      ? "Studio sedang memuat plugin penghubung yang baru sendiri (setelan Reload plugin on file changes menyala). Semuanya tetap berfungsi sementara itu."
+      : "Studio masih menjalankan plugin penghubung yang lama. Semuanya tetap berfungsi; versi baru dipakai saat place dibuka lagi. Supaya pembaruan berikutnya langsung dipakai tanpa menutup Studio: File > Studio Settings, tab Studio, nyalakan \"Reload plugin on file changes\".")
     : "Plugin di Studio mencari aplikasi ini terus-menerus dan menyambung sendiri.";
   conn.className = "badge " + (st.connected ? "on" : "off");
   const pend = $("pending");
@@ -1146,6 +1149,11 @@ $("cp-save").addEventListener("click", guard(async () => {
 async function loadSettings() {
   const s = await api("/api/settings");
   $("set-plugin").textContent = s.pluginsDir ? (s.pluginInstalled ? "Terpasang di " : "Belum terpasang. Folder plugin: ") + s.pluginsDir : "Folder plugin Roblox Studio tidak ditemukan di PC ini.";
+  $("set-reload").textContent = s.studioReloadsPlugins === true
+    ? "Pembaruan tanpa menutup Studio: aktif. Setiap kali pronesia2.exe yang lebih baru dibuka, plugin baru ditulis dan Studio memuatnya sendiri."
+    : s.studioReloadsPlugins === false
+      ? "Pembaruan tanpa menutup Studio: belum aktif. Di Studio buka File > Studio Settings, tab Studio, lalu nyalakan \"Reload plugin on file changes\". Setelah itu plugin baru langsung dipakai tanpa membuka ulang place."
+      : "Supaya plugin baru langsung dipakai tanpa menutup Studio, nyalakan \"Reload plugin on file changes\" di File > Studio Settings, tab Studio.";
   for (const n of ["claude", "codex", "gemini", "devin"]) $("cli-" + n).value = (s.cliPaths && s.cliPaths[n]) || "";
   $("anim-plugin").textContent = !s.pluginsDir ? "" : s.animatorInstalled ? "Terpasang di " + s.pluginsDir : "Belum terpasang.";
   const lsp = s.luauLsp || {};
