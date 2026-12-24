@@ -68,7 +68,7 @@ main{flex:1;min-height:0;position:relative}
 .editor{flex:1;min-height:300px;font:13px/1.45 var(--mono);resize:none;white-space:pre}
 .code{margin:0;flex:1;overflow:auto;background:#0b0e17;border:1px solid var(--line);border-radius:8px;padding:8px;font:12.5px/1.45 var(--mono);white-space:pre}
 .logs{min-height:0}
-.log-warn{color:var(--warn)}.log-error{color:var(--bad)}.log-info{color:#7fb0ff}
+.log-link{color:#7fb0ff;text-decoration:underline;cursor:pointer;font-size:.92em}.log-warn{color:var(--warn)}.log-error{color:var(--bad)}.log-info{color:#7fb0ff}
 .tree{background:#0b0e17;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:13px}
 .node{padding:2px 4px;border-radius:4px;cursor:pointer;white-space:nowrap}
 .node:hover{background:var(--panel2)}.node.active{background:#24304f}

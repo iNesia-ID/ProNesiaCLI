@@ -107,6 +107,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/logs", get(logs_list))
         .route("/api/screen", get(screen_get))
         .route("/api/logs/clear", post(logs_clear))
+        .route("/api/logs/problems", get(logs_problems))
         .route("/api/skills", get(skills_list))
         .route("/api/skill", get(skill_read))
         .route("/api/skill/source", get(skill_source))
@@ -886,7 +887,20 @@ async fn ai_undo(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>>
 async fn logs_list(State(app): S, query: Q) -> R<AxJson<Value>> {
     let project = safe_id(q(&query, "project")?)?;
     let after: u64 = query.get("after").and_then(|v| v.parse().ok()).unwrap_or(0);
-    Ok(AxJson(json!({ "entries": app.hub.logs(&project, after, 1000) })))
+    let mut entries = app.hub.logs(&project, after, 1000);
+    // Baris yang menyebut script dan baris diberi lokasinya di mode edit, supaya bisa diklik di tab Output.
+    for entry in entries.iter_mut() {
+        if let Some((script, line)) = entry["message"].as_str().and_then(crate::playtest::location) {
+            entry["location"] = json!({ "script": script, "line": line });
+        }
+    }
+    Ok(AxJson(json!({ "entries": entries })))
+}
+
+/// Ringkasan galat Output untuk tombol "Perbaiki dengan AI".
+async fn logs_problems(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let project = safe_id(q(&query, "project")?)?;
+    Ok(AxJson(crate::playtest::problems(&app.hub.logs(&project, 0, 3000), None)))
 }
 
 async fn logs_clear(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {

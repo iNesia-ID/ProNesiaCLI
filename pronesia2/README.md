@@ -81,6 +81,9 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   peringatan kesalahan Roblox yang umum), usul perubahan script/instance/dokumen,
   status perubahan, jalankan Luau, baca rig dan bangun animasi, Output Studio, checkpoint dan catatan kerja, dokumen,
   skill.
+- **Output yang bisa diklik**: baris galat di tab Output yang menyebut script punya tautan **buka** (membuka script di baris itu
+  di Studio) dan **perbaiki dengan AI** (chat baru berisi galat, script dan barisnya). Tombol **Perbaiki galat dengan AI**
+  mengirim semua galat berbeda sekaligus.
 - **API Roblox yang usang**: daftar resmi dari referensi API Roblox (repo Roblox/creator-docs: 52 class, 573 member,
   12 global, 171 enum bertanda Deprecated) tertanam di aplikasi. Script yang diusulkan, `check_luau` dan `run_luau`
   memberi peringatan per baris dengan pengganti dari dokumentasi resmi (misalnya `BodyVelocity` → `LinearVelocity`,
