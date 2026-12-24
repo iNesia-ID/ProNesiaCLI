@@ -208,6 +208,11 @@ impl Terminals {
     }
 
     /// Terminal yang masih hidup, di semua place.
+    /// Terminal yang masih hidup di satu place.
+    pub fn alive_in(&self, project: &str) -> usize {
+        self.map.lock().unwrap().values().filter(|t| t.project == project && t.alive.load(Ordering::Relaxed)).count()
+    }
+
     pub fn alive_count(&self) -> usize {
         self.map.lock().unwrap().values().filter(|t| t.alive.load(Ordering::Relaxed)).count()
     }

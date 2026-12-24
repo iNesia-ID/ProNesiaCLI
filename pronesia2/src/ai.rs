@@ -199,6 +199,21 @@ fn system_prompt(ctx: &ToolCtx) -> String {
 }
 
 impl Ai {
+    /// Per place: jawaban AI yang sedang berjalan, dan berapa yang menunggu persetujuan (untuk tab place).
+    pub fn activity(&self) -> HashMap<String, (usize, usize)> {
+        let runs = self.runs.lock().unwrap();
+        let mut out: HashMap<String, (usize, usize)> = HashMap::new();
+        for run in runs.values().filter(|r| *r.status.lock().unwrap() == "running") {
+            out.entry(run.project.clone()).or_default().0 += 1;
+        }
+        for (run_id, _) in self.approvals.lock().unwrap().values() {
+            if let Some(run) = runs.get(run_id) {
+                out.entry(run.project.clone()).or_default().1 += 1;
+            }
+        }
+        out
+    }
+
     pub fn active_run(&self, chat: &str) -> Option<Arc<Run>> {
         self.runs.lock().unwrap().values().find(|r| r.chat == chat && *r.status.lock().unwrap() == "running").cloned()
     }

@@ -48,7 +48,35 @@ function updateTitle() {
   const parts = [S.termTitle, placeName(S.project), "ProNesia CLI 2"].filter(Boolean);
   document.title = parts.join(" · ");
 }
-$("place").addEventListener("change", () => { S.project = $("place").value; rememberProject(); resetProject(); });
+// Pindah place (tab, daftar Place, atau otomatis). AI dan terminal place lain tetap berjalan di server; yang
+// diingat per place hanya tampilannya (tab, chat, terminal), supaya kembali ke tab itu persis seperti ditinggal.
+S.placeUi = {};
+function switchPlace(project) {
+  if (!project || project === S.project) return;
+  S.placeUi[S.project] = { tab: S.tab, chat: S.chat, term: S.term };
+  S.project = project; S.termTitle = ""; rememberProject();
+  const sel = $("place");
+  if (![...sel.options].some((o) => o.value === project)) sel.append(el("option", { value: project }, placeName(project)));
+  sel.value = project;
+  resetProject(S.placeUi[project]);
+  renderPlaceTabs(S.status);
+}
+$("place").addEventListener("change", () => switchPlace($("place").value));
+function renderPlaceTabs(st) {
+  const tabs = (st && st.placeTabs) || [];
+  const nav = $("place-tabs");
+  nav.classList.toggle("hidden", tabs.length < 2);
+  nav.textContent = "";
+  for (const t of tabs) {
+    const b = el("button", { class: t.project === S.project ? "active" : "", title: t.connected ? "Studio tersambung" : "Studio tidak tersambung", onclick: () => switchPlace(t.project) },
+      el("span", { class: "dot" + (t.connected ? " on" : "") }), t.name || t.project);
+    if (t.approvals) b.append(el("span", { class: "tag need", title: "AI menunggu persetujuanmu" }, "perlu kamu"));
+    else if (t.aiRunning) b.append(el("span", { class: "tag busy", title: "AI sedang bekerja di place ini" }, "AI jalan"));
+    if (t.pending) b.append(el("span", { class: "tag need", title: "Usulan perubahan menunggu" }, t.pending + " usulan"));
+    if (t.terminals) b.append(el("span", { class: "tag", title: "Terminal terbuka di place ini" }, "terminal " + t.terminals));
+    nav.append(b);
+  }
+}
 // Jendela tambahan: untuk Studio lain yang tersambung (yang pertama selain place jendela ini), atau place ini juga.
 $("new-window").addEventListener("click", guard(async () => {
   const other = ((S.status && S.status.places) || []).find((p) => p.project !== S.project);
@@ -58,9 +86,11 @@ $("new-window").addEventListener("click", guard(async () => {
   else if (r.url) window.open(r.url, "_blank");
 }));
 
-function resetProject() {
+function resetProject(restore) {
   S.term = null; S.chat = null; S.run = null; S.doc = null; S.attached = []; showAttached(); S.exPath = null; S.logsAfter = 0; $("logs").textContent = ""; S.changesShown = "";
-  $("ai-log").textContent = ""; S.revision = 0; refreshTab().catch(() => {});
+  $("ai-log").textContent = ""; S.revision = 0;
+  if (restore) { S.chat = restore.chat || null; S.term = restore.term || null; }
+  if (restore && restore.tab && restore.tab !== S.tab) showTab(restore.tab); else refreshTab().catch(() => {});
 }
 
 async function loadState() {
@@ -108,14 +138,14 @@ function applyStatus(st) {
   S.seenPlaces = new Set(st.places.map((p) => p.project));
   if (!st.connected && fresh.length && !S.run) {
     const place = fresh[0];
-    S.project = place.project; rememberProject();
     toast("Studio tersambung: pindah ke " + (place.name || place.project) + ".");
-    loadState().then(resetProject).catch(() => {});
+    loadState().then(() => switchPlace(place.project)).catch(() => {});
     return;
   }
   // Studio kedua tersambung sementara place jendela ini juga tersambung: tawarkan jendela sendiri untuknya.
   const other = fresh.find((p) => p.project !== S.project);
-  if (st.connected && other && seen.size) toast("Studio lain tersambung: " + (other.name || other.project) + ". Tekan Jendela baru untuk mengerjakannya di jendela sendiri.");
+  if (st.connected && other && seen.size) toast("Studio lain tersambung: " + (other.name || other.project) + ". Buka tabnya di atas, atau Jendela baru untuk jendela sendiri.");
+  renderPlaceTabs(st);
   $("new-window").classList.toggle("hidden", st.places.length < 2);
   updateTitle();
   if (st.places.some((p) => !names.has(p.project))) loadState().catch(() => {});

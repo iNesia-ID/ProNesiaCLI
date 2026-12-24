@@ -128,6 +128,15 @@ async fn window_needs_launch_code_host_and_origin() {
     assert!(env.post("/api/window/new", json!({ "project": "../x" })).await.status().is_client_error());
     let odd = env.app.launch_url() + "&project=a%2Fb";
     assert_eq!(env.http.get(odd).send().await.unwrap().headers()["location"], "/", "kunci place tidak sah diabaikan");
+    // Tab place: dua Studio tersambung, keduanya jadi tab dengan aktivitasnya; place jendela ini ikut walau tidak tersambung.
+    env.app.hub.connect("place_a", "s1", "Game A").unwrap();
+    env.app.hub.connect("place_b", "s2", "Game B").unwrap();
+    let state = env.get("/api/state?project=place_77").await;
+    let tabs = state["status"]["placeTabs"].as_array().unwrap();
+    let names: Vec<&str> = tabs.iter().map(|t| t["project"].as_str().unwrap()).collect();
+    assert_eq!(names, ["place_a", "place_b", "place_77"], "{tabs:?}");
+    assert_eq!((tabs[0]["connected"].as_bool(), tabs[2]["connected"].as_bool()), (Some(true), Some(false)));
+    assert_eq!((tabs[1]["aiRunning"].as_u64(), tabs[1]["pending"].as_u64(), tabs[1]["terminals"].as_u64()), (Some(0), Some(0), Some(0)));
     let page = env.http.get(format!("{}/", env.base)).header("cookie", &env.cookie).send().await.unwrap();
     assert_eq!(page.status(), 200);
     assert!(page.text().await.unwrap().contains("/assets/app.js"));

@@ -40,7 +40,10 @@ terbuka tetap tersambung dengan plugin lamanya, dan lencana menulis "plugin vers
 baru (otomatis kalau pengaturan Studio "Reload plugin on file changes" menyala, atau saat place dibuka lagi).
 
 **Beberapa Studio sekaligus**: semua Studio di PC ini tersambung ke satu ProNesia CLI 2 (satu port dan token), dan
-tiap place muncul di daftar Place. Untuk mengerjakan dua game berdampingan, tekan **Jendela baru**: jendela kedua
+tiap place muncul sebagai **tab** di bawah judul. Pindah tab tidak menghentikan apa pun: AI dan terminal di place
+lain tetap berjalan, tabnya menandai "AI jalan", "perlu kamu" (menunggu persetujuan), usulan yang menunggu dan terminal
+yang terbuka, dan kembali ke tab membuka lagi tab, chat dan terminal yang terakhir dipakai di place itu. Untuk melihat
+dua game sekaligus, tekan **Jendela baru**: jendela kedua
 dibuka untuk Studio lain yang tersambung, dan tiap jendela memegang place-nya sendiri (judul jendela memuat nama
 place). Menutup jendela tambahan tidak menghentikan aplikasi; menutup jendela utama atau Keluar menghentikan semuanya.
 

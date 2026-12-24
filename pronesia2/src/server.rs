@@ -429,7 +429,28 @@ fn status_json(app: &App, project: &str) -> R<Value> {
         "studioReloadsPlugins": if outdated { json!(crate::install::studio_reloads_plugins()) } else { Value::Null },
         "pending": app.pending_count(project),
         "terminals": app.terminals.versions(project),
+        "placeTabs": place_tabs(app, project),
     }))
+}
+
+/// Tab place: tiap Studio yang tersambung (dan place jendela ini), dengan apa yang sedang berjalan di sana, supaya
+/// pindah tab tidak menghentikan apa pun dan place lain yang butuh perhatian terlihat.
+fn place_tabs(app: &App, current: &str) -> Vec<Value> {
+    let activity = app.ai.activity();
+    let mut tabs: Vec<Value> = app.hub.places();
+    if !tabs.iter().any(|p| p["project"] == current) {
+        tabs.push(json!({ "project": current, "name": "" }));
+    }
+    for tab in tabs.iter_mut() {
+        let project = tab["project"].as_str().unwrap_or("").to_string();
+        let (running, approvals) = activity.get(&project).copied().unwrap_or((0, 0));
+        tab["connected"] = json!(app.hub.is_connected(&project));
+        tab["aiRunning"] = json!(running);
+        tab["approvals"] = json!(approvals);
+        tab["pending"] = json!(app.pending_count(&project));
+        tab["terminals"] = json!(app.terminals.alive_in(&project));
+    }
+    tabs
 }
 
 async fn api_state(State(app): S, query: Q) -> R<AxJson<Value>> {
