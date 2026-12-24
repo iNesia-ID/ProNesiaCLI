@@ -81,6 +81,10 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   peringatan kesalahan Roblox yang umum), usul perubahan script/instance/dokumen,
   status perubahan, jalankan Luau, baca rig dan bangun animasi, Output Studio, checkpoint dan catatan kerja, dokumen,
   skill.
+- **Cek tipe Luau (luau-lsp)**: di Pengaturan, tombol **Unduh dan pasang luau-lsp** mengunduh luau-lsp 1.71.0 (open source,
+  MIT) dari rilis resminya (SHA-256 dicek) dan definisi tipe Roblox. Setelah itu script yang diusulkan dan `check_luau`
+  juga dicek nama property/method-nya (`Part.Anchord`, `tween:Paly()`, global salah ketik). Tidak ada yang diunduh
+  sebelum tombol itu ditekan.
 - **Audit place sekali klik**: tombol **Audit place** di tab Output (dan tool `audit_place`) memeriksa semua script: remote
   tanpa validasi, client yang mengirim harga atau mengubah leaderstats, backdoor model gratis (`require(id)`, `loadstring`,
   string tersamar), DataStore tanpa pcall/BindToClose, kerja tiap frame, loop `wait()`, Touched tanpa debounce. Setiap

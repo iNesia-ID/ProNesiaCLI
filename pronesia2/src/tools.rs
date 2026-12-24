@@ -495,6 +495,7 @@ impl ToolCtx {
             let before = luaucheck::lint(previous, &at);
             warnings.retain(|w| !before.iter().any(|b| strip_lines(b) == strip_lines(w)));
         }
+        warnings.extend(self.type_check(source).await);
         match self.compile(source).await {
             Ok(None) => {}
             Ok(Some(error)) => {
@@ -532,6 +533,14 @@ impl ToolCtx {
         }
     }
 
+    /// Cek tipe dengan luau-lsp kalau pengguna sudah memasangnya (Pengaturan); kosong kalau belum.
+    async fn type_check(&self, source: &str) -> Vec<String> {
+        match crate::luaulsp::check_source(&self.app.store, source).await {
+            Ok(found) => found,
+            Err(e) => vec![format!("Type check skipped: {}", e.message)],
+        }
+    }
+
     /// check_luau: kompilasi dan peringatan tanpa mengubah apa pun.
     async fn check_luau(&self, args: &Value) -> R<Value> {
         let path = studio_path(args, "path");
@@ -543,7 +552,8 @@ impl ToolCtx {
         check(source.len() <= luaucheck::COMPILE_MAX_BYTES, "Code too long (max 700 KB)")?;
         let class = args["className"].as_str().filter(|c| matches!(*c, "Script" | "LocalScript" | "ModuleScript"));
         let at = luaucheck::Where { class, root: path.as_ref().and_then(|p| p.first().map(String::as_str)) };
-        let warnings = luaucheck::lint(&source, &at);
+        let mut warnings = luaucheck::lint(&source, &at);
+        warnings.extend(self.type_check(&source).await);
         let mut out = match self.compile(&source).await {
             Ok(None) => json!({ "compiles": true }),
             Ok(Some(error)) => json!({ "compiles": false, "error": error }),
@@ -551,6 +561,11 @@ impl ToolCtx {
         };
         out["warnings"] = json!(warnings);
         out["deprecatedList"] = json!(crate::deprecated::version());
+        out["typeCheck"] = json!(if crate::luaulsp::ready(&self.app.store) {
+            "luau-lsp with Roblox type definitions"
+        } else {
+            "off (install luau-lsp in Settings to check property and method names)"
+        });
         out["checked"] = json!("Syntax with Studio's Luau compiler plus common Roblox mistakes and the official list of deprecated APIs. Types and engine APIs are not checked: verify APIs with read_roblox_doc and behaviour with playtest.");
         Ok(out)
     }

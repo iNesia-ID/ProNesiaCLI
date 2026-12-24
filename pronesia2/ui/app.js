@@ -1113,6 +1113,9 @@ async function loadSettings() {
   $("set-plugin").textContent = s.pluginsDir ? (s.pluginInstalled ? "Terpasang di " : "Belum terpasang. Folder plugin: ") + s.pluginsDir : "Folder plugin Roblox Studio tidak ditemukan di PC ini.";
   for (const n of ["claude", "codex", "gemini", "devin"]) $("cli-" + n).value = (s.cliPaths && s.cliPaths[n]) || "";
   $("anim-plugin").textContent = !s.pluginsDir ? "" : s.animatorInstalled ? "Terpasang di " + s.pluginsDir : "Belum terpasang.";
+  const lsp = s.luauLsp || {};
+  $("lsp-status").textContent = lsp.installed ? "Terpasang (luau-lsp " + lsp.version + ")" + (lsp.definitionsAgeDays != null ? ", definisi Roblox " + lsp.definitionsAgeDays + " hari" : "") + "." : "Belum terpasang.";
+  $("lsp-enabled").checked = !!lsp.installed && lsp.enabled !== false; $("lsp-enabled").disabled = !lsp.installed; $("lsp-remove").disabled = !lsp.installed;
   $("anim-remove").disabled = !s.animatorInstalled;
   $("set-about").textContent = `Versi: ${s.version}\nPort: ${s.port}\nFolder data: ${s.dataRoot}\nAplikasi: ${s.exe}`;
 }
@@ -1138,6 +1141,9 @@ $("rules-save").addEventListener("click", guard(async () => {
 }));
 $("rules-reload").addEventListener("click", guard(loadRules));
 function animatorSay(text) { const out = $("anim-result"); out.classList.remove("hidden"); out.textContent = text; }
+$("lsp-install").addEventListener("click", guard(async () => { $("lsp-status").textContent = "Mengunduh…"; const r = await api("/api/luau-lsp/install", {}); toast(r.message); loadSettings(); }));
+$("lsp-remove").addEventListener("click", guard(async () => { if (!confirm("Hapus luau-lsp?")) return; await api("/api/luau-lsp/remove", {}); loadSettings(); }));
+$("lsp-enabled").addEventListener("change", guard(async () => { await api("/api/luau-lsp/enable", { enabled: $("lsp-enabled").checked }); loadSettings(); }));
 $("anim-install").addEventListener("click", guard(async () => { animatorSay("Memasang…"); const r = await api("/api/plugin/animator", {}); animatorSay(r.message); loadSettings(); }));
 $("anim-remove").addEventListener("click", guard(async () => {
   if (!confirm("Lepas plugin ProNesia Animator dari Roblox Studio?")) return;

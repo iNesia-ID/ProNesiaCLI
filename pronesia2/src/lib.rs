@@ -14,6 +14,7 @@ pub mod flow;
 pub mod hooks;
 pub mod install;
 pub mod luaucheck;
+pub mod luaulsp;
 pub mod mcp;
 pub mod memory;
 pub mod playtest;
