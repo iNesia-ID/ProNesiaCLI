@@ -84,14 +84,35 @@ document.addEventListener("keydown", (e) => {
   if (t && tabs.length > 1) { e.preventDefault(); switchPlace(t.project); }
 });
 // Tab place: satu per Studio yang tersambung. Yang aktif disorot dan disebut di kanan, karena semua menu di bawah
-// (AI, Terminal, Output, Perubahan, …) mengikuti tab ini. Nama kembar diberi nomor place supaya bisa dibedakan.
+// (AI, Terminal, Output, Perubahan, …) mengikuti tab ini. Nama kembar diberi nomor supaya bisa dibedakan.
+//
+// Status datang berkali-kali per detik saat Studio menulis Output atau AI bekerja. Kalau tab dibangun ulang setiap
+// kali, tombol yang sedang diklik hilang di antara tekan dan lepas (klik tidak jalan), dan daftar "Place lain" yang
+// sedang terbuka tertutup lagi. Jadi tab hanya dibangun ulang kalau isinya berubah, tidak pernah saat tombol mouse
+// sedang ditekan di atasnya atau daftar "Place lain" sedang dipakai, dan kliknya ditangani sekali di bilah tab.
+let tabsKey = "", tabsHeld = false, tabsWaiting = null;
+const tabsNav = $("place-tabs");
+tabsNav.addEventListener("pointerdown", () => { tabsHeld = true; });
+window.addEventListener("pointerup", () => { if (!tabsHeld) return; tabsHeld = false; setTimeout(flushPlaceTabs, 0); });
+tabsNav.addEventListener("click", (e) => {
+  const pop = e.target.closest && e.target.closest("[data-pop]");
+  if (pop) { guard(() => openWindow(pop.dataset.pop))(); return; }
+  const tab = e.target.closest && e.target.closest("[data-project]");
+  if (tab) switchPlace(tab.dataset.project);
+});
+function flushPlaceTabs() { if (tabsWaiting) { const st = tabsWaiting; tabsWaiting = null; renderPlaceTabs(st); } }
 function renderPlaceTabs(st) {
   const tabs = (st && st.placeTabs) || [];
-  const nav = $("place-tabs");
+  const others = (S.allProjects || []).filter((p) => !tabs.some((t) => t.project === p));
+  const key = JSON.stringify([S.project, tabs.map((t) => [t.project, t.name, t.connected, t.placeId, t.aiRunning, t.approvals, t.pending, t.terminals]), others.map((p) => [p, placeName(p)])]);
+  if (key === tabsKey) return;
+  const picking = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("ptab-more");
+  if (tabsHeld || picking) { tabsWaiting = st; return; }
+  tabsKey = key;
   const show = tabs.length > 1;
-  nav.classList.toggle("hidden", !show);
+  tabsNav.classList.toggle("hidden", !show);
   document.querySelector("label.place").classList.toggle("hidden", show);
-  nav.textContent = "";
+  tabsNav.textContent = "";
   if (!show) return;
   const count = {}; const seen = {};
   for (const t of tabs) { const n = t.name || placeName(t.project); count[n] = (count[n] || 0) + 1; }
@@ -102,23 +123,23 @@ function renderPlaceTabs(st) {
     const active = t.project === S.project;
     const hint = [t.connected ? "Studio tersambung" : "Studio tidak tersambung", t.placeId ? "PlaceId " + t.placeId : "belum dipublikasikan", "Ctrl+" + (i + 1)].join(" · ");
     const tab = el("div", { class: "ptab" + (active ? " active" : ""), title: hint });
-    const main = el("button", { class: "ptab-main", onclick: () => switchPlace(t.project) },
+    const main = el("button", { class: "ptab-main", "data-project": t.project },
       el("span", { class: "dot" + (t.connected ? " on" : "") }), el("span", { class: "ptab-name" }, label));
     if (t.approvals) main.append(el("span", { class: "tag need", title: "AI menunggu persetujuanmu di place ini" }, "perlu kamu"));
     else if (t.aiRunning) main.append(el("span", { class: "tag busy", title: "AI sedang bekerja di place ini" }, "AI bekerja"));
     if (t.pending) main.append(el("span", { class: "tag need", title: "Usulan perubahan menunggu di tab Perubahan" }, t.pending + " usulan"));
     if (t.terminals) main.append(el("span", { class: "tag", title: "Terminal yang terbuka di place ini" }, t.terminals + " terminal"));
-    tab.append(main, el("button", { class: "ptab-pop", title: "Buka " + label + " di jendela baru", onclick: guard(() => openWindow(t.project)) }, "⧉"));
-    nav.append(tab);
+    tab.append(main, el("button", { class: "ptab-pop", "data-pop": t.project, title: "Buka " + label + " di jendela baru" }, "⧉"));
+    tabsNav.append(tab);
   });
-  const others = (S.allProjects || []).filter((p) => !tabs.some((t) => t.project === p));
   if (others.length) {
-    const pick = el("select", { class: "ptab-more", title: "Buka place yang Studio-nya sedang tidak tersambung", onchange: (e) => { const v = e.target.value; e.target.value = ""; if (v) switchPlace(v); } },
-      el("option", { value: "" }, "Place lain…"));
+    const pick = el("select", { class: "ptab-more", title: "Buka place yang Studio-nya sedang tidak tersambung" }, el("option", { value: "" }, "Place lain…"));
     for (const p of others) pick.append(el("option", { value: p }, placeName(p) + " (tidak tersambung)"));
-    nav.append(pick);
+    pick.addEventListener("change", () => { const v = pick.value; pick.blur(); if (v) switchPlace(v); });
+    pick.addEventListener("blur", () => setTimeout(flushPlaceTabs, 0));
+    tabsNav.append(pick);
   }
-  nav.append(el("span", { class: "ptab-now" }, "Semua menu di bawah untuk: ", el("b", {}, placeName(S.project))));
+  tabsNav.append(el("span", { class: "ptab-now" }, "Semua menu di bawah untuk: ", el("b", {}, placeName(S.project))));
 }
 function resetProject(restore) {
   S.term = null; S.chat = null; S.run = null; S.doc = null; S.attached = []; showAttached(); S.exPath = null; S.logsAfter = 0; $("logs").textContent = ""; S.changesShown = "";
