@@ -275,12 +275,48 @@ async function loadTerminals() {
   const list = $("term-list"); list.textContent = "";
   if (S.term && !terminals.some((t) => t.id === S.term)) S.term = null;
   if (!S.term && terminals.length) S.term = terminals[terminals.length - 1].id;
-  terminals.forEach((t, i) => list.append(el("button", { class: t.id === S.term ? "active" : "", onclick: () => { S.term = t.id; loadTerminals(); } },
-    `${i + 1}. ${t.shell || "shell"}${t.alive ? "" : " (selesai)"}`)));
+  terminals.forEach((t, i) => list.append(el("button", { class: t.id === S.term ? "active" : "", title: t.locked ? "Terkunci: dibuka lagi saat ProNesia dinyalakan" : "", onclick: () => { S.term = t.id; loadTerminals(); } },
+    `${t.locked ? "🔒 " : ""}${i + 1}. ${t.shell || "shell"}${t.alive ? "" : " (selesai)"}`)));
   $("term-empty").classList.toggle("hidden", !!S.term);
   $("term-screen").classList.toggle("hidden", !S.term);
+  const current = terminals.find((t) => t.id === S.term);
+  S.termLocked = !!(current && current.locked);
+  $("term-lock").classList.toggle("hidden", !current);
+  $("term-lock").classList.toggle("on", S.termLocked);
+  $("term-lock").textContent = S.termLocked ? "🔒 Terkunci" : "Kunci";
+  showRestore(current);
   if (S.term) { S.termVersions[S.term] = -1; await renderScreen(); fitTerminal(); }
 }
+
+// Terminal terkunci yang dibuka lagi: tawarkan melanjutkan sesi CLI terakhirnya. Tidak ada perintah yang
+// dijalankan sebelum tombol ditekan.
+function showRestore(t) {
+  const box = $("term-restore"); box.textContent = "";
+  box.classList.toggle("hidden", !(t && t.restored));
+  if (!t || !t.restored) return;
+  const when = t.restored.closedAt ? fmtTime(t.restored.closedAt) : "";
+  const r = t.resume;
+  const act = (action) => guard(async () => {
+    const res = await api("/api/terminal/resume", { id: t.id, action });
+    if (res.command) toast("Menjalankan: " + res.command);
+    await loadTerminals(); $("term-wrap").focus();
+  });
+  let text = "Terminal terkunci ini dibuka lagi" + (when ? " (layar terakhir " + when + ")" : "") + ". ";
+  if (!r) text += "Belum ada sesi claude, codex atau gemini yang tercatat di terminal ini.";
+  else if (!r.command) text += r.note;
+  else text += (r.exact ? "Sesi " + r.label + " terakhir di terminal ini bisa dilanjutkan." : r.note) + " Perintahnya: " + r.command;
+  box.append(el("span", { class: "grow" }, text));
+  if (r && r.command) box.append(el("button", { class: "primary", onclick: act("resume") }, r.exact ? "Lanjutkan sesi " + r.label : "Pilih sesi " + r.label));
+  if (r) box.append(el("button", { onclick: act("fresh"), title: "Lupakan sesi ini; terminal tetap terbuka dan terkunci" }, "Mulai baru"));
+  else box.append(el("button", { onclick: act("dismiss") }, "Tutup pesan"));
+}
+$("term-lock").addEventListener("click", guard(async () => {
+  if (!S.term) return;
+  const locked = !S.termLocked;
+  await api("/api/terminal/lock", { id: S.term, locked });
+  toast(locked ? "Terminal dikunci. Terminal ini dan sesi CLI-nya akan dibuka lagi saat ProNesia dinyalakan." : "Kunci dilepas. Terminal ini hilang saat ProNesia ditutup.");
+  await loadTerminals();
+}));
 
 async function terminalTick(st) {
   const ids = Object.keys(st.terminals || {});
@@ -296,7 +332,10 @@ $("term-new").addEventListener("click", guard(async () => {
 }));
 $("term-close").addEventListener("click", guard(async () => {
   if (!S.term) return;
-  if (!confirm("Tutup terminal ini? Program yang berjalan di dalamnya ikut berhenti.")) return;
+  const ask = S.termLocked
+    ? "Terminal ini terkunci. Menutupnya juga melepas kunci, jadi terminal ini tidak dibuka lagi saat ProNesia dinyalakan. Sesi CLI-nya tetap tersimpan di CLI itu sendiri. Tutup?"
+    : "Tutup terminal ini? Program yang berjalan di dalamnya ikut berhenti.";
+  if (!confirm(ask)) return;
   await api("/api/terminal/close", { id: S.term }); S.term = null; await loadTerminals();
 }));
 

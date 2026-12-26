@@ -20,6 +20,12 @@ pub struct Terminal {
     pub shell: String,
     pub run_token: String,
     pub created_at: String,
+    pub cwd: PathBuf,
+    /// Dikunci: dibuka lagi saat aplikasi dinyalakan berikutnya, dan isi layarnya disimpan berkala.
+    pub locked: AtomicBool,
+    /// Terminal ini dibuka lagi dari kunci: { closedAt }. Hilang setelah pengguna memilih lanjut atau mulai baru.
+    pub restored: Mutex<Option<Value>>,
+    saved_version: AtomicU64,
     parser: Mutex<vt100::Parser<Title>>,
     writer: Mutex<Box<dyn Write + Send>>,
     master: Mutex<Box<dyn MasterPty + Send>>,
@@ -48,6 +54,10 @@ pub struct Spawn<'a> {
     pub rows: u16,
     pub env: Vec<(String, String)>,
     pub run_token: String,
+    /// Id tetap (terminal terkunci yang dibuka lagi memakai id lamanya); kosong = id baru.
+    pub id: Option<String>,
+    /// Teks yang ditampilkan lebih dulu di layar (isi layar sebelum aplikasi ditutup).
+    pub prelude: Option<String>,
 }
 
 #[derive(Default)]
@@ -121,13 +131,29 @@ impl Terminals {
         drop(pair.slave);
         let mut reader = pair.master.try_clone_reader().map_err(|e| ApiError::bad(e.to_string()))?;
         let writer = pair.master.take_writer().map_err(|e| ApiError::bad(e.to_string()))?;
+        let id = match spec.id {
+            Some(id) => {
+                safe_id(&id)?;
+                check(!self.map.lock().unwrap().contains_key(&id), "That terminal is already open")?;
+                id
+            }
+            None => new_id(),
+        };
+        let mut parser = vt100::Parser::new_with_callbacks(rows, cols, SCROLLBACK, Title::default());
+        if let Some(prelude) = &spec.prelude {
+            parser.process(prelude.replace("\r\n", "\n").replace('\n', "\r\n").as_bytes());
+        }
         let terminal = Arc::new(Terminal {
-            id: new_id(),
+            id,
             project: spec.project.to_string(),
             shell: spec.shell.to_string(),
             run_token: spec.run_token,
             created_at: now_iso(),
-            parser: Mutex::new(vt100::Parser::new_with_callbacks(rows, cols, SCROLLBACK, Title::default())),
+            cwd: spec.cwd.clone(),
+            locked: AtomicBool::new(false),
+            restored: Mutex::new(None),
+            saved_version: AtomicU64::new(0),
+            parser: Mutex::new(parser),
             writer: Mutex::new(writer),
             master: Mutex::new(pair.master),
             child: Mutex::new(child),
@@ -174,7 +200,8 @@ impl Terminals {
             .filter(|t| t.project == project)
             .map(|t| {
                 json!({ "id": t.id, "shell": t.shell, "alive": t.alive.load(Ordering::Relaxed),
-                             "version": t.version.load(Ordering::Relaxed), "createdAt": t.created_at })
+                             "version": t.version.load(Ordering::Relaxed), "createdAt": t.created_at,
+                             "locked": t.locked.load(Ordering::Relaxed), "restored": t.restored.lock().unwrap().clone() })
             })
             .collect();
         rows.sort_by(|a, b| a["createdAt"].as_str().cmp(&b["createdAt"].as_str()));
@@ -217,7 +244,25 @@ impl Terminals {
         self.map.lock().unwrap().values().filter(|t| t.alive.load(Ordering::Relaxed)).count()
     }
 
+    /// Simpan isi layar terminal yang dikunci (yang berubah sejak terakhir disimpan), supaya tampil lagi setelah
+    /// aplikasi atau PC dinyalakan ulang. Dipanggil berkala dan sebelum aplikasi berhenti.
+    pub fn save_snapshots(&self) {
+        let list: Vec<Arc<Terminal>> = self.map.lock().unwrap().values().filter(|t| t.locked.load(Ordering::Relaxed)).cloned().collect();
+        for terminal in list {
+            let version = terminal.version.load(Ordering::Relaxed);
+            if terminal.saved_version.swap(version, Ordering::Relaxed) == version {
+                continue;
+            }
+            let file = crate::termlock::screen_file(&terminal.cwd, &terminal.id);
+            let text = json!({ "savedAt": now_iso(), "text": terminal.transcript(2000) });
+            if write_json(&file, &text).is_err() {
+                terminal.saved_version.store(0, Ordering::Relaxed);
+            }
+        }
+    }
+
     pub fn close_all(&self) {
+        self.save_snapshots();
         for (_, terminal) in self.map.lock().unwrap().drain() {
             terminal.kill();
         }
@@ -270,6 +315,12 @@ impl Terminal {
         self.parser.lock().unwrap().screen_mut().set_size(rows, cols);
         self.version.fetch_add(1, Ordering::Relaxed);
         Ok(())
+    }
+
+    /// (kolom, baris) layar sekarang.
+    pub fn size(&self) -> (u16, u16) {
+        let (rows, cols) = self.parser.lock().unwrap().screen().size();
+        (cols, rows)
     }
 
     pub fn kill(&self) {
@@ -345,11 +396,75 @@ impl Terminal {
         })
     }
 
+    /// Teks polos riwayat dan layar (paling banyak `max_lines` baris terakhir), untuk disimpan saat dikunci.
+    pub fn transcript(&self, max_lines: usize) -> String {
+        let mut parser = self.parser.lock().unwrap();
+        parser.screen_mut().set_scrollback(usize::MAX);
+        let history = parser.screen().scrollback();
+        let (rows, cols) = parser.screen().size();
+        let mut lines: Vec<String> = Vec::new();
+        // Riwayat dibaca per layar: pada geseran o, baris atas layar adalah baris riwayat ke (riwayat - o).
+        let mut offset = history;
+        while offset > 0 {
+            parser.screen_mut().set_scrollback(offset);
+            let take = offset.min(rows as usize);
+            lines.extend(parser.screen().rows(0, cols).take(take).map(|l| l.trim_end().to_string()));
+            offset -= take;
+        }
+        parser.screen_mut().set_scrollback(0);
+        lines.extend(parser.screen().rows(0, cols).map(|l| l.trim_end().to_string()));
+        while lines.last().is_some_and(|l| l.is_empty()) {
+            lines.pop();
+        }
+        let start = lines.len().saturating_sub(max_lines);
+        lines[start..].join("\n")
+    }
+
     /// Teks polos layar (untuk tes dan untuk AI).
     pub fn text(&self) -> String {
         self.parser.lock().unwrap().screen().contents()
     }
 }
+
+/// Fungsi PowerShell (juga untuk Windows PowerShell 5.1) yang mencatat CLI AI yang dijalankan di terminal ini ke
+/// berkas $env:PRONESIA_SESSION_FILE: { cli, startedAt, session?, mode? }. Mengembalikan argumen tambahan untuk
+/// CLI itu: untuk Claude Code, --session-id baru kalau tidak sedang melanjutkan sesi lain. Perintah yang bukan sesi
+/// percakapan (claude -p, codex exec, gemini --list-sessions, bantuan, versi) tidak dicatat.
+pub const RECORD_PS: &str = r#"function global:__pnRecord {
+  param([string]$Cli, [object[]]$Rest)
+  $extra = @()
+  $file = $env:PRONESIA_SESSION_FILE
+  if (-not $file) { return ,$extra }
+  $f = @($Rest | ForEach-Object { "$_" })
+  $first = if ($f.Count -gt 0) { $f[0] } else { '' }
+  $uuid = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+  $quiet = @('-h','--help','-v','-V','--version')
+  foreach ($q in $quiet) { if ($f -contains $q) { return ,$extra } }
+  $rec = [ordered]@{ cli = $Cli; startedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+  if ($Cli -eq 'claude') {
+    if ($f -contains '-p' -or $f -contains '--print') { return ,$extra }
+    if (@('update','mcp','config','doctor','install','migrate-installer','setup-token','plugin','plugins','rm','attach','gateway','agents','auth') -contains $first) { return ,$extra }
+    $r = [Array]::IndexOf($f, '--resume'); if ($r -lt 0) { $r = [Array]::IndexOf($f, '-r') }
+    $s = [Array]::IndexOf($f, '--session-id')
+    if ($f -contains '--fork-session') { $rec.mode = 'continue' }
+    elseif ($s -ge 0 -and $s + 1 -lt $f.Count) { $rec.session = $f[$s + 1] }
+    elseif ($r -ge 0) {
+      if ($r + 1 -lt $f.Count -and $f[$r + 1] -match '^[A-Za-z0-9._-]{1,100}$' -and -not $f[$r + 1].StartsWith('-')) { $rec.session = $f[$r + 1] } else { $rec.mode = 'continue' }
+    }
+    elseif ($f -contains '-c' -or $f -contains '--continue') { $rec.mode = 'continue' }
+    else { $id = [guid]::NewGuid().ToString(); $rec.session = $id; $extra = @('--session-id', $id) }
+  } elseif ($Cli -eq 'codex') {
+    if (@('exec','e','login','logout','mcp','mcp-server','app-server','completion','sandbox','debug','apply','a','cloud','features','help','archive','fork') -contains $first) { return ,$extra }
+    if ($first -eq 'resume') { if ($f.Count -gt 1 -and $f[1] -match $uuid) { $rec.session = $f[1] } else { $rec.mode = 'continue' } }
+  } elseif ($Cli -eq 'gemini') {
+    if ($f -contains '-p' -or $f -contains '--prompt' -or $f -contains '--list-sessions' -or $f -contains '--delete-session') { return ,$extra }
+    if (@('mcp','extensions','extension') -contains $first) { return ,$extra }
+    $r = [Array]::IndexOf($f, '--resume'); if ($r -lt 0) { $r = [Array]::IndexOf($f, '-r') }
+    if ($r -ge 0) { if ($r + 1 -lt $f.Count -and $f[$r + 1] -match $uuid) { $rec.session = $f[$r + 1] } else { $rec.mode = 'continue' } }
+  }
+  try { [IO.File]::WriteAllText($file, ($rec | ConvertTo-Json -Compress)) } catch { }
+  return ,$extra
+}"#;
 
 fn ps_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
@@ -361,18 +476,33 @@ fn ps_quote(value: &str) -> String {
 /// Buka terminal untuk satu place: shell di folder projects/<id>/terminal dengan alias CLI AI yang tersambung ke
 /// tool ProNesia. Dipakai tab Terminal di PC dan bot Telegram.
 pub fn open(app: &crate::app::App, project: &str, shell: &str, cols: u16, rows: u16) -> R<Arc<Terminal>> {
+    open_with(app, project, shell, cols, rows, None, None)
+}
+
+/// Seperti `open`, dengan id tetap dan isi layar awal (terminal terkunci yang dibuka lagi).
+pub fn open_with(app: &crate::app::App, project: &str, shell: &str, cols: u16, rows: u16, id: Option<String>, prelude: Option<String>) -> R<Arc<Terminal>> {
     let cwd = app.store.project_dir(project)?.join("terminal");
+    let id = id.unwrap_or_else(new_id);
     let run_token = random_hex(24);
     let url = app.base_url();
     let studio = crate::studio_mcp::command_spec().is_some();
     prepare_shell(&cwd, &app.exe, &url, &run_token, &app.store.config()["cliPaths"], studio)?;
     write_context(&app.store, project, &cwd, studio)?;
+    // Skrip terminal mencatat CLI AI yang dijalankan (dan sesinya) di berkas ini, untuk dilanjutkan nanti.
+    let session_file = crate::termlock::session_file(&cwd, &id);
+    if let Some(dir) = session_file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
     let env = vec![
         ("PRONESIA_RUN_TOKEN".to_string(), run_token.clone()),
         ("PRONESIA_BRIDGE_URL".to_string(), url),
         ("PRONESIA_PROJECT".to_string(), project.to_string()),
+        ("PRONESIA_TERMINAL_ID".to_string(), id.clone()),
+        ("PRONESIA_SESSION_FILE".to_string(), session_file.to_string_lossy().to_string()),
     ];
-    app.terminals.start(app.hub.clone(), Spawn { project, shell, cwd, cols, rows, env, run_token })
+    let terminal = app.terminals.start(app.hub.clone(), Spawn { project, shell, cwd, cols, rows, env, run_token, id: Some(id), prelude })?;
+    terminal.locked.store(crate::termlock::is_locked(&app.store, project, &terminal.id), Ordering::Relaxed);
+    Ok(terminal)
 }
 
 /// Berkas yang dibaca setiap CLI AI saat mulai (AGENTS.md, CLAUDE.md, GEMINI.md), sama dengan contextText v1:
@@ -533,14 +663,17 @@ pub fn prepare_shell(cwd: &Path, exe: &Path, url: &str, run_token: &str, cli_pat
         }
     }
     let clis: Vec<(&str, Vec<String>)> = vec![("claude", claude), ("codex", codex), ("gemini", vec![]), ("devin", vec![])];
-    let mut ps = vec!["if (Get-Module -ListAvailable PSReadLine) { Import-Module PSReadLine }".to_string()];
+    let mut ps = vec!["if (Get-Module -ListAvailable PSReadLine) { Import-Module PSReadLine }".to_string(), RECORD_PS.to_string()];
     let mut cmd = vec!["@echo off".to_string()];
     for (name, args) in &clis {
         let program = resolve(name);
         let args_ps: Vec<String> = args.iter().map(|a| ps_quote(a)).collect();
+        // Setiap peluncuran dicatat (CLI dan sesinya) supaya bisa dilanjutkan setelah aplikasi atau PC dinyalakan
+        // ulang; Claude Code mendapat --session-id sendiri kalau tidak melanjutkan sesi lain.
         ps.push(format!(
-            "$pn = Get-Command {} -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1\nif ($pn) {{ Set-Item -Path function:global:{} -Value ([ScriptBlock]::Create(\"& '\" + ($pn.Source -replace \"'\",\"''\") + \"' {} @args\")) }}",
+            "$pn = Get-Command {} -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1\nif ($pn) {{ Set-Item -Path function:global:{} -Value ([ScriptBlock]::Create(\"`$pnx = __pnRecord '{}' `$args; & '\" + ($pn.Source -replace \"'\",\"''\") + \"' {} @pnx @args\")) }}",
             ps_quote(&program),
+            name,
             name,
             args_ps.join(" ").replace('"', "`\"")
         ));
@@ -566,8 +699,9 @@ mod tests {
         let hub = Arc::new(Hub::new());
         let terminals = Terminals::default();
         let dir = std::env::temp_dir().join(format!("pn2-term-{}", new_id()));
-        let terminal =
-            terminals.start(hub, Spawn { project: "p", shell: "sh", cwd: dir.clone(), cols: 80, rows: 24, env: vec![], run_token: "t".into() }).unwrap();
+        let terminal = terminals
+            .start(hub, Spawn { project: "p", shell: "sh", cwd: dir.clone(), cols: 80, rows: 24, env: vec![], run_token: "t".into(), id: None, prelude: None })
+            .unwrap();
         terminal.write("echo halo-$((40+2))\r").unwrap();
         let mut found = false;
         for _ in 0..100 {
@@ -595,8 +729,9 @@ mod tests {
         let hub = Arc::new(Hub::new());
         let terminals = Terminals::default();
         let dir = std::env::temp_dir().join(format!("pn2-scroll-{}", new_id()));
-        let terminal =
-            terminals.start(hub, Spawn { project: "p", shell: "sh", cwd: dir.clone(), cols: 80, rows: 24, env: vec![], run_token: "t".into() }).unwrap();
+        let terminal = terminals
+            .start(hub, Spawn { project: "p", shell: "sh", cwd: dir.clone(), cols: 80, rows: 24, env: vec![], run_token: "t".into(), id: None, prelude: None })
+            .unwrap();
         let wait = |needle: &str| {
             for _ in 0..100 {
                 if terminal.text().contains(needle) {
@@ -643,6 +778,7 @@ mod tests {
         assert_eq!(devin["mcpServers"]["pronesia"], mcp["mcpServers"]["pronesia"], "Devin CLI dapat server ProNesia yang sama");
         let ps = std::fs::read_to_string(dir.join("start-session.ps1")).unwrap();
         assert!(ps.contains("function:global:claude"));
+        assert!(ps.contains("function global:__pnRecord") && ps.contains("__pnRecord 'claude' `$args"), "peluncuran CLI dicatat untuk kunci terminal");
         assert!(ps.contains("mcp_servers.pronesia.args"));
         assert!(!ps.contains("Roblox_Studio"));
 
@@ -654,6 +790,48 @@ mod tests {
         assert_eq!(gemini["mcpServers"]["Roblox_Studio"]["timeout"], 600000);
         let ps = std::fs::read_to_string(dir.join("start-session.ps1")).unwrap();
         assert!(ps.contains("mcp__Roblox_Studio") && ps.contains("mcp_servers.Roblox_Studio.args=[''studio-mcp'']"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Skrip terminal di Windows PowerShell sungguhan: peluncuran CLI dicatat, Claude Code mendapat --session-id
+    /// sendiri, dan perintah yang bukan sesi percakapan tidak dicatat.
+    #[cfg(windows)]
+    #[test]
+    fn powershell_records_cli_sessions() {
+        let dir = std::env::temp_dir().join(format!("pn2-psrec-{}", new_id()));
+        let bin = dir.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        for cli in ["claude", "codex", "gemini"] {
+            std::fs::write(bin.join(format!("{cli}.cmd")), format!("@echo {cli}-args: %*\r\n")).unwrap();
+        }
+        let term = dir.join("term");
+        prepare_shell(&term, Path::new("C:\\Apps\\pronesia2.exe"), "http://127.0.0.1:1", "tok", &json!({}), false).unwrap();
+        let record = dir.join("s.json");
+        let run = |line: &str| -> String {
+            let _ = std::fs::remove_file(&record);
+            let path = format!("{};{}", bin.display(), std::env::var("PATH").unwrap_or_default());
+            let script = format!(". '{}' *> $null; {line}", term.join("start-session.ps1").display());
+            let out = std::process::Command::new("powershell.exe")
+                .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
+                .env("PATH", path)
+                .env("PRONESIA_SESSION_FILE", &record)
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        let out = run("claude 'buat obby'");
+        let rec = read_json(&record, json!(null));
+        assert_eq!(rec["cli"], "claude", "{out}");
+        let id = rec["session"].as_str().unwrap().to_string();
+        assert!(out.contains(&format!("--session-id {id}")) && out.contains("buat obby"), "{out}");
+        run("claude -c");
+        assert_eq!(read_json(&record, json!(null))["mode"], "continue");
+        run("claude -p hai");
+        assert!(!record.exists(), "claude -p bukan sesi percakapan");
+        run("codex resume 019add38-07f3-7e93-ae71-3e0095eb0315");
+        assert_eq!(read_json(&record, json!(null))["session"], "019add38-07f3-7e93-ae71-3e0095eb0315");
+        run("gemini --list-sessions");
+        assert!(!record.exists());
         let _ = std::fs::remove_dir_all(dir);
     }
 
