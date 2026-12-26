@@ -57,6 +57,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/terminal/resize", post(term_resize))
         .route("/api/terminal/close", post(term_close))
         .route("/api/terminal/history", get(term_history))
+        .route("/api/terminal/drop", post(term_drop))
         .route("/api/ai/config", get(ai_config))
         .route("/api/ai/provider", post(ai_provider))
         .route("/api/ai/models", post(ai_models))
@@ -231,10 +232,42 @@ async fn connect(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>)
     connector_auth(&app, &headers)?;
     let project = project_of(&body)?;
     let session = body["session"].as_str().unwrap_or("");
-    let result = app.hub.connect(&project, session, body["label"].as_str().unwrap_or(""))?;
+    let label = body["label"].as_str().unwrap_or("").trim();
+    let result = app.hub.connect(&project, session, label)?;
     app.hub.set_connector(&project, session, body["connector"].as_str().unwrap_or(""));
     app.store.project_dir(&project)?;
+    remember_place_name(&app, &project, label, body["placeId"].as_u64().unwrap_or(0));
     Ok(AxJson(result))
+}
+
+/// Nama terakhir tiap place (seperti di tab Studio), supaya place yang sedang tidak tersambung tetap tampil dengan
+/// namanya, bukan kuncinya. Hanya ditulis kalau berubah.
+fn remember_place_name(app: &App, project: &str, label: &str, place_id: u64) {
+    if label.is_empty() {
+        return;
+    }
+    let label = clip(label, 120);
+    let state = app.store.state(project).unwrap_or_default();
+    if state["placeName"] == label.as_str() && state["placeId"].as_u64().unwrap_or(0) == place_id {
+        return;
+    }
+    let _ = app.store.update(project, |s| {
+        s["placeName"] = json!(label);
+        s["placeId"] = json!(place_id);
+    });
+}
+
+/// Nama tersimpan per place untuk daftar Place.
+fn place_names(app: &App, projects: &[String]) -> Value {
+    let mut out = serde_json::Map::new();
+    for project in projects {
+        if let Ok(state) = app.store.state(project) {
+            if let Some(name) = state["placeName"].as_str().filter(|n| !n.is_empty()) {
+                out.insert(project.clone(), json!(name));
+            }
+        }
+    }
+    Value::Object(out)
 }
 
 async fn sync(State(app): S, headers: HeaderMap, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
@@ -429,7 +462,32 @@ fn status_json(app: &App, project: &str) -> R<Value> {
         "studioReloadsPlugins": if outdated { json!(crate::install::studio_reloads_plugins()) } else { Value::Null },
         "pending": app.pending_count(project),
         "terminals": app.terminals.versions(project),
+        "placeTabs": place_tabs(app, project),
+        // Place yang sama dibuka di dua Studio: hanya yang pertama tersambung.
+        "conflict": app.hub.conflict(),
     }))
+}
+
+/// Tab place: tiap Studio yang tersambung (dan place jendela ini), dengan apa yang sedang berjalan di sana, supaya
+/// pindah tab tidak menghentikan apa pun dan place lain yang butuh perhatian terlihat.
+fn place_tabs(app: &App, current: &str) -> Vec<Value> {
+    let activity = app.ai.activity();
+    let mut tabs: Vec<Value> = app.hub.places();
+    if !tabs.iter().any(|p| p["project"] == current) {
+        let name = app.store.state(current).ok().and_then(|s| s["placeName"].as_str().map(String::from)).unwrap_or_default();
+        tabs.push(json!({ "project": current, "name": name }));
+    }
+    for tab in tabs.iter_mut() {
+        let project = tab["project"].as_str().unwrap_or("").to_string();
+        let (running, approvals) = activity.get(&project).copied().unwrap_or((0, 0));
+        tab["connected"] = json!(app.hub.is_connected(&project));
+        tab["placeId"] = app.store.state(&project).map(|s| s["placeId"].clone()).unwrap_or(Value::Null);
+        tab["aiRunning"] = json!(running);
+        tab["approvals"] = json!(approvals);
+        tab["pending"] = json!(app.pending_count(&project));
+        tab["terminals"] = json!(app.terminals.alive_in(&project));
+    }
+    tabs
 }
 
 async fn api_state(State(app): S, query: Q) -> R<AxJson<Value>> {
@@ -442,7 +500,8 @@ async fn api_state(State(app): S, query: Q) -> R<AxJson<Value>> {
         }
     }
     let project = query.get("project").cloned().unwrap_or_default();
-    let mut out = json!({ "version": crate::VERSION, "projects": known, "places": app.hub.places(), "revision": app.hub.revision(), "dataRoot": app.store.root,
+    let names = place_names(&app, &known);
+    let mut out = json!({ "version": crate::VERSION, "projects": known, "projectNames": names, "places": app.hub.places(), "revision": app.hub.revision(), "dataRoot": app.store.root,
         "notice": app.notice.lock().unwrap().clone(), "nativeWindow": app.has_window() });
     if !project.is_empty() {
         out["status"] = status_json(&app, &safe_id(&project)?)?;
@@ -466,6 +525,13 @@ async fn term_start(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Valu
     let rows = body["rows"].as_u64().unwrap_or(30) as u16;
     let terminal = crate::terminal::open(&app, &project, shell, cols, rows)?;
     Ok(AxJson(json!({ "id": terminal.id })))
+}
+
+/// Gambar atau berkas yang diseret/ditempel ke terminal: disimpan, lalu jalurnya diketik ke terminal oleh jendela.
+async fn term_drop(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let project = project_of(&body)?;
+    let path = crate::attachments::commit_for_terminal(&app.store, &project, &body)?;
+    Ok(AxJson(json!({ "path": path })))
 }
 
 async fn term_list(State(app): S, query: Q) -> R<AxJson<Value>> {

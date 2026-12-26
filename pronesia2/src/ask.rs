@@ -22,7 +22,9 @@ Tugas juga bisa lewat stdin, misalnya: Get-Content tugas.txt | pronesia2 ask";
 /// Place yang tersambung, dipilih dengan namanya (kosong = satu-satunya place yang tersambung). Sama dengan v1.
 pub fn find_place(app: &App, wanted: &str) -> R<Value> {
     let places = app.hub.places();
-    let list = places.iter().map(|p| format!("\"{}\"", p["name"].as_str().unwrap_or(""))).collect::<Vec<_>>().join(", ");
+    let mut names: Vec<String> = places.iter().map(|p| format!("\"{}\"", p["name"].as_str().unwrap_or(""))).collect();
+    names.sort();
+    let list = names.join(", ");
     check(!places.is_empty(), "No place is connected. Open the place in Roblox Studio with the ProNesia connector plugin, then try again.")?;
     let name = wanted.trim().to_lowercase();
     if name.is_empty() {

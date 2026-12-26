@@ -15,6 +15,7 @@ end
 
 local alive = true
 local logConnection = nil
+local nameConnections = {}
 local bridge = nil
 local hosted = nil
 -- Diganti di bawah: apakah salinan plugin ini masih pemilik sesi di jendela Studio ini.
@@ -24,6 +25,7 @@ plugin.Unloading:Connect(function()
 	-- Plugin hosted yang sedang terbuka dibersihkan (panel, koneksi) seperti di v1.
 	if hosted then pcall(function() hosted:destroy() end) end
 	if logConnection then logConnection:Disconnect() end
+	for _, connection in nameConnections do connection:Disconnect() end
 	-- Jangan menahan Studio saat plugin dimuat ulang atau Studio ditutup.
 	-- Salinan yang sudah digantikan salinan baru tidak melepas sesi yang kini dipakai salinan baru.
 	if bridge and bridge.connected and stillOwner() then task.spawn(function() pcall(function() bridge:disconnect() end) end) end
@@ -44,10 +46,25 @@ pcall(function()
 	local values = if config then require(config) else nil
 	if type(values) == "table" and type(values.build) == "string" then build = values.build end
 end)
+-- Nama place seperti di tab Studio (game.Name: nama place yang dipublikasikan, nama berkas lokal, atau nama
+-- templat). Saat Studio baru memuat, nama itu bisa masih kosong atau "Game", jadi dikirim ulang begitu berubah.
+local function placeLabel()
+	local ok, name = pcall(function() return game.Name end)
+	name = if ok and type(name) == "string" then string.gsub(name, "%.rbxlx?$", "") else ""
+	if name == "" or name == "Game" then
+		return if game.PlaceId ~= 0 then "Place " .. tostring(game.PlaceId) else "Place belum disimpan"
+	end
+	return name
+end
 local baseRequest = bridge.request
 function bridge:request(endpoint, body)
 	body = body or {}
-	if endpoint == "/connect" then body.connector = build end
+	if endpoint == "/connect" then
+		body.connector = build
+		body.label = placeLabel()
+		body.placeId = game.PlaceId
+		body.gameId = game.GameId
+	end
 	return baseRequest(self, endpoint, body)
 end
 
@@ -139,6 +156,8 @@ local function watchOutput()
 	end)
 end
 
+local conflictSince = nil
+
 -- Sambung, lalu long-poll /sync. Gagal = coba lagi dengan jeda, tanpa mengganggu Studio.
 -- Alasan gagal ditulis di Output (sekali tiap alasan berubah) supaya terlihat kenapa belum tersambung.
 local function connectFailure(err, failures)
@@ -148,10 +167,27 @@ local function connectFailure(err, failures)
 		return 10
 	end
 	if string.find(message, "another Studio window", 1, true) then
-		-- Jendela Studio lama untuk place ini baru saja ditutup: aplikasi melepasnya dalam beberapa detik.
+		-- Biasanya jendela Studio lama untuk place ini baru saja ditutup: aplikasi melepasnya dalam beberapa detik.
+		-- Kalau tetap ditolak lebih dari semenit, Studio lain memang sedang membuka place dengan kunci yang sama.
+		-- Untuk map yang belum dipublikasikan itu berarti berkas ini salinan (Save As) dari map yang sedang
+		-- terbuka: beri salinan ini place sendiri, supaya chat, nama dan terminal kedua map tidak tercampur.
+		conflictSince = conflictSince or os.clock()
+		if game.PlaceId == 0 and os.clock() - conflictSince > 60 then
+			local id = "local_" .. string.sub(string.gsub(HttpService:GenerateGUID(false), "-", ""), 1, 20)
+			pcall(function() workspace:SetAttribute("ProNesiaProject", id) end)
+			local keys = plugin:GetSetting("ProNesiaProjectKeys") or {}
+			keys[id] = id
+			pcall(function() plugin:SetSetting("ProNesiaProjectKeys", keys) end)
+			bridge.placeKey = id
+			bridge.project = id
+			conflictSince = nil
+			setStatus("Map ini salinan map lain yang sedang terbuka, jadi ProNesia memberinya place sendiri.")
+			return 1
+		end
 		setStatus("Place ini masih tercatat di jendela Studio lain. Mencoba lagi sebentar lagi…")
 		return 3
 	end
+	conflictSince = nil
 	if string.find(message, "is not running", 1, true) then
 		setStatus("Menunggu ProNesia CLI 2 dibuka.")
 	elseif Bridge.isBlockedAddress(message) then
@@ -176,7 +212,8 @@ local function step()
 			return connectFailure(err, failures)
 		end
 		failures = 0
-		setStatus("Tersambung ke ProNesia CLI 2 (place " .. bridge.project .. ").")
+		conflictSince = nil
+		setStatus("Tersambung ke ProNesia CLI 2 (place " .. placeLabel() .. ").")
 		watchOutput()
 	end
 	local ok, result = pcall(function() return bridge:sync({ wait = 8000 }) end)
@@ -190,6 +227,22 @@ local function step()
 	setStatus("Sambungan ke ProNesia CLI 2 terputus. Menyambung lagi…")
 	return 1
 end
+
+-- Nama place berubah (place disimpan dengan nama baru, dipublikasikan, atau Studio selesai memuat): kirim nama
+-- baru ke aplikasi supaya tab dan daftar place selalu sama dengan tab Studio.
+local labelQueued = false
+local function queueLabel()
+	if labelQueued then return end
+	labelQueued = true
+	task.delay(1, function()
+		labelQueued = false
+		if alive and bridge.connected and stillOwner() then pcall(function() bridge:reconnect() end) end
+	end)
+end
+pcall(function()
+	table.insert(nameConnections, game:GetPropertyChangedSignal("Name"):Connect(queueLabel))
+	table.insert(nameConnections, game:GetPropertyChangedSignal("PlaceId"):Connect(queueLabel))
+end)
 
 -- Plugin terus mencari aplikasi selama Studio terbuka: aplikasi dibuka belakangan, ditutup lalu dibuka lagi,
 -- atau sambungan putus, semuanya tersambung lagi sendiri tanpa membuka ulang Studio. Galat tak terduga di satu

@@ -128,6 +128,36 @@ async fn window_needs_launch_code_host_and_origin() {
     assert!(env.post("/api/window/new", json!({ "project": "../x" })).await.status().is_client_error());
     let odd = env.app.launch_url() + "&project=a%2Fb";
     assert_eq!(env.http.get(odd).send().await.unwrap().headers()["location"], "/", "kunci place tidak sah diabaikan");
+    // Tab place: dua Studio tersambung, keduanya jadi tab dengan aktivitasnya; place jendela ini ikut walau tidak tersambung.
+    env.app.hub.connect("place_a", "s1", "Game A").unwrap();
+    env.app.hub.connect("place_b", "s2", "Game B").unwrap();
+    let state = env.get("/api/state?project=place_77").await;
+    let tabs = state["status"]["placeTabs"].as_array().unwrap();
+    let names: Vec<&str> = tabs.iter().map(|t| t["project"].as_str().unwrap()).collect();
+    assert_eq!(names, ["place_a", "place_b", "place_77"], "{tabs:?}");
+    assert_eq!((tabs[0]["connected"].as_bool(), tabs[2]["connected"].as_bool()), (Some(true), Some(false)));
+    assert_eq!((tabs[1]["aiRunning"].as_u64(), tabs[1]["pending"].as_u64(), tabs[1]["terminals"].as_u64()), (Some(0), Some(0), Some(0)));
+    // Nama place dari Studio diingat: place yang tidak tersambung tetap tampil dengan namanya, dan nama baru
+    // (place disimpan dengan nama lain) menggantikan yang lama.
+    let token = env.app.store.token.clone();
+    let connect = |label: &str, place_id: u64| {
+        env.http
+            .post(format!("{}/connect", env.base))
+            .bearer_auth(&token)
+            .json(&json!({ "project": "place_77", "session": "s77", "label": label, "placeId": place_id }))
+            .send()
+    };
+    assert!(connect("Baseplate", 0).await.unwrap().status().is_success());
+    assert!(connect("Obby Nesia", 4242).await.unwrap().status().is_success());
+    env.app.hub.disconnect("place_77", "s77");
+    let state = env.get("/api/state?project=place_77").await;
+    assert_eq!(state["projectNames"]["place_77"], "Obby Nesia");
+    let current = state["status"]["placeTabs"].as_array().unwrap().iter().find(|t| t["project"] == "place_77").cloned().unwrap();
+    assert_eq!((current["name"].as_str(), current["placeId"].as_u64(), current["connected"].as_bool()), (Some("Obby Nesia"), Some(4242), Some(false)));
+    // Studio kedua membuka place yang sama: aplikasi tahu, dan memberitahu di jendela.
+    env.app.hub.connect("place_dup", "w1", "Kota").unwrap();
+    assert!(env.app.hub.connect("place_dup", "w2", "Kota").is_err());
+    assert_eq!(env.get("/api/state?project=place_dup").await["status"]["conflict"]["name"], "Kota");
     let page = env.http.get(format!("{}/", env.base)).header("cookie", &env.cookie).send().await.unwrap();
     assert_eq!(page.status(), 200);
     assert!(page.text().await.unwrap().contains("/assets/app.js"));
@@ -579,4 +609,30 @@ async fn ai_rules_from_the_window() {
     assert!(lines.iter().any(|l| l.contains("Jawab singkat.")) && lines.iter().any(|l| l.contains("Kode di src/server.")));
     let cleared = env.post_ok("/api/rules", json!({ "project": project, "global": "", "rojoFolder": "" })).await;
     assert!(cleared["agents"].is_null() && cleared["global"] == "");
+}
+
+#[tokio::test]
+async fn files_dropped_on_the_terminal_are_saved_for_the_cli() {
+    let env = start().await;
+    use base64::Engine;
+    let png = base64::engine::general_purpose::STANDARD.encode(b"\x89PNG\r\n\x1a\nfake image bytes");
+    env.post_ok("/api/ai/attach/chunk", json!({ "project": "place_5", "upload": "up-terminal-1", "index": 0, "data": png })).await;
+    let r = env
+        .post_ok("/api/terminal/drop", json!({ "project": "place_5", "upload": "up-terminal-1", "total": 1, "name": "C:\\Users\\me\\Desktop\\layar 1.png" }))
+        .await;
+    let path = std::path::PathBuf::from(r["path"].as_str().unwrap());
+    assert!(path.ends_with("terminal/dropped/layar 1.png") || path.ends_with("terminal\\dropped\\layar 1.png"), "{path:?}");
+    assert!(std::fs::read(&path).unwrap().starts_with(b"\x89PNG"));
+    // Nama yang sama tidak menimpa berkas sebelumnya.
+    env.post_ok("/api/ai/attach/chunk", json!({ "project": "place_5", "upload": "up-terminal-2", "index": 0, "data": png })).await;
+    let again = env.post_ok("/api/terminal/drop", json!({ "project": "place_5", "upload": "up-terminal-2", "total": 1, "name": "layar 1.png" })).await;
+    assert_ne!(again["path"], r["path"]);
+    // Unggahan place lain tidak bisa dipakai.
+    env.post_ok("/api/ai/attach/chunk", json!({ "project": "place_5", "upload": "up-terminal-3", "index": 0, "data": png })).await;
+    assert!(env
+        .post("/api/terminal/drop", json!({ "project": "place_6", "upload": "up-terminal-3", "total": 1, "name": "x.png" }))
+        .await
+        .status()
+        .is_client_error());
+    let _ = std::fs::remove_dir_all(&env.root);
 }

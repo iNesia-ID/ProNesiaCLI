@@ -40,9 +40,19 @@ terbuka tetap tersambung dengan plugin lamanya, dan lencana menulis "plugin vers
 baru (otomatis kalau pengaturan Studio "Reload plugin on file changes" menyala, atau saat place dibuka lagi).
 
 **Beberapa Studio sekaligus**: semua Studio di PC ini tersambung ke satu ProNesia CLI 2 (satu port dan token), dan
-tiap place muncul di daftar Place. Untuk mengerjakan dua game berdampingan, tekan **Jendela baru**: jendela kedua
+tiap place muncul sebagai **tab** di bawah judul, dengan nama seperti di tab Studio (diperbarui begitu place disimpan
+atau dipublikasikan dengan nama lain). Tab yang aktif disorot, dan tulisan di kanan menyebut place yang dipakai semua
+menu di bawahnya. Pindah tab (klik, atau Ctrl+1 … Ctrl+9) tidak menghentikan apa pun: AI dan terminal di place lain
+tetap berjalan, tabnya menandai "AI bekerja", "perlu kamu" (menunggu persetujuan), usulan yang menunggu dan terminal
+yang terbuka, dan kembali ke tab membuka lagi tab, chat dan terminal yang terakhir dipakai di place itu. Place yang
+sama dibuka di dua Studio diberitahukan di aplikasi; salinan map lokal (Save As) yang terbuka bersamaan mendapat place
+sendiri. Untuk melihat dua game sekaligus, tekan **⧉** di tabnya: jendela kedua
 dibuka untuk Studio lain yang tersambung, dan tiap jendela memegang place-nya sendiri (judul jendela memuat nama
 place). Menutup jendela tambahan tidak menghentikan aplikasi; menutup jendela utama atau Keluar menghentikan semuanya.
+
+**Gambar ke terminal**: seret gambar atau berkas dari Explorer atau desktop ke terminal, atau tempel tangkapan layar
+(Ctrl+V). Berkasnya disimpan di folder terminal place itu (`dropped/`) dan jalurnya diketik di terminal, jadi
+`claude`, `codex` atau `gemini` bisa membacanya.
 
 **Memperbarui tanpa menutup Studio**: nyalakan sekali setelan resmi Studio **File > Studio Settings > tab Studio >
 Reload plugin on file changes**. Setelah itu cukup buka `pronesia2.exe` yang baru: versi lama dihentikan, plugin baru
