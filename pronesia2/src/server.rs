@@ -481,7 +481,7 @@ fn place_tabs(app: &App, current: &str) -> Vec<Value> {
         let project = tab["project"].as_str().unwrap_or("").to_string();
         let (running, approvals) = activity.get(&project).copied().unwrap_or((0, 0));
         tab["connected"] = json!(app.hub.is_connected(&project));
-        tab["placeId"] = app.store.state(&project).ok().map(|s| s["placeId"].clone()).unwrap_or(Value::Null);
+        tab["placeId"] = app.store.state(&project).map(|s| s["placeId"].clone()).unwrap_or(Value::Null);
         tab["aiRunning"] = json!(running);
         tab["approvals"] = json!(approvals);
         tab["pending"] = json!(app.pending_count(&project));

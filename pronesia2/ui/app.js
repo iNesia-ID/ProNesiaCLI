@@ -5,8 +5,9 @@ const S = { project: "", revision: 0, status: {}, tab: "terminal", term: null, t
   providers: [], defaults: {}, doc: null, exPath: null, logsAfter: 0, changesShown: "", skillEditing: null };
 
 // ---------- util ----------
-async function api(path, body) {
+async function api(path, body, signal) {
   const opts = body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
+  if (signal) opts.signal = signal;
   const res = await fetch(path, opts);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
@@ -63,6 +64,7 @@ function switchPlace(project, quiet) {
   if (!project || project === S.project) return;
   S.placeUi[S.project] = { tab: S.tab, chat: S.chat, term: S.term };
   S.project = project; S.termTitle = ""; rememberProject();
+  if (S.syncAbort) S.syncAbort.abort();
   const sel = $("place");
   if (![...sel.options].some((o) => o.value === project)) sel.append(el("option", { value: project }, placeName(project)));
   sel.value = project;
@@ -76,9 +78,9 @@ async function openWindow(project) {
   if (r.opened) toast(placeName(project) + " dibuka di jendela baru.");
   else if (r.url) window.open(r.url, "_blank");
 }
-// Ctrl+1 … Ctrl+9: pindah ke tab place ke-n (tidak di tab Terminal, di sana tombol itu milik terminal).
+// Ctrl+1 … Ctrl+9: pindah ke tab place ke-n, juga di tab Terminal (terminal tidak memakai Ctrl+angka).
 document.addEventListener("keydown", (e) => {
-  if (!e.ctrlKey || e.altKey || e.shiftKey || !/^[1-9]$/.test(e.key) || S.tab === "terminal") return;
+  if (!e.ctrlKey || e.altKey || e.shiftKey || !/^[1-9]$/.test(e.key)) return;
   const tabs = (S.status && S.status.placeTabs) || [];
   const t = tabs[Number(e.key) - 1];
   if (t && tabs.length > 1) { e.preventDefault(); switchPlace(t.project); }
@@ -102,7 +104,9 @@ tabsNav.addEventListener("click", (e) => {
 });
 function flushPlaceTabs() { if (tabsWaiting) { const st = tabsWaiting; tabsWaiting = null; renderPlaceTabs(st); } }
 function renderPlaceTabs(st) {
-  const tabs = (st && st.placeTabs) || [];
+  const tabs = ((st && st.placeTabs) || []).slice();
+  // Place yang baru dipilih selalu punya tab, juga sebelum status pertamanya datang.
+  if (tabs.length && !tabs.some((t) => t.project === S.project)) tabs.push({ project: S.project, name: placeName(S.project), connected: false });
   const others = (S.allProjects || []).filter((p) => !tabs.some((t) => t.project === p));
   const key = JSON.stringify([S.project, tabs.map((t) => [t.project, t.name, t.connected, t.placeId, t.aiRunning, t.approvals, t.pending, t.terminals]), others.map((p) => [p, placeName(p)])]);
   if (key === tabsKey) return;
@@ -211,16 +215,26 @@ function applyStatus(st) {
   if (st.places.some((p) => !names.has(p.project))) loadState().catch(() => {});
 }
 
+// Status place yang dipilih. Saat pindah tab, permintaan yang sedang menunggu untuk place lama dibatalkan dan
+// jawabannya tidak dipakai: dulu jawaban place lama (yang datang terus saat CLI di sana menulis banyak) bisa
+// menimpa tampilan place baru, sehingga tab terlihat tidak pindah dan daftar terminal dimuat ulang terus.
 async function syncLoop() {
   for (;;) {
+    const project = S.project;
+    const abort = new AbortController(); S.syncAbort = abort;
     try {
-      const st = await api("/api/sync?" + P({ revision: S.revision, wait: 20000 }));
+      const st = await api("/api/sync?" + P({ revision: S.revision, wait: 20000 }), undefined, abort.signal);
+      if (project !== S.project) continue;
       const changed = st.revision !== S.revision;
       S.revision = st.revision;
       const pendingChanged = S.status.pending !== st.pending;
       applyStatus(st);
       if (changed) await onChange(st, pendingChanged);
+      // Saat Studio atau CLI menulis terus, beri jendela waktu bernapas di antara pembaruan supaya klik dan
+      // ketikan tetap langsung terasa.
+      if (changed) await new Promise((r) => setTimeout(r, 40));
     } catch (e) {
+      if (abort.signal.aborted || project !== S.project) continue;
       $("conn").textContent = "Aplikasi tidak menjawab"; $("conn").className = "badge off";
       await new Promise((r) => setTimeout(r, 2000));
     }

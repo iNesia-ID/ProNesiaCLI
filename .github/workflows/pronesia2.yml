@@ -27,10 +27,11 @@ jobs:
         run: cargo test
       - name: Uji asap panel Flow
         run: node tests/ui/flow_smoke.cjs ui tests/fixtures/v1_flow.json
-      - name: Uji tab place (klik saat status terus datang)
+      - name: Uji tab place (klik saat status terus datang dan CLI menulis banyak)
         run: |
           npm install --prefix tests/ui --no-save --no-audit --no-fund jsdom@24
           node tests/ui/place_tabs.cjs ui
+          node tests/ui/place_tabs_busy.cjs ui
       - name: Build rilis
         run: cargo build --release
       - uses: actions/upload-artifact@v4
