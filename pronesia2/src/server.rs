@@ -58,6 +58,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/terminal/close", post(term_close))
         .route("/api/terminal/history", get(term_history))
         .route("/api/terminal/drop", post(term_drop))
+        .route("/api/terminal/lock", post(term_lock))
+        .route("/api/terminal/resume", post(term_resume))
         .route("/api/ai/config", get(ai_config))
         .route("/api/ai/provider", post(ai_provider))
         .route("/api/ai/models", post(ai_models))
@@ -536,7 +538,50 @@ async fn term_drop(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value
 
 async fn term_list(State(app): S, query: Q) -> R<AxJson<Value>> {
     let project = safe_id(q(&query, "project")?)?;
-    Ok(AxJson(json!({ "terminals": app.terminals.list(&project) })))
+    let mut list = app.terminals.list(&project);
+    // Terminal yang baru dibuka lagi dari kunci: cara melanjutkan CLI terakhirnya.
+    let cwd = crate::termlock::terminal_dir(&app.store, &project)?;
+    for row in list.iter_mut().filter(|r| !r["restored"].is_null()) {
+        row["resume"] = crate::termlock::resume_info(&cwd, row["id"].as_str().unwrap_or(""));
+    }
+    Ok(AxJson(json!({ "terminals": list })))
+}
+
+/// Kunci atau lepas kunci terminal: yang dikunci dibuka lagi setiap kali aplikasi dinyalakan.
+async fn term_lock(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let terminal = app.terminals.get(body["id"].as_str().unwrap_or(""))?;
+    let locked = body["locked"].as_bool().unwrap_or(true);
+    crate::termlock::set_lock(&app.store, &terminal.project, &terminal.id, &terminal.shell, terminal.size(), locked)?;
+    terminal.locked.store(locked, std::sync::atomic::Ordering::Relaxed);
+    if locked {
+        app.terminals.save_snapshots();
+    } else {
+        let _ = std::fs::remove_file(crate::termlock::screen_file(&terminal.cwd, &terminal.id));
+    }
+    app.hub.wake();
+    Ok(AxJson(json!({ "locked": locked })))
+}
+
+/// Pilihan di terminal yang dibuka lagi: lanjutkan sesi CLI terakhir (perintah resume resmi CLI itu diketik dan
+/// dijalankan karena pengguna menekan tombolnya), atau mulai baru (catatan sesinya dilupakan).
+async fn term_resume(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let terminal = app.terminals.get(body["id"].as_str().unwrap_or(""))?;
+    let mut sent = Value::Null;
+    match body["action"].as_str().unwrap_or("") {
+        "resume" => {
+            let info = crate::termlock::resume_info(&terminal.cwd, &terminal.id);
+            let command = info["command"].as_str().unwrap_or("");
+            check(!command.is_empty(), "This CLI cannot be resumed from here.")?;
+            terminal.write(&format!("{command}\r"))?;
+            sent = json!(command);
+        }
+        "fresh" => crate::termlock::forget_session(&terminal.cwd, &terminal.id),
+        "dismiss" => {}
+        _ => return Err(ApiError::bad("action: resume, fresh or dismiss")),
+    }
+    *terminal.restored.lock().unwrap() = None;
+    app.hub.wake();
+    Ok(AxJson(json!({ "ok": true, "command": sent })))
 }
 
 async fn term_screen(State(app): S, query: Q) -> R<AxJson<Value>> {
@@ -558,6 +603,13 @@ async fn term_resize(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Val
 }
 
 async fn term_close(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    // Menutup terminal dengan sengaja juga melepas kuncinya (jendela meminta konfirmasi lebih dulu).
+    if let Ok(terminal) = app.terminals.get(body["id"].as_str().unwrap_or("")) {
+        if terminal.locked.load(std::sync::atomic::Ordering::Relaxed) {
+            crate::termlock::set_lock(&app.store, &terminal.project, &terminal.id, &terminal.shell, terminal.size(), false)?;
+            let _ = std::fs::remove_file(crate::termlock::screen_file(&terminal.cwd, &terminal.id));
+        }
+    }
     app.terminals.close(body["id"].as_str().unwrap_or(""))?;
     app.hub.wake();
     Ok(AxJson(json!({ "ok": true })))

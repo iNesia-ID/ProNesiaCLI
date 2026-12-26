@@ -39,12 +39,14 @@
       <span class="spacer"></span>
       <select id="term-shell"></select>
       <button id="term-new" class="primary">Terminal baru</button>
+      <button id="term-lock" class="hidden" title="Terminal yang dikunci dibuka lagi setiap kali ProNesia dinyalakan (setelah ditutup, diperbarui, atau PC dinyalakan ulang), lengkap dengan isi layarnya, dan sesi claude, codex atau gemini terakhirnya bisa dilanjutkan">Kunci</button>
       <button id="term-close">Tutup</button>
     </div>
+    <div id="term-restore" class="term-restore hidden"></div>
     <div id="term-wrap" class="term-wrap" tabindex="0">
       <pre id="term-screen" class="term"></pre>
       <div id="term-scrolled" class="term-scrolled hidden"></div>
-      <div id="term-empty" class="empty">Belum ada terminal. Pilih shell lalu tekan <b>Terminal baru</b>. Di terminal ini, <code>claude</code>, <code>codex</code> dan <code>gemini</code> otomatis tersambung ke tool ProNesia. Gambar bisa diseret atau ditempel ke terminal: jalurnya diketik otomatis.</div>
+      <div id="term-empty" class="empty">Belum ada terminal. Pilih shell lalu tekan <b>Terminal baru</b>. Di terminal ini, <code>claude</code>, <code>codex</code> dan <code>gemini</code> otomatis tersambung ke tool ProNesia. Gambar bisa diseret atau ditempel ke terminal: jalurnya diketik otomatis. Tekan <b>Kunci</b> supaya terminal dan sesi CLI-nya tidak hilang saat ProNesia ditutup atau PC dinyalakan ulang.</div>
     </div>
     <div class="hint muted">Klik terminal lalu ketik. Ctrl+C menyalin kalau ada teks yang dipilih, kalau tidak dikirim ke terminal. Ctrl+V menempel. Gulir atau Shift+PageUp untuk melihat riwayat; di program layar penuh, gulir diteruskan ke programnya.</div>
   </section>

@@ -50,6 +50,17 @@ sendiri. Untuk melihat dua game sekaligus, tekan **⧉** di tabnya: jendela kedu
 dibuka untuk Studio lain yang tersambung, dan tiap jendela memegang place-nya sendiri (judul jendela memuat nama
 place). Menutup jendela tambahan tidak menghentikan aplikasi; menutup jendela utama atau Keluar menghentikan semuanya.
 
+**Kunci terminal (CLI tidak hilang)**: tekan **Kunci** di tab Terminal. Terminal yang dikunci dibuka lagi setiap kali
+ProNesia CLI 2 dinyalakan, setelah aplikasi ditutup, diperbarui, atau PC dinyalakan ulang, lengkap dengan isi layar
+terakhirnya (disimpan tiap 15 detik dan saat aplikasi berhenti). Proses yang sedang berjalan tidak bisa bertahan
+melewati restart; yang dilanjutkan adalah percakapan yang disimpan CLI itu sendiri. Di atas terminal muncul tombol
+**Lanjutkan sesi**: `claude --resume <id>` (ProNesia memberi setiap peluncuran claude id sesi sendiri), `codex resume <id>`
+(sesinya dicari di folder sesi Codex berdasarkan folder place dan waktu mulai), atau `gemini --resume <id>`. Kalau sesi
+persisnya tidak bisa dipastikan, tombolnya membuka daftar sesi CLI itu untuk dipilih sendiri; Devin CLI dan shell biasa
+tidak bisa dilanjutkan. Tidak ada perintah yang dijalankan sendiri: sesi dilanjutkan hanya saat tombol ditekan, dan
+satu sesi hanya diakui satu terminal. **Mulai baru** melupakan sesi itu, dan menutup terminal terkunci melepas kuncinya.
+Pencatatan sesi bekerja di terminal PowerShell (bawaan), tidak di cmd. Menutup Studio tidak pernah menutup terminal.
+
 **Gambar ke terminal**: seret gambar atau berkas dari Explorer atau desktop ke terminal, atau tempel tangkapan layar
 (Ctrl+V). Berkasnya disimpan di folder terminal place itu (`dropped/`) dan jalurnya diketik di terminal, jadi
 `claude`, `codex` atau `gemini` bisa membacanya.

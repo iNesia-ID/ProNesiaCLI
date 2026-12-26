@@ -16,6 +16,9 @@ code,.mono{font-family:var(--mono)}
 .top{display:flex;align-items:center;gap:12px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
 .brand{font-size:16px}.brand b{color:var(--accent)}
 .place{display:flex;gap:6px;align-items:center;color:var(--muted)}
+.term-restore{margin:0 0 8px;padding:9px 12px;border:1px solid var(--accent);border-radius:8px;background:var(--panel2);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.term-restore .grow{flex:1;min-width:260px}
+#term-lock.on{color:var(--ok);border-color:var(--ok)}
 .term-wrap.drop{outline:2px dashed var(--accent);outline-offset:-4px}
 .place-tabs{display:flex;gap:6px;align-items:flex-end;padding:6px 14px 0;background:var(--panel);border-bottom:2px solid var(--accent);overflow-x:auto}
 .ptab{display:flex;align-items:stretch;border:1px solid var(--line);border-bottom:none;border-radius:9px 9px 0 0;background:var(--panel2);opacity:.75}

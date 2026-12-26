@@ -34,6 +34,7 @@ pub mod studio;
 pub mod studio_mcp;
 pub mod telegram;
 pub mod terminal;
+pub mod termlock;
 pub mod tools;
 pub mod util;
 pub mod views;
@@ -62,5 +63,16 @@ pub async fn serve(app: Arc<app::App>, port: u16) -> anyhow::Result<(u16, tokio:
     });
     // Bot Telegram (kalau dinyalakan di Pengaturan) berjalan selama server berjalan.
     telegram::start(&app);
+    // Terminal yang dikunci dibuka lagi, dan isi layarnya disimpan berkala selama aplikasi berjalan.
+    termlock::restore_all(&app);
+    let saver = app.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(15));
+        loop {
+            tick.tick().await;
+            let terminals = saver.clone();
+            let _ = tokio::task::spawn_blocking(move || terminals.terminals.save_snapshots()).await;
+        }
+    });
     Ok((port, handle))
 }
