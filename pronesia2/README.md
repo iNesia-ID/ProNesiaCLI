@@ -50,6 +50,13 @@ sendiri. Untuk melihat dua game sekaligus, tekan **⧉** di tabnya: jendela kedu
 dibuka untuk Studio lain yang tersambung, dan tiap jendela memegang place-nya sendiri (judul jendela memuat nama
 place). Menutup jendela tambahan tidak menghentikan aplikasi; menutup jendela utama atau Keluar menghentikan semuanya.
 
+**Blok dan salin di terminal**: seret mouse untuk memblok, klik dua kali untuk satu kata, tiga kali untuk satu baris,
+Shift+klik untuk memperpanjang. Blok tetap ada walaupun CLI terus menulis, termasuk teks yang sedang diketik di prompt.
+Salin dengan Ctrl+C (tanpa blok, Ctrl+C tetap menghentikan program), Ctrl+Shift+C, Ctrl+Insert, atau klik kanan lalu
+**Salin**. Klik kanan juga punya **Tempel**, **Pilih semua yang terlihat** (Ctrl+Shift+A) dan **Salin semua isi terminal**.
+Spasi pengisi di ujung baris dibuang dan baris yang dilipat karena terlalu panjang digabung lagi. Esc atau mengetik
+membatalkan blok.
+
 **Kunci terminal (CLI tidak hilang)**: tekan **Kunci** di tab Terminal. Terminal yang dikunci dibuka lagi setiap kali
 ProNesia CLI 2 dinyalakan, setelah aplikasi ditutup, diperbarui, atau PC dinyalakan ulang, lengkap dengan isi layar
 terakhirnya (disimpan tiap 15 detik dan saat aplikasi berhenti). Proses yang sedang berjalan tidak bisa bertahan

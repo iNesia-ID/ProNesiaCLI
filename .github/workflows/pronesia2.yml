@@ -32,6 +32,7 @@ jobs:
           npm install --prefix tests/ui --no-save --no-audit --no-fund jsdom@24
           node tests/ui/place_tabs.cjs ui
           node tests/ui/place_tabs_busy.cjs ui
+          node tests/ui/term_select.cjs ui
       - name: Build rilis
         run: cargo build --release
       - uses: actions/upload-artifact@v4

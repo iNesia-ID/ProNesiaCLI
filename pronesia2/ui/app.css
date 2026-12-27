@@ -59,7 +59,14 @@ main{flex:1;min-height:0;position:relative}
 .term-wrap{flex:1;min-height:0;background:#0b0e17;border:1px solid var(--line);border-radius:8px;padding:6px 8px;overflow:hidden;outline:none;position:relative}
 .term-wrap:focus{border-color:var(--accent)}
 .term-scrolled{position:absolute;top:6px;right:10px;background:#1b2233;color:#d7dbe6;border:1px solid var(--line);border-radius:6px;padding:2px 8px;font-size:12px;pointer-events:none}
-.term{margin:0;font:14px/1.25 var(--mono);white-space:pre;color:#d7dbe6;user-select:text}
+.term{margin:0;font:14px/1.25 var(--mono);white-space:pre;color:#d7dbe6;user-select:none;cursor:text}
+.term .sel{background:#2d5aa8!important;color:#fff!important}
+.term .cur.sel{background:#9fc0ff;color:#0b0e17}
+.ctxmenu{position:fixed;z-index:1000;min-width:240px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;flex-direction:column}
+.ctxmenu button{display:flex;justify-content:space-between;gap:24px;text-align:left;background:none;border:0;border-radius:5px;padding:6px 10px;color:var(--text)}
+.ctxmenu button:hover:not([disabled]){background:var(--accent);color:#fff}
+.ctxmenu button[disabled]{opacity:.45}
+.ctxmenu .key{color:var(--muted);font-size:12px}
 .term .cur{outline:1px solid #d7dbe6;background:#d7dbe6;color:#0b0e17}
 .term .b{font-weight:bold}.term .i{font-style:italic}.term .u{text-decoration:underline}
 .ai{display:flex;gap:10px;height:100%}
