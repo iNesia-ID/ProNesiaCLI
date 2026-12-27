@@ -53,6 +53,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/terminal/start", post(term_start))
         .route("/api/terminal/list", get(term_list))
         .route("/api/terminal/screen", get(term_screen))
+        .route("/api/terminal/text", get(term_text))
         .route("/api/terminal/input", post(term_input))
         .route("/api/terminal/resize", post(term_resize))
         .route("/api/terminal/close", post(term_close))
@@ -588,6 +589,12 @@ async fn term_screen(State(app): S, query: Q) -> R<AxJson<Value>> {
     let terminal = app.terminals.get(q(&query, "id")?)?;
     let scroll = query.get("scroll").and_then(|v| v.parse().ok()).unwrap_or(0usize).min(5000);
     Ok(AxJson(terminal.screen(scroll)))
+}
+
+/// Seluruh isi terminal (riwayat dan layar) sebagai teks polos, untuk "Salin semua isi terminal".
+async fn term_text(State(app): S, query: Q) -> R<AxJson<Value>> {
+    let terminal = app.terminals.get(q(&query, "id")?)?;
+    Ok(AxJson(json!({ "text": terminal.transcript(10_000) })))
 }
 
 async fn term_input(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {

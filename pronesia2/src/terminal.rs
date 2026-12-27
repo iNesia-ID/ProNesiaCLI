@@ -346,7 +346,12 @@ impl Terminal {
             }
         };
         let mut lines = Vec::with_capacity(rows as usize);
+        // Untuk memblok dan menyalin: baris yang bersambung ke baris berikutnya (teks panjang yang dilipat) dan
+        // kolom tempat karakter lebar (dua sel) dimulai, supaya posisi mouse cocok dengan karakternya.
+        let mut wrapped = Vec::with_capacity(rows as usize);
+        let mut wide: Vec<Value> = Vec::new();
         for row in 0..rows {
+            wrapped.push(screen.row_wrapped(row));
             let mut runs: Vec<Value> = Vec::new();
             let mut text = String::new();
             let mut style = (-1i64, -1i64, 0u8);
@@ -355,6 +360,9 @@ impl Terminal {
                     Some(cell) => {
                         if cell.is_wide_continuation() {
                             continue;
+                        }
+                        if cell.is_wide() {
+                            wide.push(json!([row, col]));
                         }
                         let flags = (cell.bold() as u8) | ((cell.italic() as u8) << 1) | ((cell.underline() as u8) << 2) | ((cell.inverse() as u8) << 3);
                         let c = cell.contents();
@@ -369,7 +377,8 @@ impl Terminal {
                 style = cell_style;
                 text.push_str(&contents);
             }
-            if style == (-1, -1, 0) {
+            // Spasi di ujung baris yang dilipat adalah bagian teksnya; spasi kosong di ujung baris biasa dibuang.
+            if style == (-1, -1, 0) && !wrapped[row as usize] {
                 let trimmed = text.trim_end().to_string();
                 text = trimmed;
             }
@@ -388,7 +397,7 @@ impl Terminal {
         let hidden = screen.hide_cursor();
         parser.screen_mut().set_scrollback(0);
         json!({
-            "id": self.id, "rows": rows, "cols": cols, "lines": lines,
+            "id": self.id, "rows": rows, "cols": cols, "lines": lines, "wrapped": wrapped, "wide": wide,
             "cursor": { "row": cursor_row, "col": cursor_col, "visible": !hidden && scrolled == 0 },
             "scrollback": scrolled, "history": history, "altScreen": alt, "mouse": mouse, "sgrMouse": sgr, "appCursor": app_cursor,
             "alive": self.alive.load(Ordering::Relaxed),
@@ -404,15 +413,28 @@ impl Terminal {
         let (rows, cols) = parser.screen().size();
         let mut lines: Vec<String> = Vec::new();
         // Riwayat dibaca per layar: pada geseran o, baris atas layar adalah baris riwayat ke (riwayat - o).
+        // Baris yang dilipat karena terlalu panjang digabung lagi, seperti saat disalin dari terminal lain.
+        let mut joined = false;
+        let mut take_rows = |screen: &vt100::Screen, take: usize, lines: &mut Vec<String>| {
+            for (row, text) in screen.rows(0, cols).take(take).enumerate() {
+                let wraps = screen.row_wrapped(row as u16);
+                let text = if wraps { text } else { text.trim_end().to_string() };
+                match lines.last_mut() {
+                    Some(last) if joined => last.push_str(&text),
+                    _ => lines.push(text),
+                }
+                joined = wraps;
+            }
+        };
         let mut offset = history;
         while offset > 0 {
             parser.screen_mut().set_scrollback(offset);
             let take = offset.min(rows as usize);
-            lines.extend(parser.screen().rows(0, cols).take(take).map(|l| l.trim_end().to_string()));
+            take_rows(parser.screen(), take, &mut lines);
             offset -= take;
         }
         parser.screen_mut().set_scrollback(0);
-        lines.extend(parser.screen().rows(0, cols).map(|l| l.trim_end().to_string()));
+        take_rows(parser.screen(), rows as usize, &mut lines);
         while lines.last().is_some_and(|l| l.is_empty()) {
             lines.pop();
         }
@@ -720,6 +742,40 @@ mod tests {
         assert_eq!(terminals.list("p").len(), 1);
         terminals.close(&terminal.id).unwrap();
         assert!(terminals.get(&terminal.id).is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Untuk memblok dan menyalin: baris yang dilipat ditandai, karakter lebar disebut kolomnya, dan "salin semua
+    /// isi" menggabungkan lagi baris yang dilipat tanpa spasi pengisi.
+    #[cfg(unix)]
+    #[test]
+    fn screen_reports_wrapped_rows_and_wide_characters() {
+        let hub = Arc::new(Hub::new());
+        let terminals = Terminals::default();
+        let dir = std::env::temp_dir().join(format!("pn2-wrap-{}", new_id()));
+        let terminal = terminals
+            .start(hub, Spawn { project: "p", shell: "sh", cwd: dir.clone(), cols: 20, rows: 8, env: vec![], run_token: "t".into(), id: None, prelude: None })
+            .unwrap();
+        terminal.write("clear; printf 'abcdefghij%.0s' 1 2 3; printf '\\n\\346\\274\\242x   \\n'\r").unwrap();
+        let mut screen = terminal.screen(0);
+        for _ in 0..100 {
+            if screen["lines"].to_string().contains("x") && screen["lines"].to_string().contains("abcdefghijabcdefghij") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            screen = terminal.screen(0);
+        }
+        let text = |row: usize| screen["lines"][row].as_array().unwrap().iter().map(|run| run[0].as_str().unwrap()).collect::<String>();
+        let row = (0..8).find(|r| text(*r).starts_with("abcdefghijabcdefghij")).expect("baris panjang");
+        assert_eq!(screen["wrapped"][row], true, "baris pertama dilipat");
+        assert_eq!(screen["wrapped"][row + 1], false);
+        assert_eq!(text(row + 1), "abcdefghij");
+        assert_eq!(text(row + 2), "漢x", "spasi kosong di ujung baris tidak dikirim");
+        assert_eq!(screen["wide"], json!([[row + 2, 0]]), "karakter lebar mengisi dua kolom");
+        let all = terminal.transcript(100);
+        assert!(all.lines().any(|l| l == "abcdefghijabcdefghijabcdefghij"), "baris yang dilipat digabung: {all}");
+        assert!(all.lines().any(|l| l == "漢x"));
+        terminals.close(&terminal.id).unwrap();
         let _ = std::fs::remove_dir_all(dir);
     }
 

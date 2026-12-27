@@ -35,6 +35,7 @@ const pathText = (p) => Array.isArray(p) ? p.join("/") : String(p || "");
 // ---------- tab & place ----------
 for (const b of document.querySelectorAll("#tabs button")) b.addEventListener("click", () => showTab(b.dataset.tab));
 function showTab(name) {
+  closeTermMenu();
   S.tab = name;
   for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("active", b.dataset.tab === name);
   for (const s of document.querySelectorAll(".tab")) s.classList.toggle("active", s.id === "tab-" + name);
@@ -363,35 +364,219 @@ async function renderScreen() {
     const badge = $("term-scrolled");
     badge.classList.toggle("hidden", !scr.scrollback);
     badge.textContent = "↑ " + scr.scrollback + " baris ke atas · gulir ke bawah atau ketik untuk kembali";
-    if (window.getSelection().toString() && document.activeElement !== $("term-wrap")) return;
-    const pre = $("term-screen"); const frag = document.createDocumentFragment();
-    scr.lines.forEach((runs, row) => {
-      let col = 0;
-      for (const [text, fg, bg, flags] of runs) {
-        const inv = flags & 8;
-        let f = color(inv ? bg : fg), b = color(inv ? fg : bg);
-        if (inv) { f = f || "#0b0e17"; b = b || "#d7dbe6"; }
-        const cls = [flags & 1 ? "b" : "", flags & 2 ? "i" : "", flags & 4 ? "u" : ""].filter(Boolean).join(" ");
-        const chars = [...text];
-        const cur = scr.cursor.visible && scr.cursor.row === row && scr.cursor.col >= col && scr.cursor.col < col + chars.length;
-        const style = (f ? "color:" + f + ";" : "") + (b ? "background:" + b + ";" : "");
-        if (cur) {
-          const k = scr.cursor.col - col;
-          if (k) frag.append(el("span", { class: cls, style }, chars.slice(0, k).join("")));
-          frag.append(el("span", { class: "cur" }, chars[k]));
-          if (k + 1 < chars.length) frag.append(el("span", { class: cls, style }, chars.slice(k + 1).join("")));
-        } else frag.append(f || b || cls ? el("span", { class: cls, style }, text) : document.createTextNode(text));
-        col += chars.length;
-      }
-      if (scr.cursor.visible && scr.cursor.row === row && scr.cursor.col >= col) {
-        frag.append(" ".repeat(scr.cursor.col - col)); frag.append(el("span", { class: "cur" }, " "));
-      }
-      frag.append("\n");
-    });
-    pre.textContent = ""; pre.append(frag);
+    termRows = screenRows(scr);
+    if (termSel && termSel.term !== id) termSel = null;
+    if (termSel) { termRows.forEach((r) => lineCache.set(r.line, r)); followSelection(); }
+    paintScreen();
     S.termTitle = scr.title || ""; updateTitle();
   } catch (e) { /* terminal mungkin sudah ditutup */ } finally { rendering = false; if (renderAgain) renderScreen(); }
 }
+
+// ---------- Blok dan salin di terminal ----------
+// Layar terminal digambar ulang setiap kali CLI menulis (kursor, animasi, setiap huruf yang diketik). Blok bawaan
+// browser menempel pada elemen halaman, jadi ikut hilang setiap kali layar digambar ulang, dan Ctrl+C lalu terkirim
+// ke CLI sebagai "hentikan". Karena itu blok disimpan sendiri sebagai baris dan kolom, digambar ulang bersama layar,
+// dan teksnya diambil dari isi terminal: spasi pengisi di ujung baris dibuang, baris yang dilipat digabung lagi.
+// Nomor baris dihitung dari baris atas layar (riwayat bernomor negatif), jadi blok tetap di teksnya saat digulir.
+let termRows = [], termSel = null, termDrag = null;
+const lineCache = new Map();
+function screenRows(scr) {
+  const wide = new Set((scr.wide || []).map(([r, c]) => r + ":" + c));
+  return scr.lines.map((runs, row) => {
+    const cells = []; let col = 0;
+    for (const [text, fg, bg, flags] of runs) {
+      const inv = flags & 8;
+      let f = color(inv ? bg : fg), b = color(inv ? fg : bg);
+      if (inv) { f = f || "#0b0e17"; b = b || "#d7dbe6"; }
+      const cls = [flags & 1 ? "b" : "", flags & 2 ? "i" : "", flags & 4 ? "u" : ""].filter(Boolean).join(" ");
+      const style = (f ? "color:" + f + ";" : "") + (b ? "background:" + b + ";" : "");
+      for (const ch of text) { const w = wide.has(row + ":" + col) ? 2 : 1; cells.push({ ch, w, col, style, cls }); col += w; }
+    }
+    return { line: row - (scr.scrollback || 0), cells, wrapped: !!(scr.wrapped || [])[row] };
+  });
+}
+function paintScreen() {
+  const scr = termInfo; if (!scr || !scr.lines) return;
+  const cols = scr.cols || 80, bounds = selBounds();
+  const pre = $("term-screen"); const frag = document.createDocumentFragment();
+  termRows.forEach((r, row) => {
+    const cur = scr.cursor && scr.cursor.visible && scr.cursor.row === row ? scr.cursor.col : -1;
+    const range = rangeOn(bounds, r.line, cols);
+    const cells = r.cells.slice();
+    let end = cells.length ? cells[cells.length - 1].col + cells[cells.length - 1].w : 0;
+    const want = Math.max(cur + 1, range ? Math.min(range[1], cols) : 0);
+    for (; end < want; end++) cells.push({ ch: " ", w: 1, col: end, style: "", cls: "" });
+    let run = null;
+    const flush = () => { if (!run) return; frag.append(run.cls || run.style ? el("span", { class: run.cls, style: run.style }, run.text) : document.createTextNode(run.text)); run = null; };
+    for (const c of cells) {
+      const sel = range && c.col < range[1] && c.col + c.w > range[0];
+      const cls = c.col === cur ? "cur" + (sel ? " sel" : "") : [c.cls, sel ? "sel" : ""].filter(Boolean).join(" ");
+      const style = c.col === cur ? "" : c.style;
+      if (run && run.cls === cls && run.style === style) run.text += c.ch;
+      else { flush(); run = { cls, style, text: c.ch }; }
+    }
+    flush(); frag.append("\n");
+  });
+  pre.textContent = ""; pre.append(frag);
+}
+function rowAt(line) { return lineCache.get(line) || termRows.find((r) => r.line === line) || null; }
+const WORD_BREAK = /[\s()"'`,;<>!#$%^&*|+=\[\]{}?│┃─━┌┐└┘├┤┬┴┼╭╮╯╰]/;
+function wordEdge(line, col, dir) {
+  const r = rowAt(line); if (!r) return dir < 0 ? col : col + 1;
+  let i = r.cells.findIndex((c) => col >= c.col && col < c.col + c.w);
+  if (i < 0) return dir < 0 ? col : col + 1;
+  if (WORD_BREAK.test(r.cells[i].ch)) return dir < 0 ? r.cells[i].col : r.cells[i].col + r.cells[i].w;
+  while (r.cells[i + dir] && !WORD_BREAK.test(r.cells[i + dir].ch)) i += dir;
+  return dir < 0 ? r.cells[i].col : r.cells[i].col + r.cells[i].w;
+}
+function selBounds() {
+  if (!termSel) return null;
+  let a = termSel.anchor, b = termSel.head;
+  if (b.line < a.line || (b.line === a.line && b.col < a.col)) [a, b] = [b, a];
+  if (termSel.mode === "line") return { s: { line: a.line, col: 0 }, e: { line: b.line, col: Infinity } };
+  if (termSel.mode === "word") return { s: { line: a.line, col: wordEdge(a.line, a.cell, -1) }, e: { line: b.line, col: wordEdge(b.line, b.cell, 1) } };
+  return { s: { line: a.line, col: a.col }, e: { line: b.line, col: b.col } };
+}
+function rangeOn(bounds, line, cols) {
+  if (!bounds || line < bounds.s.line || line > bounds.e.line) return null;
+  const from = line === bounds.s.line ? bounds.s.col : 0, to = line === bounds.e.line ? bounds.e.col : Infinity;
+  return to > from ? [from, Math.min(to, Infinity)] : null;
+}
+function textOf(bounds, rowFor) {
+  if (!bounds) return "";
+  let out = "";
+  for (let line = bounds.s.line; line <= bounds.e.line; line++) {
+    const r = rowFor(line); const range = rangeOn(bounds, line, Infinity);
+    let text = r && range ? r.cells.filter((c) => c.col < range[1] && c.col + c.w > range[0]).map((c) => c.ch).join("") : "";
+    const last = line === bounds.e.line;
+    // Baris yang dilipat karena terlalu panjang bersambung ke baris berikutnya tanpa ganti baris.
+    if (!last && r && r.wrapped && range && range[1] === Infinity) out += text;
+    else out += text.replace(/\s+$/, "") + (last ? "" : "\n");
+  }
+  return out.replace(/\n+$/, "");
+}
+function selectionText() { return textOf(selBounds(), rowAt); }
+// Saat CLI menulis, isi layar bergeser ke atas. Blok yang sudah selesai dibuat mengikuti teksnya: cari geseran yang
+// membuat teks di bawah blok sama lagi dengan yang diblok. Kalau teksnya sendiri berubah, yang disalin tetap teks
+// saat diblok.
+function followSelection() {
+  if (!termSel || termDrag || !termSel.text) return;
+  const visible = (line) => termRows.find((r) => r.line === line) || null;
+  const b = selBounds();
+  if (textOf(b, visible) === termSel.text) return;
+  for (let k = 1; k <= termRows.length * 2; k++) {
+    const moved = { s: { line: b.s.line - k, col: b.s.col }, e: { line: b.e.line - k, col: b.e.col } };
+    if (!visible(moved.s.line) || !visible(moved.e.line)) break;
+    if (textOf(moved, visible) === termSel.text) {
+      for (const p of [termSel.anchor, termSel.head]) p.line -= k;
+      return;
+    }
+  }
+}
+let cellSize = null;
+window.addEventListener("resize", () => { cellSize = null; });
+function termPos(e) {
+  if (!cellSize) {
+    const probe = el("span", { class: "term", style: "position:absolute;visibility:hidden" }, "MMMMMMMMMM");
+    $("term-wrap").append(probe); const r = probe.getBoundingClientRect(); probe.remove();
+    cellSize = { w: r.width / 10 || 8, h: r.height || 17 };
+  }
+  const box = $("term-screen").getBoundingClientRect();
+  const cols = termInfo.cols || 80, rows = Math.max(1, termRows.length);
+  const y = Math.floor((e.clientY - box.top) / cellSize.h), x = (e.clientX - box.left) / cellSize.w;
+  const row = Math.max(0, Math.min(rows - 1, y));
+  return {
+    line: termRows[row] ? termRows[row].line : row,
+    col: Math.max(0, Math.min(cols, Math.round(x))), cell: Math.max(0, Math.min(cols - 1, Math.floor(x))),
+    edge: y < 0 ? -1 : y >= rows ? 1 : 0,
+  };
+}
+function clearSelection() { if (!termSel) return; termSel = null; termDrag = null; paintScreen(); }
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); } catch (e) {
+    const ta = el("textarea", { style: "position:fixed;left:-9999px;top:0" }); ta.value = text; document.body.append(ta); ta.select();
+    try { document.execCommand("copy"); } finally { ta.remove(); $("term-wrap").focus(); }
+  }
+  const lines = text.split("\n").length;
+  toast(lines > 1 ? "Disalin (" + lines + " baris)." : "Disalin.");
+}
+function copySelection() {
+  const text = termSel ? (termSel.text || selectionText()) : "";
+  if (!text) return false;
+  copyText(text); clearSelection(); return true;
+}
+function selectAllVisible() {
+  if (!termRows.length) return;
+  let last = termRows.length - 1;
+  while (last > 0 && !termRows[last].cells.some((c) => c.ch.trim())) last--;
+  termSel = { term: S.term, anchor: { line: termRows[0].line, col: 0, cell: 0 }, head: { line: termRows[last].line, col: Infinity, cell: Infinity }, mode: "char" };
+  termRows.forEach((r) => lineCache.set(r.line, r));
+  termSel.text = selectionText(); paintScreen();
+}
+$("term-wrap").addEventListener("mousedown", (e) => {
+  if (e.button !== 0 || !S.term || !termRows.length) return;
+  if (!e.target.closest || !e.target.closest("#term-screen, #term-wrap")) return;
+  e.preventDefault(); $("term-wrap").focus(); closeTermMenu();
+  const p = termPos(e);
+  if (e.shiftKey && termSel) { termSel.head = p; termSel.text = ""; }
+  else {
+    lineCache.clear();
+    termSel = { term: S.term, anchor: p, head: p, mode: e.detail >= 3 ? "line" : e.detail === 2 ? "word" : "char" };
+  }
+  termRows.forEach((r) => lineCache.set(r.line, r));
+  termDrag = { edge: 0, timer: null };
+  paintScreen();
+});
+window.addEventListener("mousemove", (e) => {
+  if (!termDrag || !termSel) return;
+  const p = termPos(e);
+  termSel.head = p;
+  // Menyeret melewati tepi atas atau bawah menggulir riwayat, seperti terminal lain.
+  termDrag.edge = termInfo.altScreen ? 0 : p.edge;
+  if (termDrag.edge && !termDrag.timer) termDrag.timer = setInterval(() => {
+    if (!termDrag || !termDrag.edge) return;
+    scrollTerm(-termDrag.edge);
+    const r = termDrag.edge < 0 ? termRows[0] : termRows[termRows.length - 1];
+    if (r && termSel) termSel.head = { line: r.line, col: termDrag.edge < 0 ? 0 : termInfo.cols || 80, cell: termDrag.edge < 0 ? 0 : (termInfo.cols || 80) - 1 };
+  }, 60);
+  if (!termDrag.edge && termDrag.timer) { clearInterval(termDrag.timer); termDrag.timer = null; }
+  paintScreen();
+});
+window.addEventListener("mouseup", () => {
+  if (!termDrag) return;
+  if (termDrag.timer) clearInterval(termDrag.timer);
+  termDrag = null;
+  if (!termSel) return;
+  const a = termSel.anchor, b = termSel.head;
+  if (termSel.mode === "char" && a.line === b.line && a.col === b.col) { clearSelection(); return; }
+  termSel.text = selectionText();
+  if (!termSel.text) { clearSelection(); return; }
+  paintScreen();
+  if (!localStorage.getItem("pn2.copyHint")) { localStorage.setItem("pn2.copyHint", "1"); toast("Teks diblok. Tekan Ctrl+C atau klik kanan untuk menyalin."); }
+});
+// Klik kanan: menu Salin, Tempel, Pilih semua, Salin semua isi terminal.
+var termMenu = null;
+function closeTermMenu() { if (termMenu) { termMenu.remove(); termMenu = null; } }
+function pasteText(text) { if (text) sendInput(text.replace(/\r?\n/g, "\r")); }
+$("term-wrap").addEventListener("contextmenu", (e) => {
+  if (!S.term) return;
+  e.preventDefault(); closeTermMenu(); $("term-wrap").focus();
+  const item = (label, key, fn, disabled) => el("button", { disabled: disabled ? "" : null, onclick: guard(async () => { closeTermMenu(); await fn(); $("term-wrap").focus(); }) }, label, el("span", { class: "key" }, key));
+  termMenu = el("div", { class: "ctxmenu", role: "menu" },
+    item("Salin", "Ctrl+C", () => copySelection(), !termSel),
+    item("Tempel", "Ctrl+V", async () => {
+      try { pasteText(await navigator.clipboard.readText()); } catch (err) { toast("Tekan Ctrl+V untuk menempel di terminal.", true); }
+    }),
+    item("Pilih semua yang terlihat", "Ctrl+Shift+A", () => selectAllVisible()),
+    item("Salin semua isi terminal", "", async () => { const r = await api("/api/terminal/text?" + qs({ id: S.term })); if (r.text) copyText(r.text); }));
+  document.body.append(termMenu);
+  const w = termMenu.offsetWidth || 240, h = termMenu.offsetHeight || 150;
+  termMenu.style.left = Math.max(4, Math.min(e.clientX, window.innerWidth - w - 4)) + "px";
+  termMenu.style.top = Math.max(4, Math.min(e.clientY, window.innerHeight - h - 4)) + "px";
+});
+window.addEventListener("mousedown", (e) => { if (termMenu && !termMenu.contains(e.target)) closeTermMenu(); }, true);
+window.addEventListener("blur", closeTermMenu);
+window.addEventListener("keydown", (e) => { if (termMenu && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeTermMenu(); } }, true);
 
 function termSize() {
   const wrap = $("term-wrap");
@@ -430,10 +615,14 @@ const KEYS = { Enter: "\r", Backspace: "\x7f", Tab: "\t", Escape: "\x1b", ArrowU
 $("term-wrap").addEventListener("keydown", (e) => {
   if (!S.term) return;
   const k = e.key;
-  if (e.ctrlKey && !e.altKey && (k === "c" || k === "C") && window.getSelection().toString()) {
-    navigator.clipboard.writeText(window.getSelection().toString()); window.getSelection().removeAllRanges(); e.preventDefault(); return;
-  }
+  // Menyalin: Ctrl+C saat ada blok (tanpa blok, Ctrl+C tetap "hentikan" untuk CLI), Ctrl+Shift+C, Ctrl+Insert.
+  // Ctrl+Shift+A memblok semua yang terlihat (Ctrl+A tetap milik CLI). Esc membatalkan blok.
+  if (e.ctrlKey && !e.altKey && (k === "c" || k === "C") && (e.shiftKey || termSel)) { e.preventDefault(); copySelection(); return; }
+  if (e.ctrlKey && !e.altKey && !e.shiftKey && k === "Insert" && termSel) { e.preventDefault(); copySelection(); return; }
+  if (e.ctrlKey && e.shiftKey && !e.altKey && (k === "a" || k === "A")) { e.preventDefault(); selectAllVisible(); return; }
+  if (k === "Escape" && termSel) { e.preventDefault(); clearSelection(); return; }
   if (e.ctrlKey && !e.altKey && (k === "v" || k === "V")) return; // biarkan event paste
+  if (e.shiftKey && !e.ctrlKey && !e.altKey && k === "Insert") return; // Shift+Insert juga menempel
   // Shift+PageUp/PageDown dan Shift+Home/End menggulir riwayat, seperti terminal lain.
   if (e.shiftKey && !e.ctrlKey && !e.altKey && (k === "PageUp" || k === "PageDown" || k === "Home" || k === "End")) {
     const page = Math.max(1, (termInfo.rows || 24) - 2);
@@ -447,7 +636,7 @@ $("term-wrap").addEventListener("keydown", (e) => {
     const c = k.toUpperCase().charCodeAt(0);
     if (c >= 64 && c <= 95) data = String.fromCharCode(c - 64); else if (k === " ") data = "\x00";
   } else if (k.length === 1 && !e.metaKey) data = (e.altKey && !e.ctrlKey ? "\x1b" : "") + k;
-  if (data !== null) { e.preventDefault(); sendInput(data); }
+  if (data !== null) { e.preventDefault(); if (termSel) clearSelection(); sendInput(data); }
 });
 // Gambar atau berkas yang diseret dari luar (Explorer, desktop, browser) atau ditempel (tangkapan layar) ke terminal:
 // disimpan di folder terminal place ini, lalu jalurnya diketik di terminal, sehingga claude, codex atau gemini bisa
