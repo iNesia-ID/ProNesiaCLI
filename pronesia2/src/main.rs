@@ -117,7 +117,7 @@ fn main() {
     let command = args.first().cloned().unwrap_or_default();
     // Mode aplikasi (klik dua kali) tidak punya konsol: galat harus terlihat sebagai kotak pesan.
     let gui = matches!(command.as_str(), "" | "start" | "window");
-    if command != "mcp" && command != "studio-mcp" && !gui {
+    if !["mcp", "studio-mcp", "cli-event"].contains(&command.as_str()) && !gui {
         win::attach_console();
     }
     std::panic::set_hook(Box::new(move |info| {
@@ -152,6 +152,11 @@ fn run(command: &str, args: &[String], gui: bool) -> anyhow::Result<()> {
         }
         "mcp" => pronesia2::mcp::run(),
         "studio-mcp" => pronesia2::studio_mcp::run_stdio_proxy(),
+        // Dipanggil Codex (notify) dan Gemini CLI (hook) di terminal ProNesia, bukan oleh pengguna.
+        "cli-event" => {
+            pronesia2::cliwatch::run_event(&args[1..]);
+            Ok(())
+        }
         "install" => {
             let store = store::Store::open(store::default_root())?;
             let path = install::install(&store, arg_value(args, "--plugins-dir").map(PathBuf::from)).map_err(|e| anyhow::anyhow!(e.message))?;

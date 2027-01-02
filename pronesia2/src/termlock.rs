@@ -10,6 +10,7 @@
 //!   lalu `codex resume <id>`; kalau tidak pasti, `codex resume` yang menampilkan pilihan untuk folder ini.
 //! - Gemini CLI: sesinya dicari di `~/.gemini/tmp/<hash folder>/chats`, lalu `gemini --resume <id>`; kalau tidak
 //!   pasti, `gemini --list-sessions` supaya pengguna memilih sendiri.
+//! - OpenCode: `opencode --continue` membuka sesi terakhir di folder place ini.
 //! - CLI lain dan shell biasa tidak bisa dilanjutkan; aplikasi mengatakannya, tidak berpura-pura.
 //!
 //! Tidak ada perintah yang dijalankan sendiri setelah terminal dibuka lagi: melanjutkan sesi hanya terjadi saat
@@ -56,7 +57,7 @@ pub fn set_lock(store: &crate::store::Store, project: &str, id: &str, shell: &st
     Ok(())
 }
 
-fn home() -> Option<PathBuf> {
+pub fn home() -> Option<PathBuf> {
     let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
     std::env::var(var).ok().filter(|v| !v.is_empty()).map(PathBuf::from)
 }
@@ -219,6 +220,7 @@ pub fn resume_info(cwd: &Path, id: &str) -> Value {
             "gemini --list-sessions".into(),
             "Sesi persisnya tidak ditemukan. Daftar sesi place ini ditampilkan; lanjutkan dengan gemini --resume <nomor>.".into(),
         ),
+        ("opencode", _) => ("OpenCode", "opencode --continue".into(), "OpenCode membuka lagi sesi terakhir di folder place ini.".into()),
         ("devin", _) => ("Devin", String::new(), "Devin CLI tidak punya cara resmi untuk melanjutkan sesi dari terminal ini.".into()),
         _ => return Value::Null,
     };

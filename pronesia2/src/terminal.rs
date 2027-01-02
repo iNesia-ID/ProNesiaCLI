@@ -234,10 +234,16 @@ impl Terminals {
         map.values().filter(fits).max_by(|a, b| a.created_at.cmp(&b.created_at)).cloned()
     }
 
-    /// Terminal yang masih hidup, di semua place.
     /// Terminal yang masih hidup di satu place.
     pub fn alive_in(&self, project: &str) -> usize {
         self.map.lock().unwrap().values().filter(|t| t.project == project && t.alive.load(Ordering::Relaxed)).count()
+    }
+
+    /// Terminal yang masih hidup di semua place, yang paling baru dibuka lebih dulu.
+    pub fn alive(&self) -> Vec<Arc<Terminal>> {
+        let mut rows: Vec<Arc<Terminal>> = self.map.lock().unwrap().values().filter(|t| t.alive.load(Ordering::Relaxed)).cloned().collect();
+        rows.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        rows
     }
 
     pub fn alive_count(&self) -> usize {
@@ -442,6 +448,32 @@ impl Terminal {
         lines[start..].join("\n")
     }
 
+    /// Teks sebelum kursor di barisnya, dan apakah kursor itu ada di dalam kotak ketik CLI (baris di atas atau di
+    /// bawahnya garis mendatar), bukan di prompt shell.
+    pub fn cursor_line(&self) -> (String, bool) {
+        let parser = self.parser.lock().unwrap();
+        let screen = parser.screen();
+        let (_, cols) = screen.size();
+        let (row, col) = screen.cursor_position();
+        let before = screen.rows(0, col).nth(row as usize).unwrap_or_default();
+        let rule = |at: Option<u16>| at.and_then(|r| screen.rows(0, cols).nth(r as usize)).is_some_and(|l| l.matches('─').count() >= 10);
+        (before, rule(row.checked_sub(1)) || rule(row.checked_add(1)))
+    }
+
+    /// Baris tepat di atas kursor.
+    pub fn line_above(&self) -> String {
+        let parser = self.parser.lock().unwrap();
+        let screen = parser.screen();
+        let (row, _) = screen.cursor_position();
+        row.checked_sub(1).and_then(|r| screen.rows(0, screen.size().1).nth(r as usize)).unwrap_or_default()
+    }
+
+    /// (layar penuh, menerima tempelan bertanda): cara program yang sedang berjalan membaca masukan.
+    pub fn modes(&self) -> (bool, bool) {
+        let parser = self.parser.lock().unwrap();
+        (parser.screen().alternate_screen(), parser.screen().bracketed_paste())
+    }
+
     /// Teks polos layar (untuk tes dan untuk AI).
     pub fn text(&self) -> String {
         self.parser.lock().unwrap().screen().contents()
@@ -449,11 +481,24 @@ impl Terminal {
 }
 
 /// Fungsi PowerShell (juga untuk Windows PowerShell 5.1) yang mencatat CLI AI yang dijalankan di terminal ini ke
-/// berkas $env:PRONESIA_SESSION_FILE: { cli, startedAt, session?, mode? }. Mengembalikan argumen tambahan untuk
-/// CLI itu: untuk Claude Code, --session-id baru kalau tidak sedang melanjutkan sesi lain. Perintah yang bukan sesi
-/// percakapan (claude -p, codex exec, gemini --list-sessions, bantuan, versi) tidak dicatat.
-pub const RECORD_PS: &str = r#"function global:__pnRecord {
-  param([string]$Cli, [object[]]$Rest)
+/// berkas $env:PRONESIA_SESSION_FILE: { cli, startedAt, session?, mode?, port? }, lalu endedAt saat CLI-nya ditutup.
+/// Mengembalikan argumen tambahan untuk CLI itu: untuk Claude Code, --session-id baru kalau tidak sedang melanjutkan
+/// sesi lain; untuk OpenCode 1.x, --port di komputer ini saja (dijaga token sesi terminal) supaya jawabannya bisa
+/// dibaca bot Telegram. Perintah yang bukan sesi percakapan (claude -p, codex exec, opencode run, bantuan, versi)
+/// tidak dicatat dan tidak diubah.
+pub const RECORD_PS: &str = r#"function global:__pnEnd {
+  if ($global:__pnPass) { Remove-Item Env:OPENCODE_SERVER_PASSWORD -ErrorAction SilentlyContinue; $global:__pnPass = $false }
+  if (-not $global:__pnOn) { return }
+  $global:__pnOn = $false
+  $file = $env:PRONESIA_SESSION_FILE
+  try {
+    $rec = [IO.File]::ReadAllText($file) | ConvertFrom-Json
+    $rec | Add-Member -NotePropertyName endedAt -NotePropertyValue ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) -Force
+    [IO.File]::WriteAllText($file, ($rec | ConvertTo-Json -Compress))
+  } catch { }
+}
+function global:__pnRecord {
+  param([string]$Cli, [object[]]$Rest, [string]$Exe)
   $extra = @()
   $file = $env:PRONESIA_SESSION_FILE
   if (-not $file) { return ,$extra }
@@ -483,8 +528,20 @@ pub const RECORD_PS: &str = r#"function global:__pnRecord {
     if (@('mcp','extensions','extension') -contains $first) { return ,$extra }
     $r = [Array]::IndexOf($f, '--resume'); if ($r -lt 0) { $r = [Array]::IndexOf($f, '-r') }
     if ($r -ge 0) { if ($r + 1 -lt $f.Count -and $f[$r + 1] -match $uuid) { $rec.session = $f[$r + 1] } else { $rec.mode = 'continue' } }
+  } elseif ($Cli -eq 'opencode') {
+    if ($first -and -not $first.StartsWith('-') -and -not (Test-Path -LiteralPath $first -PathType Container)) { return ,$extra }
+    if ($Exe -and -not $env:OPENCODE_SERVER_PASSWORD -and -not ($f -contains '--port') -and -not ($f -like '--port=*')) {
+      if (-not $global:__pnOpenCode) { try { $global:__pnOpenCode = "$(& $Exe --version 2>$null)".Trim() } catch { } }
+      if ($global:__pnOpenCode -match '^v?1\.') {
+        $listener = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback), 0
+        $listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
+        $rec.port = $port
+        $extra = @('--port', "$port")
+        $env:OPENCODE_SERVER_PASSWORD = $env:PRONESIA_RUN_TOKEN; $global:__pnPass = $true
+      }
+    }
   }
-  try { [IO.File]::WriteAllText($file, ($rec | ConvertTo-Json -Compress)) } catch { }
+  try { [IO.File]::WriteAllText($file, ($rec | ConvertTo-Json -Compress)); $global:__pnOn = $true } catch { }
   return ,$extra
 }"#;
 
@@ -655,14 +712,18 @@ pub fn prepare_shell(cwd: &Path, exe: &Path, url: &str, run_token: &str, cli_pat
         studio_gemini["timeout"] = json!(600000);
         gemini_servers["Roblox_Studio"] = studio_gemini;
     }
-    write_json(&cwd.join(".gemini").join("settings.json"), &json!({ "mcpServers": gemini_servers }))?;
+    write_json(&cwd.join(".gemini").join("settings.json"), &json!({ "mcpServers": gemini_servers, "hooks": crate::cliwatch::gemini_hooks(exe) }))?;
     // Devin CLI membaca .devin/mcp_config.local.json di folder kerja (sama dengan writeDevinMcp v1).
     write_json(&cwd.join(".devin").join("mcp_config.local.json"), &json!({ "mcpServers": servers }))?;
 
     let toml = |v: &str| format!("'{}'", v.replace('\'', ""));
     let resolve = |name: &str| -> String { cli_paths.get(name).and_then(|v| v.as_str()).filter(|v| !v.trim().is_empty()).unwrap_or(name).to_string() };
     let cfg = config_path.to_string_lossy().to_string();
-    let mut claude: Vec<String> = vec!["--mcp-config".into(), cfg.clone(), "--allowedTools".into(), "mcp__pronesia".into()];
+    // Kabar dari CLI (jawaban selesai, izin yang ditunggu) untuk bot Telegram; lihat cliwatch.rs.
+    let settings = cwd.join("pronesia.claude.json");
+    write_json(&settings, &crate::cliwatch::claude_settings(url))?;
+    let settings = settings.to_string_lossy().to_string();
+    let mut claude: Vec<String> = vec!["--settings".into(), settings, "--mcp-config".into(), cfg.clone(), "--allowedTools".into(), "mcp__pronesia".into()];
     let mut codex: Vec<String> = vec![
         "-c".into(),
         format!("mcp_servers.pronesia.command={}", toml(&exe_text)),
@@ -672,6 +733,8 @@ pub fn prepare_shell(cwd: &Path, exe: &Path, url: &str, run_token: &str, cli_pat
         "mcp_servers.pronesia.env_vars=['PRONESIA_RUN_TOKEN','PRONESIA_BRIDGE_URL']".into(),
         "-c".into(),
         "mcp_servers.pronesia.tool_timeout_sec=180".into(),
+        "-c".into(),
+        crate::cliwatch::codex_notify(exe),
     ];
     if studio {
         claude.push("mcp__Roblox_Studio".into());
@@ -684,16 +747,16 @@ pub fn prepare_shell(cwd: &Path, exe: &Path, url: &str, run_token: &str, cli_pat
             codex.push(setting);
         }
     }
-    let clis: Vec<(&str, Vec<String>)> = vec![("claude", claude), ("codex", codex), ("gemini", vec![]), ("devin", vec![])];
+    let clis: Vec<(&str, Vec<String>)> = vec![("claude", claude), ("codex", codex), ("gemini", vec![]), ("opencode", vec![]), ("devin", vec![])];
     let mut ps = vec!["if (Get-Module -ListAvailable PSReadLine) { Import-Module PSReadLine }".to_string(), RECORD_PS.to_string()];
     let mut cmd = vec!["@echo off".to_string()];
     for (name, args) in &clis {
         let program = resolve(name);
         let args_ps: Vec<String> = args.iter().map(|a| ps_quote(a)).collect();
         // Setiap peluncuran dicatat (CLI dan sesinya) supaya bisa dilanjutkan setelah aplikasi atau PC dinyalakan
-        // ulang; Claude Code mendapat --session-id sendiri kalau tidak melanjutkan sesi lain.
+        // ulang; argumen tambahannya (misalnya --session-id Claude Code) datang dari __pnRecord.
         ps.push(format!(
-            "$pn = Get-Command {} -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1\nif ($pn) {{ Set-Item -Path function:global:{} -Value ([ScriptBlock]::Create(\"`$pnx = __pnRecord '{}' `$args; & '\" + ($pn.Source -replace \"'\",\"''\") + \"' {} @pnx @args\")) }}",
+            "$pn = Get-Command {} -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1\nif ($pn) {{ Set-Item -Path function:global:{} -Value ([ScriptBlock]::Create(\"`$pnx = __pnRecord '{}' `$args '\" + ($pn.Source -replace \"'\",\"''\") + \"'; try {{ & '\" + ($pn.Source -replace \"'\",\"''\") + \"' {} @pnx @args }} finally {{ __pnEnd }}\")) }}",
             ps_quote(&program),
             name,
             name,
@@ -703,9 +766,9 @@ pub fn prepare_shell(cwd: &Path, exe: &Path, url: &str, run_token: &str, cli_pat
         cmd.push(format!("doskey {name}={program} {} $*", quoted.join(" ")));
     }
     ps.push("function global:prompt { $e = [char]27; $n = Split-Path (Get-Location).Path -Leaf; if (-not $n) { $n = (Get-Location).Path }; \"$e[38;2;110;175;255m$n$e[0m $e[38;2;125;140;180m>$e[0m \" }".into());
-    ps.push("Write-Host 'ProNesia CLI 2 siap. Ketik claude, codex, gemini, devin, atau perintah shell apa pun.'".into());
+    ps.push("Write-Host 'ProNesia CLI 2 siap. Ketik claude, codex, gemini, opencode, devin, atau perintah shell apa pun.'".into());
     cmd.push("prompt $E[38;2;110;175;255m$P$E[38;2;125;140;180m$G$E[0m$S".into());
-    cmd.push("echo ProNesia CLI 2 siap. Ketik claude, codex, gemini, devin, atau perintah shell apa pun.".into());
+    cmd.push("echo ProNesia CLI 2 siap. Ketik claude, codex, gemini, opencode, devin, atau perintah shell apa pun.".into());
     atomic_write(&cwd.join("start-session.ps1"), ps.join("\r\n").as_bytes())?;
     atomic_write(&cwd.join("start-session.cmd"), cmd.join("\r\n").as_bytes())?;
     Ok(())
@@ -837,6 +900,10 @@ mod tests {
         assert!(ps.contains("function global:__pnRecord") && ps.contains("__pnRecord 'claude' `$args"), "peluncuran CLI dicatat untuk kunci terminal");
         assert!(ps.contains("mcp_servers.pronesia.args"));
         assert!(!ps.contains("Roblox_Studio"));
+        // Kabar untuk bot Telegram: hook Claude Code, notify Codex, hook Gemini CLI, port OpenCode.
+        assert!(ps.contains("pronesia.claude.json") && ps.contains("''cli-event'',''codex''") && ps.contains("function:global:opencode"), "{ps}");
+        assert_eq!(read_json(&dir.join("pronesia.claude.json"), json!(null))["hooks"]["Stop"][0]["hooks"][0]["type"], "http");
+        assert!(!std::fs::read_to_string(dir.join("pronesia.claude.json")).unwrap().contains("runtok"), "token tidak ditulis di berkas hook");
 
         prepare_shell(&dir, Path::new("C:\\Apps\\pronesia2.exe"), "http://127.0.0.1:38475", "runtok2", &json!({}), true).unwrap();
         let devin = read_json(&dir.join(".devin").join("mcp_config.local.json"), json!(null));
@@ -844,6 +911,7 @@ mod tests {
         assert_eq!(devin["mcpServers"]["pronesia"]["env"]["PRONESIA_RUN_TOKEN"], "runtok2");
         let gemini = read_json(&dir.join(".gemini").join("settings.json"), json!(null));
         assert_eq!(gemini["mcpServers"]["Roblox_Studio"]["timeout"], 600000);
+        assert!(gemini["hooks"]["AfterAgent"][0]["hooks"][0]["command"].as_str().unwrap().ends_with("cli-event gemini"));
         let ps = std::fs::read_to_string(dir.join("start-session.ps1")).unwrap();
         assert!(ps.contains("mcp__Roblox_Studio") && ps.contains("mcp_servers.Roblox_Studio.args=[''studio-mcp'']"));
         let _ = std::fs::remove_dir_all(dir);
@@ -860,6 +928,11 @@ mod tests {
         for cli in ["claude", "codex", "gemini"] {
             std::fs::write(bin.join(format!("{cli}.cmd")), format!("@echo {cli}-args: %*\r\n")).unwrap();
         }
+        let opencode = |version: &str| {
+            let script = format!("@if \"%1\"==\"--version\" (echo {version}) else (echo opencode-args: %* sandi=%OPENCODE_SERVER_PASSWORD%)\r\n");
+            std::fs::write(bin.join("opencode.cmd"), script).unwrap();
+        };
+        opencode("1.19.6");
         let term = dir.join("term");
         prepare_shell(&term, Path::new("C:\\Apps\\pronesia2.exe"), "http://127.0.0.1:1", "tok", &json!({}), false).unwrap();
         let record = dir.join("s.json");
@@ -870,6 +943,7 @@ mod tests {
             let out = std::process::Command::new("powershell.exe")
                 .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
                 .env("PATH", path)
+                .env("PRONESIA_RUN_TOKEN", "token-sesi")
                 .env("PRONESIA_SESSION_FILE", &record)
                 .output()
                 .unwrap();
@@ -888,6 +962,23 @@ mod tests {
         assert_eq!(read_json(&record, json!(null))["session"], "019add38-07f3-7e93-ae71-3e0095eb0315");
         run("gemini --list-sessions");
         assert!(!record.exists());
+        // CLI yang sudah ditutup ditandai, supaya HP tahu terminalnya kembali ke shell.
+        run("gemini");
+        assert!(read_json(&record, json!(null))["endedAt"].as_i64().unwrap() > 0);
+        // OpenCode 1.x mendapat port sendiri yang dijaga token sesi; sandinya tidak tertinggal di shell.
+        let out = run("opencode; \"sesudah=[$env:OPENCODE_SERVER_PASSWORD]\"");
+        let port = read_json(&record, json!(null))["port"].as_u64().unwrap();
+        assert!(out.contains(&format!("opencode-args: --port {port} sandi=token-sesi")) && out.contains("sesudah=[]"), "{out}");
+        // Perintah lain dan pilihan pengguna sendiri tidak diubah.
+        let out = run("opencode run 'hai'");
+        assert!(out.contains("opencode-args: run") && !out.contains("--port") && !record.exists(), "{out}");
+        let out = run("opencode --port 4096");
+        assert!(out.contains("opencode-args: --port 4096 sandi=") && !out.contains("token-sesi"), "{out}");
+        assert!(read_json(&record, json!(null))["port"].is_null());
+        // OpenCode 2 memakai cara lain: dijalankan apa adanya.
+        opencode("2.0.1");
+        let out = run("opencode");
+        assert!(!out.contains("--port") && read_json(&record, json!(null))["cli"] == "opencode", "{out}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

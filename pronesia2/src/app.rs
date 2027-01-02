@@ -23,6 +23,8 @@ pub struct App {
     pub studio_mcp: StudioMcp,
     /// Bot Telegram: perintah dari HP.
     pub telegram: crate::telegram::Telegram,
+    /// Kabar langsung dari CLI AI di terminal (jawaban selesai, izin yang ditunggu).
+    pub cli: crate::cliwatch::CliWatch,
     /// Dokumentasi Roblox resmi dan DevForum (search_roblox_docs, read_roblox_doc).
     pub docs: crate::robloxdocs::RobloxDocs,
     /// Perintah Luau kustom per place (custom-plugins.json, sama dengan v1).
@@ -53,6 +55,7 @@ impl App {
             ai: Ai::default(),
             studio_mcp: StudioMcp::default(),
             telegram: Default::default(),
+            cli: Default::default(),
             docs: Default::default(),
             plugins: Default::default(),
             skill_github: Default::default(),

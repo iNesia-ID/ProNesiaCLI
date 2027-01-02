@@ -252,15 +252,24 @@ Variabel lingkungan: `PRONESIA_DATA` (folder data lain), `PRONESIA2_PORT` (port 
   port; aplikasi yang menghubungi Telegram. Hanya satu chat pribadi yang dipasangkan dengan kode 6 angka dari PC
   (berlaku 10 menit, 5 kali salah) yang bisa memberi perintah. Token dan HP yang sudah dipasangkan di v1 ikut terpakai
   (`telegram.json`), tetapi nyala/mati v2 disimpan sendiri (`telegram-v2.json`); kalau bot yang sama masih menyala di
-  v1, jendela menjelaskannya. Semua yang ada di bot v1: agen AI dengan mode dan izin tool yang sama, terminal dengan
-  layar langsung dan tombol (Enter, Ctrl+C, panah, y/n), tab Perubahan, `/mode`, `/model`, `/izin`, dokumen, gambar
-  Studio (`/foto`, juga otomatis). Tambahan di v2: progres agen terlihat langsung dengan tombol Hentikan, screenshot
-  dari agen ikut terkirim, `/output`, `/play`, `/tes [detik]`, diff singkat di `/perubahan`, dan `/notif on` supaya
-  permintaan izin dari agen di PC bisa dijawab dari HP. Kunci API provider tidak bisa diisi lewat Telegram.
-  Balasan terminal dikirim sebagai teks chat biasa: hanya yang baru muncul, tanpa garis kotak, petunjuk tombol, atau
-  gema perintah (`/layar` untuk layar apa adanya). `/terminal` menyambung ke terminal place itu yang sudah terbuka
-  di PC, `/terminalbaru` membuka terminal baru. Pesan yang dikirim selagi agen masih menjawab masuk antrean (sama
-  dengan panel di PC) dan dijawab berurutan, dengan satu pemberitahuan saja.
+  v1, jendela menjelaskannya. Kunci API provider tidak bisa diisi lewat Telegram.
+  - Satu pesan dari HP dibalas satu pesan. Selama dikerjakan hanya ada tanda "sedang mengetik"; kalau lebih dari beberapa
+    detik, satu pesan status tanpa bunyi (langkah sekarang, tombol Hentikan) yang hilang begitu jawabannya datang. HP
+    hanya berbunyi untuk jawaban, dan untuk izin atau pertanyaan yang menunggu. Yang dikerjakan di PC tidak dikirim;
+    `/notif on` mengirim permintaan izinnya saja.
+  - Pesan biasa masuk ke satu tujuan yang dipilih di `/menu`: AI ProNesia, atau terminal. `/terminal` menyambung ke
+    terminal yang sudah terbuka di PC, `/terminalbaru` membuka yang baru. Pilihan terakhir diingat setelah aplikasi
+    atau PC dinyalakan ulang, dan pesan yang tujuannya sudah ditutup ditahan sampai tujuannya dipilih.
+  - Jawaban CLI AI di terminal diambil dari CLI-nya sendiri, bukan disalin dari layar: hook Claude Code (`--settings`),
+    `notify` Codex, hook Gemini CLI, dan server lokal OpenCode 1.x (`--port`, hanya di komputer ini, dijaga token sesi
+    terminal). Itu hanya dipasang untuk CLI yang dijalankan di terminal ProNesia. CLI lain (Devin CLI, OpenCode 2)
+    dibaca dari layar sekali, setelah layarnya tenang.
+  - Izin dan pertanyaan CLI, juga daftar pilihan di layarnya (percayai folder, pilih model), tampil sebagai tombol.
+    Dijawab di HP atau di PC, yang duluan berlaku. Menulis "ya" atau "tidak" juga bisa.
+  - Perintah shell dibalas keluarannya saja setelah selesai; yang panjang dipotong, lengkapnya lewat tombol sebagai
+    berkas. `/layar` menampilkan layar apa adanya dengan tombol panah, Enter dan Esc.
+  - `/foto` (juga otomatis), `/output`, `/play`, `/tes [detik]`, `/perubahan` (satu pesan, geser dan terapkan), `/docs`,
+    `/mode`, `/model`, `/izin`. Di CLI AI, `/model` dan perintah lain yang bukan milik bot diteruskan ke CLI-nya.
 
 ## Belum ada di versi ini
 
