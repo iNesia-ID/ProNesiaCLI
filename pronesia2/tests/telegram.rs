@@ -692,6 +692,60 @@ async fn hiccups_do_not_become_noise() {
     assert_eq!(env.fake.since(from).len(), 1);
 }
 
+/// Usulan perubahan diperiksa di satu pesan, place dipilih dengan tombol, dan pesan yang menunggu pilihan tidak hilang.
+#[tokio::test]
+async fn changes_and_places_stay_in_one_message() {
+    let env = start(true).await;
+    for project in ["place-a", "place-b"] {
+        std::fs::create_dir_all(env.app.store.project_dir(project).unwrap()).unwrap();
+    }
+    let url = fake_provider().await;
+    env.post_ok("/api/ai/provider", json!({ "id": "custom", "baseUrl": url })).await;
+    env.say("/model custom tiruan", "Model diganti").await;
+    // Ada dua place dan belum ada yang dipilih: ditanya dulu, lalu pesannya dijalankan di place itu.
+    fake_studio(&env, "place-b");
+    fake_studio(&env, "place-a");
+    while !(env.app.hub.is_connected("place-a") && env.app.hub.is_connected("place-b")) {
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    }
+    let from = env.fake.total();
+    env.fake.message(ME, "Jalankan print(1)");
+    let picker = env.wait(from, "pilihan place", |m| m.text.contains("Untuk place yang mana?")).await;
+    env.fake.press(&picker.buttons[0].0);
+    env.wait(from, "izin", |m| m.text.contains("Izinkan AI ProNesia")).await;
+    env.fake.press("Izinkan");
+    env.wait(from, "jawaban", |m| m.text.contains("dijalankan")).await;
+    assert_eq!(env.fake.since(from).len(), 3, "{:#?}", env.fake.since(from));
+
+    let own: Value = serde_json::from_str(&std::fs::read_to_string(env.app.store.root.join("telegram-v2.json")).unwrap()).unwrap();
+    let project = own["phone"]["place"].as_str().unwrap().to_string();
+    for name in ["Hujan", "Salju", "Angin"] {
+        let change = json!({ "id": pronesia2::util::new_id(), "status": "pending", "at": pronesia2::util::now_iso(), "kind": "create_instance", "parent": ["ServerScriptService"], "name": name, "className": "Script", "source": format!("print('{name}')"), "reason": format!("Tambah efek {name}") });
+        env.app.add_proposal(&project, change, None).unwrap();
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let from = env.fake.total();
+    let first = env.say("/perubahan", "Perubahan 1 dari 3").await;
+    assert!(first.text.contains("ServerScriptService/Angin") && first.text.contains("+ print('Angin')"), "{}", first.text);
+    env.fake.press("Berikutnya");
+    env.wait(from, "perubahan kedua", |m| m.text.contains("Perubahan 2 dari 3") && m.text.contains("Salju")).await;
+    env.fake.press("Tolak");
+    env.wait(from, "ditolak", |m| m.text.contains("ServerScriptService/Salju ditolak") && m.text.contains("dari 2")).await;
+    env.fake.press("Terapkan");
+    env.wait(from, "diterapkan", |m| m.text.contains("diterapkan") && !m.text.contains("dari 2")).await;
+    env.fake.press("Tolak");
+    env.wait(from, "selesai", |m| m.text.contains("Semua perubahan sudah diperiksa")).await;
+    assert_eq!(env.fake.since(from).len(), 1, "semuanya di satu pesan: {:#?}", env.fake.since(from));
+
+    // Dokumen dibaca lewat tombol, sebagai teks yang rapi.
+    env.app.store.save_doc(&project, "catatan.md", "# Rencana\n\n- **pet** baru").unwrap();
+    env.say("/docs", "Dokumen di").await;
+    let from = env.fake.total();
+    env.fake.press("catatan.md");
+    let doc = env.wait(from, "dokumen", |m| m.text.contains("Rencana")).await;
+    assert!(doc.text.contains("<b>Rencana</b>") && doc.text.contains("• <b>pet</b> baru"), "{}", doc.text);
+}
+
 #[tokio::test]
 async fn conflict_with_v1_is_explained() {
     let env = start(false).await;
