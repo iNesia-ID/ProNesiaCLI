@@ -226,7 +226,7 @@ struct BotState {
     /// Prompt shell terakhir per terminal, untuk mengenali saat sebuah program selesai.
     prompts: HashMap<String, String>,
     /// Pesan yang ditahan sampai tujuannya, atau pilihan yang sedang tampil di terminal, dijawab: (pesan, teks).
-    held: Option<(i64, String)>,
+    held: Vec<(i64, String)>,
     /// Pesan HP terbaru: jawaban untuk pesan yang lebih lama dikirim sebagai balasan (kutipan).
     latest: i64,
     /// Album (beberapa foto sekaligus) yang sudah dijawab.
@@ -678,11 +678,12 @@ fn stop_ai(app: &App) -> Result<(), String> {
 fn run_held(app: &Arc<App>, chat: i64) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
     let app = app.clone();
     Box::pin(async move {
-        let held = app.telegram.state().held.take();
-        let Some((id, text)) = held else { return };
-        if let Err(error) = route(&app, chat, id, &text).await {
-            if !error.is_empty() {
-                say(&app, chat, Out::text(&error)).await;
+        let held = std::mem::take(&mut app.telegram.state().held);
+        for (id, text) in held {
+            if let Err(error) = route(&app, chat, id, &text).await {
+                if !error.is_empty() {
+                    say(&app, chat, Out::text(&error)).await;
+                }
             }
         }
     })

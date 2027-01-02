@@ -460,6 +460,14 @@ impl Terminal {
         (before, rule(row.checked_sub(1)) || rule(row.checked_add(1)))
     }
 
+    /// Baris tepat di atas kursor.
+    pub fn line_above(&self) -> String {
+        let parser = self.parser.lock().unwrap();
+        let screen = parser.screen();
+        let (row, _) = screen.cursor_position();
+        row.checked_sub(1).and_then(|r| screen.rows(0, screen.size().1).nth(r as usize)).unwrap_or_default()
+    }
+
     /// (layar penuh, menerima tempelan bertanda): cara program yang sedang berjalan membaca masukan.
     pub fn modes(&self) -> (bool, bool) {
         let parser = self.parser.lock().unwrap();

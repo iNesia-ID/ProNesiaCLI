@@ -428,7 +428,7 @@ pub(super) async fn open(app: &Arc<App>, chat: i64, message: Option<i64>, shell:
     use_terminal(app, &terminal);
     let _ = edit_or_send(app, chat, message, connected_out(app, &terminal, true)).await;
     // Pesan yang tertahan baru diketik setelah shell-nya siap.
-    if app.telegram.state().held.is_some() {
+    if !app.telegram.state().held.is_empty() {
         settle(&terminal, Duration::from_secs(10)).await;
         run_held(app, chat).await;
     }
@@ -573,7 +573,7 @@ pub(super) enum Input {
 
 /// Terminal tujuan sudah tidak ada: pesannya ditahan, lalu dikirim setelah tujuannya dipilih.
 async fn ask_where(app: &App, chat: i64, message: i64, text: &str) {
-    app.telegram.state().held = Some((message, text.to_string()));
+    app.telegram.state().held.push((message, text.to_string()));
     say(app, chat, terminal_picker(app, "Terminal yang tadi sudah ditutup. Pesanmu dikirim ke mana?", true)).await;
 }
 
@@ -596,20 +596,34 @@ fn hand_over(app: &Arc<App>, chat: i64, terminal: &Arc<Terminal>, input: Input) 
     tokio::spawn(turn.follow(rx, app.cli.subscribe(), app.telegram.generation()));
 }
 
-/// Ketik teks lalu Enter.
-async fn type_text(terminal: &Terminal, text: &str, shell: bool) -> Result<(), String> {
+/// Ketik teks lalu Enter. `cli`: CLI AI yang menerimanya; None untuk shell.
+async fn type_text(terminal: &Terminal, text: &str, cli: Option<&str>) -> Result<(), String> {
     let send = |data: &str| terminal.write(data).map_err(|e| e.message);
-    let many = text.contains('\n');
-    if many && terminal.modes().1 {
-        send(&format!("\x1b[200~{text}\x1b[201~"))?;
-    } else if many && shell {
+    let (many, size) = (text.contains('\n'), text.chars().count());
+    let paste = terminal.modes().1 && (many || size > 100);
+    match cli {
+        // Claude Code menandai tempelan sebagai "teks yang ditempel", bukan kata-kata penggunanya. Jadi diketik bertahap;
+        // \n (Ctrl+J) menambah baris tanpa mengirim.
+        Some("claude") => {
+            for (i, line) in text.split('\n').enumerate() {
+                if i > 0 {
+                    send("\n")?;
+                    tokio::time::sleep(Duration::from_millis(25)).await;
+                }
+                let chars: Vec<char> = line.chars().collect();
+                for piece in chars.chunks(120) {
+                    send(&piece.iter().collect::<String>())?;
+                    tokio::time::sleep(Duration::from_millis(25)).await;
+                }
+            }
+        }
+        _ if paste => send(&format!("\x1b[200~{text}\x1b[201~"))?,
         // Shell tanpa tempelan bertanda: tiap baris satu perintah.
-        return send(&format!("{}\r", text.replace('\n', "\r")));
-    } else {
-        // Di CLI AI, \n (Ctrl+J) menambah baris tanpa mengirim.
-        send(text)?;
+        None if many => return send(&format!("{}\r", text.replace('\n', "\r"))),
+        _ => send(text)?,
     }
-    tokio::time::sleep(BEFORE_ENTER).await;
+    // Teks panjang butuh waktu lebih lama untuk diolah sebelum Enter boleh datang.
+    tokio::time::sleep(BEFORE_ENTER + Duration::from_millis((size as u64 / 3).min(1200))).await;
     send("\r")
 }
 
@@ -624,7 +638,7 @@ pub(super) async fn submit(app: &Arc<App>, chat: i64, message: i64, text: &str) 
             let shown = app.telegram.state().choices.get(&terminal.id).map(|s| s.message);
             return choose_option(app, chat, shown, &terminal, &choice, Some(index)).await.map(|_| ());
         }
-        app.telegram.state().held = Some((message, text.to_string()));
+        app.telegram.state().held.push((message, text.to_string()));
         let shown = app.telegram.state().choices.get(&terminal.id).filter(|s| s.key == choice.key()).map(|s| s.message);
         match shown {
             Some(shown) => say(app, chat, Out::text("Jawab pilihan ini dulu, pesanmu kukirim setelahnya.").reply(Some(shown))).await,
@@ -659,7 +673,8 @@ pub(super) async fn submit(app: &Arc<App>, chat: i64, message: i64, text: &str) 
         chose: false,
     };
     hand_over(app, chat, &terminal, Input::Sent(Box::new(sent)));
-    type_text(&terminal, text, !agent).await
+    let cli = agent.then(|| app.cli.running(&terminal).map(|r| r.cli).unwrap_or_else(|| "claude".into()));
+    type_text(&terminal, text, cli.as_deref()).await
 }
 
 /// Pindahkan sorotan ke pilihan ini lalu Enter (None: Esc). Cara ini sama di semua CLI.
@@ -741,7 +756,7 @@ pub(super) async fn fresh(app: &App, chat: i64) -> Result<(), String> {
         "devin" => return Err("Devin CLI harus ditutup lalu dibuka lagi untuk percakapan baru.".into()),
         _ => "/clear",
     };
-    type_text(&terminal, command, false).await?;
+    type_text(&terminal, command, Some(&cli.cli)).await?;
     say(app, chat, Out::text(&format!("Percakapan baru di {}. Silakan tulis.", cli.label))).await;
     Ok(())
 }
@@ -760,7 +775,7 @@ pub(super) async fn stop(app: &Arc<App>, chat: i64) -> Result<(), String> {
             }
         }
         let shown = app.telegram.state().choices.remove(&terminal.id);
-        app.telegram.state().held = None;
+        app.telegram.state().held.clear();
         if waiting {
             hand_over(app, chat, &terminal, Input::Stop);
         } else {
@@ -780,6 +795,7 @@ pub(super) async fn stop(app: &Arc<App>, chat: i64) -> Result<(), String> {
         // OpenCode meminta Esc dua kali.
         Some("opencode") => &["\x1b", "\x1b"],
         Some(_) => &["\x1b"],
+        None if in_program(app, &terminal) => &["\x1b"],
         None => &["\x03"],
     };
     for (i, key) in keys.iter().enumerate() {
@@ -832,8 +848,10 @@ struct Turn {
     seen: Option<(String, Instant)>,
 }
 
+/// Isi pesan tanpa beda spasi, baris, dan penanda tempelan yang ditambahkan Claude Code.
 fn words(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    let lines = text.lines().filter(|l| !l.starts_with("<pasted_content") && !l.starts_with("</pasted_content"));
+    lines.flat_map(str::split_whitespace).collect::<Vec<_>>().join(" ")
 }
 
 /// Pesan yang dilaporkan CLI adalah pesan dari HP ini. Codex juga memakai pesan yang sama untuk membuat judul
@@ -873,6 +891,10 @@ impl Turn {
                 _ = until_stopped(&app, generation) => return,
                 input = inputs.recv() => match input {
                     Some(Input::Sent(sent)) => self.sent(*sent).await,
+                    Some(Input::Stop) if self.waiting.is_empty() => {
+                        self.background = false;
+                        say(&app, self.chat, Out::text("Dihentikan.")).await;
+                    }
                     Some(Input::Stop) => self.stopping = Some(Instant::now()),
                     None => break, // terminal ditutup dari HP
                 },
@@ -1022,8 +1044,11 @@ impl Turn {
 
     /// Kursor berada tepat di belakang teks ini: pesannya masih di kolom ketik.
     fn left_over(&self, text: &str) -> bool {
-        let (before, _) = self.terminal.cursor_line();
-        let before = before.trim_end().trim_start_matches(|c: char| "❯›>┃│".contains(c) || c.is_whitespace());
+        let bare = |line: String| line.trim_end().trim_start_matches(|c: char| "❯›>┃│".contains(c) || c.is_whitespace()).to_string();
+        // Enter yang dianggap baris baru meninggalkan kursor di baris kosong di bawah teksnya.
+        let now = bare(self.terminal.cursor_line().0);
+        let before = if now.is_empty() { bare(self.terminal.line_above()) } else { now };
+        let before = before.as_str();
         // Baris panjang dilipat di layar: cukup ujungnya yang cocok.
         !before.is_empty()
             && text.lines().map(str::trim_end).any(|l| !l.is_empty() && (l.ends_with(before) || (before.chars().count() > 20 && before.ends_with(l))))
@@ -1178,7 +1203,7 @@ impl Turn {
     /// Jawaban yang dibaca dari layar masih bertambah: pesan yang sama diperbarui tanpa bunyi.
     async fn refresh_screen(&mut self, quiet: Duration) {
         let Some(screen) = self.screen.as_mut() else { return };
-        if screen.sent.at.elapsed() > Duration::from_secs(20 * 60) {
+        if screen.sent.at.elapsed() > Duration::from_secs(4 * 60) {
             self.screen = None;
             return;
         }
@@ -1353,6 +1378,8 @@ mod tests {
         for text in ["Tekan ctrl+c untuk berhenti.", "● Pedang aktif for 5 detik", "• harga dihitung ulang", "Lanjutkan… nanti"] {
             assert_eq!(clean_lines(text).len(), 1, "{text}");
         }
+        assert!(same_prompt("\n\n<pasted_content id=\"f6\">\nbaris satu\nbaris dua\n</pasted_content id=\"f6\">\n", "baris satu\nbaris  dua"));
+        assert!(!same_prompt("Generate a concise title.\n\nUser prompt:\nHalo", "Halo") && !same_prompt("", ""));
         assert_eq!(new_lines(&[], &["Nama: Nesia".into(), "halo Nesia".into()], "Nesia"), vec!["halo Nesia".to_string()]);
     }
 

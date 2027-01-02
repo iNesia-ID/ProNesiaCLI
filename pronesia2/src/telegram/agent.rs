@@ -27,7 +27,7 @@ pub(super) async fn ask(app: &Arc<App>, chat: i64, message: i64, text: &str) -> 
         return Err("AI ProNesia belum punya model. Pilih di tab AI di PC, atau pakai AI di terminal dengan /terminal.".into());
     }
     let Some((project, _)) = current_place(app) else {
-        app.telegram.state().held = Some((message, text.to_string()));
+        app.telegram.state().held.push((message, text.to_string()));
         return need_place(app, chat).await.map(|_| ());
     };
     let existing = app.telegram.state().chat.clone().filter(|id| ai::load_chat(app, &project, id).is_ok());
@@ -311,8 +311,6 @@ pub(super) async fn notify_loop(app: Arc<App>, generation: u64) {
 }
 
 async fn scan(app: &Arc<App>, sent: &mut HashMap<String, ()>) {
-    let c = config(app);
-    let Some(chat) = c.chat_id else { return };
     let active = app.telegram.state().active.clone();
     let mut pending: Vec<(Value, String)> = Vec::new();
     for run in app.ai.runs() {
@@ -326,6 +324,11 @@ async fn scan(app: &Arc<App>, sent: &mut HashMap<String, ()>) {
             }
         }
     }
+    if pending.is_empty() && sent.is_empty() {
+        return;
+    }
+    let c = config(app);
+    let Some(chat) = c.chat_id else { return };
     let gone: Vec<String> = sent.keys().filter(|id| !pending.iter().any(|(e, _)| e["id"] == id.as_str())).cloned().collect();
     for id in gone {
         sent.remove(&id);
