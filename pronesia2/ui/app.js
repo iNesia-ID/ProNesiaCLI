@@ -303,11 +303,11 @@ function showRestore(t) {
     await loadTerminals(); $("term-wrap").focus();
   });
   let text = "Terminal terkunci ini dibuka lagi" + (when ? " (layar terakhir " + when + ")" : "") + ". ";
-  if (!r) text += "Belum ada sesi claude, codex atau gemini yang tercatat di terminal ini.";
+  if (!r) text += "Belum ada sesi claude, codex, gemini atau opencode yang tercatat di terminal ini.";
   else if (!r.command) text += r.note;
   else text += (r.exact ? "Sesi " + r.label + " terakhir di terminal ini bisa dilanjutkan." : r.note) + " Perintahnya: " + r.command;
   box.append(el("span", { class: "grow" }, text));
-  if (r && r.command) box.append(el("button", { class: "primary", onclick: act("resume") }, r.exact ? "Lanjutkan sesi " + r.label : "Pilih sesi " + r.label));
+  if (r && r.command) box.append(el("button", { class: "primary", onclick: act("resume") }, r.exact || r.cli === "opencode" ? "Lanjutkan sesi " + r.label : "Pilih sesi " + r.label));
   if (r) box.append(el("button", { onclick: act("fresh"), title: "Lupakan sesi ini; terminal tetap terbuka dan terkunci" }, "Mulai baru"));
   else box.append(el("button", { onclick: act("dismiss") }, "Tutup pesan"));
 }
@@ -1545,7 +1545,7 @@ async function loadSettings() {
     : s.studioReloadsPlugins === false
       ? "Pembaruan tanpa menutup Studio: belum aktif. Di Studio buka File > Studio Settings, tab Studio, lalu nyalakan \"Reload plugin on file changes\". Setelah itu plugin baru langsung dipakai tanpa membuka ulang place."
       : "Supaya plugin baru langsung dipakai tanpa menutup Studio, nyalakan \"Reload plugin on file changes\" di File > Studio Settings, tab Studio.";
-  for (const n of ["claude", "codex", "gemini", "devin"]) $("cli-" + n).value = (s.cliPaths && s.cliPaths[n]) || "";
+  for (const n of ["claude", "codex", "gemini", "opencode", "devin"]) $("cli-" + n).value = (s.cliPaths && s.cliPaths[n]) || "";
   $("anim-plugin").textContent = !s.pluginsDir ? "" : s.animatorInstalled ? "Terpasang di " + s.pluginsDir : "Belum terpasang.";
   const lsp = s.luauLsp || {};
   $("lsp-status").textContent = lsp.installed ? "Terpasang (luau-lsp " + lsp.version + ")" + (lsp.definitionsAgeDays != null ? ", definisi Roblox " + lsp.definitionsAgeDays + " hari" : "") + "." : "Belum terpasang.";
@@ -1607,7 +1607,7 @@ $("anim-weld").addEventListener("click", animatorCommand("open", "Welder"));
 $("anim-status").addEventListener("click", animatorCommand("status"));
 $("set-install").addEventListener("click", guard(async () => { const r = await api("/api/plugin/install", {}); $("set-install-status").textContent = r.message; loadSettings(); }));
 $("set-save").addEventListener("click", guard(async () => {
-  const cliPaths = {}; for (const n of ["claude", "codex", "gemini", "devin"]) cliPaths[n] = $("cli-" + n).value;
+  const cliPaths = {}; for (const n of ["claude", "codex", "gemini", "opencode", "devin"]) cliPaths[n] = $("cli-" + n).value;
   await api("/api/settings", { cliPaths }); $("set-status").textContent = "Disimpan. Berlaku untuk terminal baru.";
 }));
 
@@ -1642,7 +1642,7 @@ $("tg-enable").addEventListener("click", guard(async () => {
 }));
 $("tg-pair").addEventListener("click", guard(async () => {
   const r = await api("/api/telegram/pair", {});
-  $("tg-code").textContent = "Kirim pesan ini ke bot dari HP dalam 10 menit: /pair " + r.code + " (kode hanya berlaku sekali, jangan dibagikan).";
+  $("tg-code").textContent = "Kirim angka ini ke bot dari HP dalam 10 menit: " + r.code + " (hanya berlaku sekali, jangan dibagikan).";
 }));
 $("tg-unpair").addEventListener("click", guard(async () => {
   if (!confirm("Lepas HP yang terpasang? Bot tidak menerima perintah sampai dipasangkan lagi.")) return;

@@ -1,6 +1,6 @@
 //! Server HTTP lokal (127.0.0.1 dan ::1). Tiga pintu:
 //! 1. Rute plugin penghubung (/connect, /sync, /results, /disconnect, /logs/push) dengan token koneksi.
-//! 2. /rpc untuk CLI luar (MCP) dengan token sesi terminal.
+//! 2. /rpc (MCP) dan /cli/* (kabar untuk bot Telegram) untuk CLI luar, dengan token sesi terminal.
 //! 3. /api/* untuk jendela UI, dengan cookie dari kode sekali pakai, cek Host dan Origin.
 use crate::ai::{self, SendOptions};
 use crate::app::App;
@@ -10,7 +10,7 @@ use crate::skills;
 use crate::tools::{self, ToolCtx};
 use crate::util::*;
 use axum::body::Body;
-use axum::extract::{Query, Request, State};
+use axum::extract::{Path as UrlPath, Query, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
@@ -175,6 +175,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/window/focus", post(window_focus))
         .route("/quit", post(quit))
         .route("/rpc", post(rpc))
+        .route("/cli/:name", post(cli_event))
         .merge(crate::telegram::cli_routes())
         .route("/open", get(open))
         .route("/", get(index))
@@ -349,6 +350,14 @@ async fn quit(State(app): S, headers: HeaderMap) -> R<AxJson<Value>> {
 async fn api_quit(State(app): S) -> R<AxJson<Value>> {
     app.quit();
     Ok(AxJson(json!({ "ok": true })))
+}
+
+// ---------- kabar dari CLI di terminal ----------
+
+/// Hook Claude Code, notify Codex dan hook Gemini CLI (lihat cliwatch.rs). Hanya dengan token sesi terminal.
+async fn cli_event(State(app): S, headers: HeaderMap, UrlPath(cli): UrlPath<String>, AxJson(body): AxJson<Value>) -> R<AxJson<Value>> {
+    let terminal = app.terminals.by_token(&bearer(&headers)).ok_or_else(|| ApiError::unauthorized("Invalid or expired terminal token"))?;
+    Ok(AxJson(crate::cliwatch::receive(&app, &terminal, &cli, body).await))
 }
 
 // ---------- MCP untuk CLI luar ----------
@@ -1248,7 +1257,7 @@ async fn settings_save(State(app): S, AxJson(body): AxJson<Value>) -> R<AxJson<V
     let mut config = app.store.config();
     if let Some(paths) = body["cliPaths"].as_object() {
         let mut clean = serde_json::Map::new();
-        for name in ["claude", "codex", "gemini", "devin"] {
+        for name in ["claude", "codex", "gemini", "opencode", "devin"] {
             if let Some(value) = paths.get(name).and_then(|v| v.as_str()) {
                 check(value.len() <= 500 && !value.contains(['\r', '\n', '"']), "CLI path looks wrong")?;
                 clean.insert(name.into(), json!(value.trim()));
