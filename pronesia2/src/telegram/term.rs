@@ -193,8 +193,13 @@ fn choices(screen: &str) -> Option<Choice> {
         chars.next().is_some_and(|c| "❯›●▶➜>".contains(c)) && chars.next().is_none_or(|c| c == ' ')
     };
     // Baris tersorot paling bawah. Kolom ketik (❯ kosong atau berisi teks) juga memakai tanda yang sama.
-    let at = rows.iter().rposition(|l| marker(l))?;
+    let mut at = rows.iter().rposition(|l| marker(l))?;
     let label = |l: &str| l.trim_start().chars().skip(1).collect::<String>().trim().to_string();
+    // Gemini CLI menulis catatan berawalan ">" di bawah daftarnya; pilihannya sendiri ditandai ●.
+    if rows[at].trim_start().starts_with("> ") && numbered(&label(&rows[at])).is_none() {
+        let real = (at.saturating_sub(12)..at).rev().find(|&i| rows[i].trim_start().starts_with('●') && numbered(&label(&rows[i])).is_some());
+        at = real.unwrap_or(at);
+    }
     let column = indent(&rows[at]) + 1 + rows[at].trim_start().chars().skip(1).take_while(|c| *c == ' ').count();
     let current = label(&rows[at]);
     let footer = rows[at..].iter().any(|l| {
@@ -262,11 +267,20 @@ impl Choice {
         super::key(&format!("{}|{}", self.title, self.options.join("|")))
     }
 
-    /// Pilihan yang dimaksud jawaban tertulis: nomornya, atau tulisannya.
-    fn find(&self, text: &str) -> Option<usize> {
+    /// Pilihan yang dimaksud jawaban tertulis: nomornya, tulisannya, atau "ya" dan "tidak". Some(None): dibatalkan.
+    fn find(&self, text: &str) -> Option<Option<usize>> {
         let text = text.trim().to_lowercase();
-        let number = text.parse::<usize>().ok().filter(|n| (1..=self.options.len()).contains(n)).map(|n| n - 1);
-        number.or_else(|| self.options.iter().position(|o| o.to_lowercase() == text))
+        let options: Vec<String> = self.options.iter().map(|o| o.to_lowercase()).collect();
+        let starts = |words: &[&str]| options.iter().position(|o| words.contains(&o.split(|c: char| !c.is_alphanumeric()).next().unwrap_or("")));
+        let number = text.parse::<usize>().ok().filter(|n| (1..=options.len()).contains(n)).map(|n| n - 1);
+        if let Some(index) = number.or_else(|| options.iter().position(|o| *o == text)) {
+            return Some(Some(index));
+        }
+        match super::yes_or_no(&text)? {
+            super::Word::Yes => starts(&["yes", "allow", "approve", "accept"]).map(Some),
+            super::Word::Always => options.iter().position(|o| o.contains("don't ask again") || o.contains("always")).map(Some),
+            super::Word::No => Some(starts(&["no", "deny", "reject", "cancel"])),
+        }
     }
 
     fn out(&self, who: &str) -> Out {
@@ -569,6 +583,8 @@ pub(super) struct Sent {
 pub(super) enum Input {
     Sent(Box<Sent>),
     Stop,
+    /// Percakapan baru: pesan sebelumnya tidak ditunggu lagi.
+    Fresh,
 }
 
 /// Terminal tujuan sudah tidak ada: pesannya ditahan, lalu dikirim setelah tujuannya dipilih.
@@ -636,7 +652,7 @@ pub(super) async fn submit(app: &Arc<App>, chat: i64, message: i64, text: &str) 
     if let Some(choice) = choices(&terminal.text()) {
         if let Some(index) = choice.find(text) {
             let shown = app.telegram.state().choices.get(&terminal.id).map(|s| s.message);
-            return choose_option(app, chat, shown, &terminal, &choice, Some(index)).await.map(|_| ());
+            return choose_option(app, chat, shown, &terminal, &choice, index).await.map(|_| ());
         }
         app.telegram.state().held.push((message, text.to_string()));
         let shown = app.telegram.state().choices.get(&terminal.id).filter(|s| s.key == choice.key()).map(|s| s.message);
@@ -746,7 +762,7 @@ pub(super) async fn choice_button(app: &Arc<App>, chat: i64, message: Option<i64
 }
 
 /// /baru di terminal: percakapan baru di CLI yang sedang terbuka.
-pub(super) async fn fresh(app: &App, chat: i64) -> Result<(), String> {
+pub(super) async fn fresh(app: &Arc<App>, chat: i64) -> Result<(), String> {
     let terminal = connected(app).ok_or("Terminal yang tadi sudah ditutup. Kirim /terminal untuk menyambung lagi.")?;
     let Some(cli) = app.cli.running(&terminal) else {
         return Err("Belum ada AI yang terbuka di terminal ini. Ketik opencode, claude, codex, atau gemini untuk membukanya.".into());
@@ -756,17 +772,35 @@ pub(super) async fn fresh(app: &App, chat: i64) -> Result<(), String> {
         "devin" => return Err("Devin CLI harus ditutup lalu dibuka lagi untuk percakapan baru.".into()),
         _ => "/clear",
     };
+    // Pesan lama yang belum terjawab tidak ditunggu lagi.
+    if app.telegram.state().turns.contains_key(&terminal.id) {
+        hand_over(app, chat, &terminal, Input::Fresh);
+    }
     type_text(&terminal, command, Some(&cli.cli)).await?;
     say(app, chat, Out::text(&format!("Percakapan baru di {}. Silakan tulis.", cli.label))).await;
     Ok(())
+}
+
+/// Tunggu sampai pengikut pesannya selesai, supaya pesan berikutnya tidak diketik selagi CLI-nya masih berhenti.
+async fn turn_halted(app: &App, terminal: &Terminal) {
+    for _ in 0..50 {
+        if !app.telegram.state().turns.contains_key(&terminal.id) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }
 
 /// /stop di terminal: Esc untuk CLI AI, Ctrl+C untuk perintah shell.
 pub(super) async fn stop(app: &Arc<App>, chat: i64) -> Result<(), String> {
     let terminal = connected(app).ok_or("Terminal yang tadi sudah ditutup.")?;
     let waiting = app.telegram.state().turns.contains_key(&terminal.id);
+    super::cancel_asks(app, chat, &terminal.id).await;
     // Daftar pilihan (juga yang bertingkat) ditutup dulu dengan Esc.
     if choices(&terminal.text()).is_some() {
+        if waiting {
+            hand_over(app, chat, &terminal, Input::Stop);
+        }
         for _ in 0..3 {
             terminal.write("\x1b").map_err(|e| e.message)?;
             settle(&terminal, Duration::from_secs(2)).await;
@@ -774,11 +808,11 @@ pub(super) async fn stop(app: &Arc<App>, chat: i64) -> Result<(), String> {
                 break;
             }
         }
-        let shown = app.telegram.state().choices.remove(&terminal.id);
         app.telegram.state().held.clear();
         if waiting {
-            hand_over(app, chat, &terminal, Input::Stop);
+            turn_halted(app, &terminal).await;
         } else {
+            let shown = app.telegram.state().choices.remove(&terminal.id);
             let _ = edit_or_send(app, chat, shown.map(|s| s.message), Out::text("Dibatalkan.")).await;
         }
         return Ok(());
@@ -798,6 +832,10 @@ pub(super) async fn stop(app: &Arc<App>, chat: i64) -> Result<(), String> {
         None if in_program(app, &terminal) => &["\x1b"],
         None => &["\x03"],
     };
+    if waiting {
+        // Sebelum tombolnya ditekan: kabar "Dihentikan." datang sekali, dari pengikut pesan itu.
+        hand_over(app, chat, &terminal, Input::Stop);
+    }
     for (i, key) in keys.iter().enumerate() {
         if i > 0 {
             tokio::time::sleep(Duration::from_millis(250)).await;
@@ -805,8 +843,7 @@ pub(super) async fn stop(app: &Arc<App>, chat: i64) -> Result<(), String> {
         terminal.write(key).map_err(|e| e.message)?;
     }
     if waiting {
-        // Kabar "Dihentikan." datang sekali, dari pengikut pesan itu.
-        hand_over(app, chat, &terminal, Input::Stop);
+        turn_halted(app, &terminal).await;
     } else {
         say(app, chat, Out::text("Dihentikan.")).await;
     }
@@ -892,10 +929,14 @@ impl Turn {
                 input = inputs.recv() => match input {
                     Some(Input::Sent(sent)) => self.sent(*sent).await,
                     Some(Input::Stop) if self.waiting.is_empty() => {
-                        self.background = false;
+                        (self.background, self.screen) = (false, None);
                         say(&app, self.chat, Out::text("Dihentikan.")).await;
                     }
                     Some(Input::Stop) => self.stopping = Some(Instant::now()),
+                    Some(Input::Fresh) => {
+                        (self.waiting, self.screen, self.background, self.stopping) = (Vec::new(), None, false, None);
+                        self.status.clear(&app).await;
+                    }
                     None => break, // terminal ditutup dari HP
                 },
                 event = events.recv() => match event {
@@ -1079,8 +1120,12 @@ impl Turn {
         if self.waiting.is_empty() {
             return self.refresh_screen(quiet).await;
         }
-        if self.stopping.is_some_and(|t| t.elapsed() > Duration::from_secs(3)) && self.waiting.iter().any(|s| s.agent) {
-            return self.stopped("Dihentikan.").await;
+        if let Some(since) = self.stopping.map(|t| t.elapsed()).filter(|_| self.waiting.iter().any(|s| s.agent)) {
+            // CLI yang tidak mengabari dihentikan: layarnya tenang dan tidak lagi menunjukkan sedang bekerja.
+            let calm = since > Duration::from_secs(1) && quiet > Duration::from_millis(600) && !looks_busy(&self.terminal.text());
+            if calm || since > Duration::from_secs(3) {
+                return self.stopped("Dihentikan.").await;
+            }
         }
         // Izin atau pertanyaan sudah tampil di HP: tidak perlu status apa pun sampai dijawab.
         if self.app.cli.waiting(&self.terminal.id) {
@@ -1311,7 +1356,8 @@ mod tests {
         let model = "✻ Brewed for 0s · done 9:56 AM\n▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔\n  Select model\n\n  ❯ 1. Default (recommended) ✔  Use the default model\n    2. Opus                     For complex work\n    3. Haiku                    Fastest for quick answers\n                                ($0.50/$2.50 for prompts over 100k)\n\n  ◐ Medium effort (default) ←/→ to adjust\n\n  ↑/↓ to navigate · enter to save · esc to cancel";
         let choice = choices(model).unwrap();
         assert_eq!((choice.title.as_str(), choice.options.len(), choice.options[1].as_str()), ("Select model", 3, "Opus"));
-        assert_eq!((choice.find("3"), choice.find("opus"), choice.find("9"), choice.find("halo")), (Some(2), Some(1), None, None));
+        assert_eq!((choice.find("3"), choice.find("opus"), choice.find("9"), choice.find("halo")), (Some(Some(2)), Some(Some(1)), None, None));
+        assert_eq!((choice.find("ya"), choice.find("batal")), (None, Some(None)));
         // Claude Code: pertanyaan dengan keterangan di bawah tiap pilihan.
         let ask = format!("❯ TANYA dong\n{RULE}\n  Ask · Warna\n\n  Warna tombolnya apa?\n\n  ❯ 1. Merah\n       Mencolok\n    2. Biru\n       Kalem\n    3. Type something else\n\n  ↑/↓ to navigate · enter to select · esc to cancel");
         assert_eq!(choices(&ask).unwrap().options, vec!["Merah", "Biru", "Type something else"]);
@@ -1320,9 +1366,14 @@ mod tests {
         let choice = choices(codex).unwrap();
         assert!(choice.title.starts_with("Would you like") && choice.title.ends_with("$ ln -sf a x"), "{}", choice.title);
         assert_eq!(choice.options.len(), 3);
+        assert_eq!((choice.find("Ya"), choice.find("selalu"), choice.find("tidak")), (Some(Some(0)), Some(Some(1)), Some(Some(2))));
         // Gemini CLI: di dalam kotak.
         let gemini = "╭──────────────╮\n│ Allow execution of [Shell]?   │\n│                               │\n│ ● 1. Allow once               │\n│   2. Allow for this session   │\n│   3. No, suggest changes (esc) │\n╰──────────────╯";
         assert_eq!(choices(gemini).unwrap().options[0], "Allow once");
+        // Gemini CLI: /model, dengan catatan berawalan ">" di bawahnya.
+        let gemini = "╭──────────────╮\n│ Select Model │\n│ │\n│   1. Auto │\n│      Let Gemini CLI decide the best model │\n│ ● 2. Manual │\n│      Manually select a model │\n│ │\n│ Remember model for future sessions: false (Press Tab to toggle) │\n│ > To use a specific Gemini model on startup, use the --model flag. │\n│ │\n│ (Press Esc to close) │\n╰──────────────╯";
+        let choice = choices(gemini).unwrap();
+        assert_eq!((choice.title.as_str(), choice.options.join(","), choice.selected), ("Select Model", "Auto,Manual".to_string(), 1));
     }
 
     #[test]

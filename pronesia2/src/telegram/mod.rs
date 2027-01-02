@@ -900,6 +900,30 @@ async fn settle_ask(app: &App, chat: i64, id: &str, outcome: &str) {
     let _ = edit_or_send(app, chat, Some(open.message), Out::text(&format!("{outcome}: {what}")).silent()).await;
 }
 
+/// /stop: izin dan pertanyaan dari terminal ini ikut batal.
+async fn cancel_asks(app: &App, chat: i64, terminal: &str) {
+    let mine: Vec<String> = app.telegram.state().open.iter().filter(|(_, o)| o.terminal.as_deref() == Some(terminal)).map(|(id, _)| id.clone()).collect();
+    for id in mine {
+        settle_ask(app, chat, &id, "Dibatalkan").await;
+    }
+}
+
+enum Word {
+    Yes,
+    Always,
+    No,
+}
+
+/// "ya", "tidak", atau "selalu" seperti orang mengetik di chat.
+fn yes_or_no(text: &str) -> Option<Word> {
+    match text.trim().trim_end_matches(['.', '!']).to_lowercase().as_str() {
+        "ya" | "y" | "iya" | "yes" | "ok" | "oke" | "boleh" | "izinkan" | "lanjut" | "gas" => Some(Word::Yes),
+        "selalu" => Some(Word::Always),
+        "tidak" | "tdk" | "gak" | "ga" | "nggak" | "enggak" | "no" | "n" | "jangan" | "tolak" | "batal" => Some(Word::No),
+        _ => None,
+    }
+}
+
 /// Jawaban tertulis untuk izin atau pertanyaan yang sedang ditunggu.
 fn read_answer(ask: &cliwatch::Ask, text: &str) -> Option<cliwatch::Answer> {
     use cliwatch::Answer;
@@ -909,10 +933,11 @@ fn read_answer(ask: &cliwatch::Ask, text: &str) -> Option<cliwatch::Answer> {
         let named = ask.options.iter().find(|o| o.to_lowercase() == word);
         return Some(Answer::Text(picked.or(named).cloned().unwrap_or_else(|| text.trim().to_string())));
     }
-    match word.as_str() {
-        "ya" | "y" | "iya" | "yes" | "ok" | "oke" | "boleh" | "izinkan" | "lanjut" | "gas" | "1" => Some(Answer::Once),
-        "selalu" if ask.always => Some(Answer::Always),
-        "tidak" | "tdk" | "gak" | "ga" | "nggak" | "enggak" | "no" | "n" | "jangan" | "tolak" | "batal" => Some(Answer::Deny),
+    match yes_or_no(text) {
+        _ if word == "1" => Some(Answer::Once),
+        Some(Word::Yes) => Some(Answer::Once),
+        Some(Word::Always) if ask.always => Some(Answer::Always),
+        Some(Word::No) => Some(Answer::Deny),
         _ => None,
     }
 }

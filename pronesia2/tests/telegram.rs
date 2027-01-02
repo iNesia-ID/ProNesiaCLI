@@ -613,6 +613,16 @@ async fn cli_permissions_are_answered_from_either_side() {
     env.fake.press("Biru");
     env.wait(from, "jawaban", |m| m.text == "Warnanya Biru.").await;
 
+    // /stop selagi izinnya ditunggu, lalu langsung pesan lain: satu kabar berhenti, satu jawaban.
+    let from = env.fake.total();
+    env.fake.message(ME, "IZIN lalu batal");
+    env.wait(from, "izin", |m| m.text.contains("Izinkan Claude Code")).await;
+    env.fake.message(ME, "/stop");
+    env.fake.message(ME, "yang baru");
+    env.wait(from, "jawaban", |m| m.text == "Selesai: <b>yang baru</b>").await;
+    let now = env.fake.since(from);
+    assert_eq!(now.iter().map(|m| m.text.as_str()).collect::<Vec<_>>(), ["Dibatalkan: npm test", "Dihentikan.", "Selesai: <b>yang baru</b>"]);
+
     // Pekerjaan di PC: izinnya hanya sampai ke HP kalau /notif menyala.
     let from = env.fake.total();
     env.on_pc("IZIN dari PC").await;
@@ -652,6 +662,14 @@ async fn lists_on_the_screen_become_buttons() {
     // Tombol lama tidak menekan apa pun di terminal.
     env.fake.press_data(list.id, &list.buttons[0].1);
     env.wait(from, "tombol lama", |m| m.id == list.id && m.text.contains("sudah tidak tampil")).await;
+    // Daftar juga bisa dijawab dengan tulisan, termasuk membatalkannya; pesan setelah itu berjalan biasa.
+    let from = env.fake.total();
+    env.fake.message(ME, "/model");
+    env.wait(from, "daftar lagi", |m| m.text.contains("menunggu pilihanmu")).await;
+    env.fake.message(ME, "batal");
+    env.wait(from, "dibatalkan", |m| m.text.contains("Dibatalkan") && m.buttons.is_empty()).await;
+    env.say("sesudah daftar", "Selesai: <b>sesudah daftar</b>").await;
+    assert_eq!(env.fake.since(from).len(), 2, "{:#?}", env.fake.since(from));
 }
 
 /// CLI yang tidak bisa mengabari: isi baru di layar dikirim sekali, setelah layarnya tenang.
@@ -667,6 +685,22 @@ async fn cli_without_events_is_read_from_the_screen_once() {
     env.wait_screen("Selesai: **dari PC**").await;
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(rings(&env.fake.since(from)), 1);
+
+    // Izinnya hanya ada di layar: "ya" memilih jawaban setujunya.
+    let from = env.fake.total();
+    env.fake.message(ME, "IZIN tes");
+    env.wait(from, "izin", |m| m.text.contains("Jalankan npm test?") && m.buttons.len() == 3).await;
+    env.fake.message(ME, "ya");
+    env.wait(from, "hasil", |m| m.text.contains("Tes lulus.")).await;
+    // Pesan yang dikirim langsung setelah /stop tidak tercampur dengan yang dihentikan.
+    let from = env.fake.total();
+    env.fake.message(ME, "LAMA batal");
+    tokio::time::sleep(Duration::from_millis(1800)).await;
+    env.fake.message(ME, "/stop");
+    env.fake.message(ME, "penggantinya");
+    let answer = env.wait(from, "pengganti", |m| m.text.contains("Selesai:")).await;
+    assert!(answer.text.contains("penggantinya") && !answer.text.contains("LAMA batal"), "{answer:?}");
+    assert_eq!(env.fake.since(from).iter().filter(|m| !m.deleted).map(|m| m.text.contains("Dihentikan.")).collect::<Vec<_>>(), [true, false]);
 }
 
 /// Pesan yang datang saat aplikasi mati, album foto, dan gangguan dari Telegram.

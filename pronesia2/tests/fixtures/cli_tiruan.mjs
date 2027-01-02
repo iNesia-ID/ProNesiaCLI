@@ -75,12 +75,14 @@ async function turn(prompts) {
   let end = await wait(text.includes('LAMA') ? 8000 : 400);
   if (end !== 'stop' && text.includes('IZIN')) {
     const r = await permission('Bash', { command: 'npm test' }, 'Jalankan npm test?', ['Yes', 'No']);
-    answer = (r.behavior ?? (r === 0 ? 'allow' : 'deny')) === 'allow' ? 'Tes lulus.' : 'Oke, tidak jadi.';
+    if (r === null) end = 'stop';
+    else answer = (r.behavior ?? (r === 0 ? 'allow' : 'deny')) === 'allow' ? 'Tes lulus.' : 'Oke, tidak jadi.';
   }
   if (end !== 'stop' && text.includes('TANYA')) {
     const question = { question: 'Warna tombolnya apa?', options: [{ label: 'Merah', description: 'Mencolok' }, { label: 'Biru' }] };
     const r = await permission('AskUserQuestion', { questions: [question] }, question.question, ['Merah', 'Biru']);
-    answer = `Warnanya ${r.updatedInput?.answers?.[question.question] ?? ['Merah', 'Biru'][r] ?? '(batal)'}.`;
+    if (r === null) end = 'stop';
+    else answer = `Warnanya ${r.updatedInput?.answers?.[question.question] ?? ['Merah', 'Biru'][r]}.`;
   }
   busy = null;
   if (end === 'stop') {
